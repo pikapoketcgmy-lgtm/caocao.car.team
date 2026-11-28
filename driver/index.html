@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0E0E10">
+<title>曹操车队司机应用 · Caocao Driver app</title>
+<link rel="icon" type="image/png" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0E0E10; --surface:#17171A; --raise:#1F1F23; --ink:#F3EEE2; --muted:#A09A8D; --line:#302D29;
+  --accent:#D4AF5A; --accent-ink:#17120A; --good:#7FCB9B;
+  --display:"Bricolage Grotesque","PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+  --body:system-ui,-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--ink);font:16px/1.5 var(--body);-webkit-text-size-adjust:100%}
+body{margin:0}
+main{max-width:480px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 20px max(28px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font:800 17px/1 var(--display);background:var(--accent);color:var(--accent-ink);padding:10px 14px;border-radius:12px;text-decoration:none}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--surface)}
+.seg button{border:0;background:none;color:var(--muted);font:600 13px/1 var(--body);padding:8px 12px;border-radius:999px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+h1{font:800 30px/1.15 var(--display);margin:8px 0 0;text-wrap:balance}
+h2{font:700 18px/1.2 var(--display);margin:10px 0 0}
+p{margin:0}
+.lead{color:var(--muted)}
+.small{color:var(--muted);font-size:14px}
+a{color:var(--accent)}
+.btn{display:block;text-align:center;background:var(--accent);color:var(--accent-ink);font:700 18px/1.2 var(--body);padding:18px 20px;border-radius:16px;text-decoration:none}
+.btn:active{transform:translateY(1px)}
+.steps{margin:0;padding:0;list-style:none;counter-reset:n;display:flex;flex-direction:column;gap:12px}
+.steps li{counter-increment:n;position:relative;padding:14px 14px 14px 56px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+.steps li::before{content:counter(n);position:absolute;left:14px;top:13px;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:700 15px/28px var(--body);text-align:center}
+.note{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-weight:600}
+.note.good{border-color:var(--good);color:var(--good)}
+.qrbox{align-self:center;background:#fff;border-radius:16px;padding:6px;width:min(240px,70vw)}
+.qr{display:block;width:100%;height:auto}
+.addr{font:600 14px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;overflow-wrap:anywhere;user-select:all}
+section{display:flex;flex-direction:column;gap:14px}
+/* The script marks which kind of device this is; without it everything stays visible. */
+[data-mode="android"] .other,[data-mode="android"] .app,
+[data-mode="other"] .android,[data-mode="other"] .app,
+[data-mode="app"] .android,[data-mode="app"] .other{display:none}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <a class="brand" href="../" data-t="brand">Caocao Car Team</a>
+    <div class="seg" id="lang" role="group" aria-label="语言 / Language">
+      <button type="button" data-lang="zh" aria-pressed="false">中文</button>
+      <button type="button" data-lang="en" aria-pressed="true">English</button>
+    </div>
+  </div>
+
+  <h1 data-t="h1">Driver app for Android</h1>
+  <p class="lead" data-t="lead">Keeps sharing your position with the passenger during a ride, even when the phone is locked or another app is open.</p>
+
+  <!-- On an Android phone -->
+  <section class="android">
+    <a class="btn" id="get" href="../caocao-driver.apk" download="caocao-driver.apk" data-t="get">Download the app</a>
+    <p class="small" data-t="size">caocao-driver.apk · about 33 KB</p>
+    <h2 data-t="steps">How to install</h2>
+    <ol class="steps">
+      <li data-t="s1">Tap Download the app. If the browser warns that the file might be harmful, choose Download anyway.</li>
+      <li data-t="s2">Open the downloaded file: tap the Download complete notification, or find caocao-driver.apk in your Files or Downloads app.</li>
+      <li data-t="s3">If Android says this browser is not allowed to install apps, tap Settings, switch on Allow from this source, go back, then tap Install.</li>
+      <li data-t="s4">If Google Play Protect asks, let it scan the app, then carry on installing.</li>
+      <li data-t="s5">Open Caocao Driver, log in as a driver, and allow location (choose Precise and While using the app) and notifications.</li>
+    </ol>
+  </section>
+
+  <!-- On an iPhone or a computer -->
+  <section class="other">
+    <p class="note" data-t="notandroid">This app is for Android phones only.</p>
+    <p data-t="scan">Scan this code with the Android phone's camera to open this page on that phone.</p>
+    <div class="qrbox"><svg class="qr" viewBox="0 0 41 41" role="img" aria-label="QR code" shape-rendering="crispEdges"><rect width="41" height="41" fill="#fff"/><path fill="#0E0E10" d="M4 4h7v1h-7zM13 4h1v1h-1zM22 4h1v1h-1zM24 4h3v1h-3zM30 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM15 5h4v1h-4zM20 5h2v1h-2zM24 5h2v1h-2zM28 5h1v1h-1zM30 5h1v1h-1zM36 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h4v1h-4zM17 6h1v1h-1zM19 6h1v1h-1zM25 6h2v1h-2zM28 6h1v1h-1zM30 6h1v1h-1zM32 6h3v1h-3zM36 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM12 7h2v1h-2zM15 7h1v1h-1zM19 7h3v1h-3zM23 7h3v1h-3zM28 7h1v1h-1zM30 7h1v1h-1zM32 7h3v1h-3zM36 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM13 8h1v1h-1zM16 8h1v1h-1zM19 8h1v1h-1zM21 8h3v1h-3zM27 8h1v1h-1zM30 8h1v1h-1zM32 8h3v1h-3zM36 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM18 9h1v1h-1zM20 9h1v1h-1zM24 9h3v1h-3zM28 9h1v1h-1zM30 9h1v1h-1zM36 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h7v1h-7zM12 11h1v1h-1zM15 11h2v1h-2zM19 11h2v1h-2zM24 11h1v1h-1zM26 11h2v1h-2zM4 12h1v1h-1zM10 12h1v1h-1zM12 12h4v1h-4zM17 12h2v1h-2zM21 12h1v1h-1zM23 12h2v1h-2zM26 12h2v1h-2zM29 12h2v1h-2zM33 12h3v1h-3zM4 13h2v1h-2zM9 13h1v1h-1zM11 13h3v1h-3zM16 13h1v1h-1zM18 13h2v1h-2zM22 13h2v1h-2zM26 13h2v1h-2zM32 13h3v1h-3zM4 14h1v1h-1zM7 14h2v1h-2zM10 14h1v1h-1zM16 14h1v1h-1zM19 14h2v1h-2zM24 14h2v1h-2zM32 14h1v1h-1zM34 14h1v1h-1zM4 15h3v1h-3zM9 15h1v1h-1zM11 15h1v1h-1zM13 15h1v1h-1zM18 15h3v1h-3zM22 15h1v1h-1zM24 15h1v1h-1zM26 15h1v1h-1zM28 15h2v1h-2zM31 15h4v1h-4zM36 15h1v1h-1zM5 16h1v1h-1zM7 16h1v1h-1zM9 16h4v1h-4zM14 16h7v1h-7zM24 16h1v1h-1zM27 16h2v1h-2zM30 16h2v1h-2zM35 16h2v1h-2zM5 17h3v1h-3zM11 17h1v1h-1zM13 17h1v1h-1zM15 17h5v1h-5zM21 17h1v1h-1zM23 17h6v1h-6zM30 17h2v1h-2zM33 17h1v1h-1zM35 17h2v1h-2zM4 18h2v1h-2zM7 18h2v1h-2zM10 18h1v1h-1zM13 18h1v1h-1zM15 18h5v1h-5zM24 18h1v1h-1zM29 18h2v1h-2zM32 18h1v1h-1zM35 18h1v1h-1zM6 19h3v1h-3zM12 19h1v1h-1zM14 19h1v1h-1zM16 19h2v1h-2zM19 19h2v1h-2zM22 19h1v1h-1zM24 19h1v1h-1zM27 19h1v1h-1zM29 19h1v1h-1zM32 19h3v1h-3zM36 19h1v1h-1zM5 20h2v1h-2zM8 20h1v1h-1zM10 20h1v1h-1zM14 20h3v1h-3zM18 20h2v1h-2zM21 20h1v1h-1zM26 20h4v1h-4zM31 20h2v1h-2zM36 20h1v1h-1zM4 21h1v1h-1zM6 21h2v1h-2zM9 21h1v1h-1zM11 21h2v1h-2zM15 21h1v1h-1zM17 21h1v1h-1zM19 21h2v1h-2zM22 21h3v1h-3zM27 21h1v1h-1zM29 21h2v1h-2zM33 21h2v1h-2zM36 21h1v1h-1zM4 22h2v1h-2zM8 22h1v1h-1zM10 22h1v1h-1zM17 22h4v1h-4zM22 22h2v1h-2zM26 22h2v1h-2zM31 22h1v1h-1zM33 22h2v1h-2zM36 22h1v1h-1zM4 23h6v1h-6zM13 23h4v1h-4zM19 23h2v1h-2zM22 23h3v1h-3zM27 23h4v1h-4zM32 23h4v1h-4zM4 24h2v1h-2zM7 24h6v1h-6zM14 24h1v1h-1zM17 24h2v1h-2zM20 24h2v1h-2zM27 24h3v1h-3zM31 24h3v1h-3zM35 24h1v1h-1zM4 25h1v1h-1zM7 25h3v1h-3zM14 25h3v1h-3zM19 25h1v1h-1zM22 25h2v1h-2zM26 25h2v1h-2zM31 25h2v1h-2zM4 26h1v1h-1zM6 26h3v1h-3zM10 26h1v1h-1zM15 26h3v1h-3zM19 26h3v1h-3zM24 26h3v1h-3zM32 26h4v1h-4zM4 27h1v1h-1zM8 27h1v1h-1zM13 27h1v1h-1zM17 27h1v1h-1zM20 27h1v1h-1zM24 27h1v1h-1zM26 27h1v1h-1zM28 27h1v1h-1zM31 27h4v1h-4zM4 28h2v1h-2zM7 28h1v1h-1zM9 28h5v1h-5zM15 28h1v1h-1zM17 28h1v1h-1zM19 28h2v1h-2zM23 28h2v1h-2zM27 28h7v1h-7zM12 29h1v1h-1zM14 29h1v1h-1zM16 29h1v1h-1zM19 29h1v1h-1zM21 29h1v1h-1zM23 29h4v1h-4zM28 29h1v1h-1zM32 29h1v1h-1zM34 29h3v1h-3zM4 30h7v1h-7zM13 30h1v1h-1zM15 30h1v1h-1zM18 30h3v1h-3zM22 30h1v1h-1zM24 30h1v1h-1zM26 30h3v1h-3zM30 30h1v1h-1zM32 30h1v1h-1zM34 30h2v1h-2zM4 31h1v1h-1zM10 31h1v1h-1zM16 31h2v1h-2zM23 31h2v1h-2zM26 31h3v1h-3zM32 31h3v1h-3zM36 31h1v1h-1zM4 32h1v1h-1zM6 32h3v1h-3zM10 32h1v1h-1zM14 32h2v1h-2zM17 32h1v1h-1zM21 32h1v1h-1zM26 32h1v1h-1zM28 32h6v1h-6zM36 32h1v1h-1zM4 33h1v1h-1zM6 33h3v1h-3zM10 33h1v1h-1zM13 33h3v1h-3zM18 33h3v1h-3zM23 33h2v1h-2zM26 33h4v1h-4zM31 33h3v1h-3zM35 33h2v1h-2zM4 34h1v1h-1zM6 34h3v1h-3zM10 34h1v1h-1zM13 34h2v1h-2zM18 34h4v1h-4zM23 34h3v1h-3zM27 34h1v1h-1zM29 34h1v1h-1zM31 34h2v1h-2zM35 34h2v1h-2zM4 35h1v1h-1zM10 35h1v1h-1zM13 35h1v1h-1zM16 35h5v1h-5zM22 35h1v1h-1zM24 35h1v1h-1zM31 35h2v1h-2zM34 35h1v1h-1zM4 36h7v1h-7zM12 36h4v1h-4zM18 36h2v1h-2zM21 36h1v1h-1zM26 36h6v1h-6zM35 36h1v1h-1z"/></svg></div>
+    <p class="small" data-t="or">Or type this into the Android phone's browser:</p>
+    <p class="addr">pikapoketcgmy-lgtm.github.io/caocao.car.team/driver</p>
+    <p class="small"><span data-t="iphone">Driving with an iPhone? Use the website, and keep it open on screen during a ride.</span> <a href="../" data-t="opensite">Open Caocao Car Team</a></p>
+    <p class="small"><span data-t="already">Already on the Android phone?</span> <a href="../caocao-driver.apk" download="caocao-driver.apk" data-t="getanyway">Download the app here</a></p>
+  </section>
+
+  <!-- Inside the driver app itself -->
+  <section class="app">
+    <p class="note good" data-t="have">You are already using the driver app.</p>
+    <a class="btn" href="../" data-t="back">Back to Caocao Car Team</a>
+  </section>
+</main>
+
+<script>
+(function(){
+"use strict";
+/* Every text on this page: [中文, English] */
+/*T-START*/
+var T={
+  "brand":["曹操车队","Caocao Car Team"],
+  "h1":["安卓司机应用","Driver app for Android"],
+  "lead":["行程中即使手机锁屏或切换到其他应用，也会继续与乘客分享你的位置。","Keeps sharing your position with the passenger during a ride, even when the phone is locked or another app is open."],
+  "get":["下载应用","Download the app"],
+  "size":["caocao-driver.apk · 约 33 KB","caocao-driver.apk · about 33 KB"],
+  "steps":["安装步骤","How to install"],
+  "s1":["点上面的“下载应用”。如果浏览器提示文件可能有害，请选择“仍然下载”。","Tap Download the app. If the browser warns that the file might be harmful, choose Download anyway."],
+  "s2":["打开下载好的文件：点“下载完成”的通知，或在“文件”或“下载”应用里找到 caocao-driver.apk。","Open the downloaded file: tap the Download complete notification, or find caocao-driver.apk in your Files or Downloads app."],
+  "s3":["如果系统提示不允许这个浏览器安装应用，请点“设置”，打开“允许来自此来源的应用”，返回后点“安装”。","If Android says this browser is not allowed to install apps, tap Settings, switch on Allow from this source, go back, then tap Install."],
+  "s4":["如果 Google Play 保护机制询问，让它扫描应用，然后继续安装。","If Google Play Protect asks, let it scan the app, then carry on installing."],
+  "s5":["打开“曹操车队司机”，用司机账号登录，并允许定位（选择“精确”和“仅在使用该应用时允许”）和通知。","Open Caocao Driver, log in as a driver, and allow location (choose Precise and While using the app) and notifications."],
+  "notandroid":["这个应用只适用于安卓手机。","This app is for Android phones only."],
+  "scan":["用安卓手机的相机扫描这个二维码，就能在那部手机上打开本页。","Scan this code with the Android phone's camera to open this page on that phone."],
+  "or":["或在安卓手机的浏览器里输入：","Or type this into the Android phone's browser:"],
+  "iphone":["用 iPhone 当司机？请直接使用网站，行程中保持页面打开、屏幕亮着。","Driving with an iPhone? Use the website, and keep it open on screen during a ride."],
+  "opensite":["打开曹操车队","Open Caocao Car Team"],
+  "already":["已经在用安卓手机？","Already on the Android phone?"],
+  "getanyway":["直接下载应用","Download the app here"],
+  "have":["你已经在使用司机应用了。","You are already using the driver app."],
+  "back":["返回曹操车队","Back to Caocao Car Team"]
+};
+/*T-END*/
+var L=1;
+/* the same saved choice as the main page */
+function readLang(){
+  var v=null;
+  try{v=sessionStorage.getItem("caocao.lang")||localStorage.getItem("caocao.lang");}catch(e){}
+  if(v!=="zh"&&v!=="en")v=/^zh/i.test(navigator.language||"")?"zh":"en";
+  return v;
+}
+function setLang(v){
+  L=v==="en"?1:0;
+  try{sessionStorage.setItem("caocao.lang",v);localStorage.setItem("caocao.lang",v);}catch(e){}
+  document.documentElement.lang=L?"en":"zh-Hans";
+  var els=document.querySelectorAll("[data-t]"),i,k,b;
+  for(i=0;i<els.length;i++){k=els[i].getAttribute("data-t");if(T[k])els[i].textContent=T[k][L];}
+  b=document.querySelectorAll("#lang [data-lang]");
+  for(i=0;i<b.length;i++)b[i].setAttribute("aria-pressed",String((b[i].getAttribute("data-lang")==="en")===(L===1)));
+}
+/* which kind of device is looking at this page */
+var ua=navigator.userAgent||"",inApp=false;
+try{inApp=/CaocaoDriver/.test(ua)||!!window.CaocaoNative;}catch(e){}
+document.documentElement.setAttribute("data-mode",inApp?"app":/Android/i.test(ua)?"android":"other");
+document.getElementById("lang").addEventListener("click",function(ev){
+  var b=ev.target&&ev.target.closest?ev.target.closest("[data-lang]"):null;
+  if(b)setLang(b.getAttribute("data-lang"));
+});
+setLang(readLang());
+})();
+</script>
+</body>
+</html>

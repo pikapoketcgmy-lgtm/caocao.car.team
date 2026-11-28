@@ -236,7 +236,7 @@ var GMAPS_KEY="AIzaSyDKoRTab70AKnKcahCJANDix7uiObhA_gU";   /* Google Maps key (d
 var MAP_STYLE="https://tiles.openfreemap.org/styles/dark";
 var MAP_STYLE_BACKUP="https://tiles.openfreemap.org/styles/positron";
 var LIBRE="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/";
-var APP_FILE="caocao-driver.apk";       /* the Android driver app, kept next to this page */
+var APP_PAGE="driver/";                 /* the page that explains and offers the Android driver app */
 var HOME={lat:3.139,lng:101.6869};                              /* Kuala Lumpur */
 var ROAD_FACTOR=1.35;                                           /* straight-line distance -> rough road distance */
 
@@ -999,7 +999,7 @@ window.caocaoNativeWake=function(){nativeSync();};   /* the app calls this when 
 /* Android drivers using a browser are pointed to the driver app. */
 function appNote(){
   if(NATIVE||!/Android/i.test(navigator.userAgent||""))return "";
-  return '<p class="sub">'+t("d.getapp")+' <a class="textbtn" href="'+APP_FILE+'">'+t("d.getapp.btn")+'</a></p>';
+  return '<p class="sub">'+t("d.getapp")+' <a class="textbtn" href="'+APP_PAGE+'">'+t("d.getapp.btn")+'</a></p>';
 }
 
 /* ---------- GPS ---------- */
