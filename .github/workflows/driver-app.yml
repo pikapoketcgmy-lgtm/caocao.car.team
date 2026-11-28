@@ -8,16 +8,84 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: driver-app-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  probe:
+  build:
+    name: Build the app
     runs-on: ubuntu-latest
     steps:
-      - name: Show the build tools on this machine
+      - uses: actions/checkout@v4
+
+      - name: Build
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls "$ANDROID_HOME/platforms" || true
-          ls "$ANDROID_HOME/build-tools" || true
-          java -version 2>&1
-          echo "JAVA_HOME_17_X64=$JAVA_HOME_17_X64"
-          echo "JAVA_HOME_21_X64=$JAVA_HOME_21_X64"
-          gradle --version || true
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          # Gradle 8.11.1 is the version that goes with this project's Android build plugin; this machine's own Gradle is newer.
+          mkdir "$RUNNER_TEMP/wrapper"
+          (cd "$RUNNER_TEMP/wrapper" && touch settings.gradle && gradle wrapper --gradle-version 8.11.1 --no-daemon -q)
+          cp -r "$RUNNER_TEMP/wrapper/gradlew" "$RUNNER_TEMP/wrapper/gradle" .
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease :app:assembleDebug
+
+      - name: Check and collect the files
+        run: |
+          set -euo pipefail
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir out
+          cp app/build/outputs/apk/release/app-release-unsigned.apk out/caocao-driver-unsigned.apk
+          cp app/build/outputs/apk/debug/app-debug.apk out/caocao-driver-debug.apk
+          cp "$TOOLS/lib/apksigner.jar" out/apksigner.jar
+          "$TOOLS/zipalign" -c 4 out/caocao-driver-unsigned.apk && echo "aligned: yes"
+          "$TOOLS/aapt2" dump badging out/caocao-driver-unsigned.apk | grep -E "^package|^sdkVersion|^targetSdkVersion|^uses-permission|^application-label|^launchable-activity"
+          ls -la out
+          sha256sum out/*
+
+      - name: Keep the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete driver-app-build --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          sleep 3
+          gh release create driver-app-build out/* --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+            --title "Driver app: files from the automatic build" \
+            --notes "Not for installing. These are unsigned and test files from the automatic build. The app to install is in the release named Caocao Driver."
+
+  test:
+    name: Try the app on an emulator
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the test build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download driver-app-build --repo "$GITHUB_REPOSITORY" --pattern caocao-driver-debug.apk --dir .
+
+      - name: Let the emulator use this machine's hardware speed-up
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the app on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash ci/emulator-test.sh
+
+      - name: Keep the screenshots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la *.png || true
+          gh release upload driver-app-build --repo "$GITHUB_REPOSITORY" --clobber shot-*.png || true

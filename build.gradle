@@ -1,0 +1,4 @@
+// The Android driver app for Caocao Car Team. It uses nothing but Android itself: no extra libraries.
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}

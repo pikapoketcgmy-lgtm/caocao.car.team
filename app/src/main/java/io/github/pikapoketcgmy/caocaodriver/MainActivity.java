@@ -1,0 +1,344 @@
+package io.github.pikapoketcgmy.caocaodriver;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.text.TextUtils;
+import android.util.Log;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.GeolocationPermissions;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import org.json.JSONObject;
+
+/**
+ * The whole screen is one web view showing the Caocao Car Team website: the same link everyone uses.
+ *
+ * The page can ask this app for the one thing a web page cannot do by itself: keep sharing the
+ * driver's position during a ride while the phone is locked or another app is in front.
+ * That work is done by {@link ShareService}.
+ */
+public class MainActivity extends Activity {
+    static final String TAG = "Caocao";
+    static final String SITE_HOST = "pikapoketcgmy-lgtm.github.io";
+    static final String SITE_PATH = "/caocao.car.team/";
+    static final String SITE = "https://" + SITE_HOST + SITE_PATH;
+
+    private static final int ASK_LOCATION = 1;
+    private static final int ASK_NOTIFY = 2;
+
+    private static volatile MainActivity current;
+
+    private WebView web;
+    private boolean pageGone;
+    private String geoOrigin;
+    private GeolocationPermissions.Callback geoCallback;
+    private Intent waitingShare;        // a ride to share as soon as the driver allows location
+    private boolean asking;
+    private long askedLocationAt;
+    private boolean askedNotify;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        current = this;
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(getColor(R.color.bg));
+        root.setFitsSystemWindows(true);
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.bg));
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+
+        // test builds only: lets the automatic test look inside the page
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
+
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);            // the website keeps the login here
+        settings.setGeolocationEnabled(true);
+        settings.setSupportMultipleWindows(false);
+        settings.setUserAgentString(settings.getUserAgentString() + " CaocaoDriver/1");
+        // keep the page alive while the app is in the background, so it can renew the login for the sharing service
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        web.addJavascriptInterface(new Bridge(), "CaocaoNative");
+        web.setWebViewClient(new Pages());
+        web.setWebChromeClient(new Prompts());
+
+        if (saved == null || web.restoreState(saved) == null) web.loadUrl(SITE);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (web != null && !pageGone) web.saveState(out);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (current == this) current = null;
+        if (web != null) {
+            ViewGroup parent = (ViewGroup) web.getParent();
+            if (parent != null) parent.removeView(web);
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
+    }
+
+    /** The website has its own back buttons; the phone's back key just puts the app aside without closing it. */
+    @Override
+    public void onBackPressed() {
+        moveTaskToBack(true);
+    }
+
+    // ---------- Which pages may be shown ----------
+
+    private static boolean isSite(Uri u) {
+        return u != null && "https".equals(u.getScheme()) && SITE_HOST.equalsIgnoreCase(u.getHost())
+                && u.getPath() != null && u.getPath().startsWith(SITE_PATH);
+    }
+
+    private static boolean isSiteOrigin(String origin) {
+        try {
+            Uri u = Uri.parse(origin);
+            return "https".equals(u.getScheme()) && SITE_HOST.equalsIgnoreCase(u.getHost());
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private void openOutside(Uri u) {
+        String scheme = u.getScheme();
+        if (!"https".equals(scheme) && !"http".equals(scheme) && !"tel".equals(scheme) && !"mailto".equals(scheme)) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, u));
+        } catch (ActivityNotFoundException e) {
+            Log.w(TAG, "nothing on this phone opens " + scheme + " links");
+        }
+    }
+
+    private void showOffline() {
+        if (web == null) return;
+        String html = "<!doctype html><html><head><meta charset='utf-8'>"
+                + "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                + "<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;"
+                + "justify-content:center;gap:14px;background:#0E0E10;color:#F3EEE2;font-family:sans-serif;"
+                + "text-align:center;padding:24px;box-sizing:border-box}h1{font-size:20px;margin:0}"
+                + "p{margin:0;color:#A09A8D}a{margin-top:10px;display:inline-block;background:#D4AF5A;color:#17120A;"
+                + "font-weight:700;text-decoration:none;padding:14px 26px;border-radius:14px}</style></head><body>"
+                + "<h1>" + TextUtils.htmlEncode(getString(R.string.offline_title)) + "</h1>"
+                + "<p>" + TextUtils.htmlEncode(getString(R.string.offline_text)) + "</p>"
+                + "<a href='" + SITE + "'>" + TextUtils.htmlEncode(getString(R.string.offline_retry)) + "</a>"
+                + "</body></html>";
+        web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+    }
+
+    private final class Pages extends WebViewClient {
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (!request.isForMainFrame()) return false;
+            Uri u = request.getUrl();
+            if (isSite(u)) return false;
+            openOutside(u);         // any other link (Google's map terms, for example) opens in the phone's browser
+            return true;
+        }
+
+        @Override
+        public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            if (!request.isForMainFrame()) return;
+            view.post(new Runnable() {
+                @Override
+                public void run() {
+                    showOffline();
+                }
+            });
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            // Android closed the page's process to free memory: start the screen again instead of crashing
+            Log.w(TAG, "the page's process is gone; starting the screen again");
+            pageGone = true;
+            recreate();
+            return true;
+        }
+    }
+
+    // ---------- Location permission ----------
+
+    private boolean hasLocation() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void askLocation() {
+        if (asking) return;             // the question is on screen already
+        long now = SystemClock.elapsedRealtime();
+        if (askedLocationAt != 0 && now - askedLocationAt < 15000) {      // asked a moment ago: no nagging
+            answerLocation(false);
+            return;
+        }
+        asking = true;
+        askedLocationAt = now;
+        requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_LOCATION);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == ASK_LOCATION) {
+            asking = false;
+            answerLocation(hasLocation());
+        }
+    }
+
+    private void answerLocation(boolean allowed) {
+        if (geoCallback != null) {
+            geoCallback.invoke(geoOrigin, allowed, false);
+            geoCallback = null;
+        }
+        Intent share = waitingShare;
+        waitingShare = null;
+        if (allowed && share != null) startShare(share);
+    }
+
+    /** The page's own use of GPS (for the map on screen) needs this app's say-so. */
+    private final class Prompts extends WebChromeClient {
+        @Override
+        public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+            if (!isSiteOrigin(origin)) {
+                callback.invoke(origin, false, false);
+                return;
+            }
+            if (hasLocation()) {
+                callback.invoke(origin, true, false);
+                return;
+            }
+            geoOrigin = origin;
+            geoCallback = callback;
+            askLocation();
+        }
+
+        @Override
+        public void onGeolocationPermissionsHidePrompt() {
+            geoCallback = null;
+        }
+    }
+
+    // ---------- What the website can ask of this app ----------
+
+    /** Called from the page as CaocaoNative.something(). These arrive on the page's own thread, so each hops to the main thread. */
+    private final class Bridge {
+        @JavascriptInterface
+        public int version() {
+            return 1;
+        }
+
+        /** Share the driver's position for this ride, also while the phone is locked. Asked again every few seconds with a fresh login. */
+        @JavascriptInterface
+        public void startRide(final String json) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    onStartRide(json);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stopRide() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    waitingShare = null;
+                    ShareService.stop(MainActivity.this);
+                }
+            });
+        }
+
+        /** How the sharing is going, as a small piece of JSON for the page to show the driver. */
+        @JavascriptInterface
+        public String status() {
+            return ShareService.status(hasLocation());
+        }
+
+        @JavascriptInterface
+        public void keepScreenOn(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            });
+        }
+    }
+
+    private void onStartRide(String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            String token = o.optString("token"), key = o.optString("key"), ride = o.optString("ride");
+            if (token.isEmpty() || key.isEmpty() || !ride.matches("[0-9a-fA-F-]{36}")) return;
+            Intent share = new Intent(this, ShareService.class)
+                    .putExtra("token", token)
+                    .putExtra("key", key)
+                    .putExtra("ride", ride)
+                    .putExtra("title", o.optString("title", getString(R.string.note_title)))
+                    .putExtra("text", o.optString("text", getString(R.string.note_text)));
+            if (ShareService.refresh(share)) return;        // already sharing this ride: it only needed the fresh login
+            if (!hasLocation()) {
+                waitingShare = share;
+                askLocation();
+                return;
+            }
+            startShare(share);
+        } catch (Exception e) {
+            Log.w(TAG, "could not read the ride from the page: " + e);
+        }
+    }
+
+    private void startShare(Intent share) {
+        try {
+            startForegroundService(share);
+        } catch (RuntimeException e) {
+            // Android does not let sharing begin while the app is in the background; the page asks again when it is back
+            Log.w(TAG, "sharing could not start now: " + e);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !askedNotify && !asking
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askedNotify = true;
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTIFY);
+        }
+    }
+
+    /** The sharing service's login has run out: have the page hand over a fresh one. */
+    static void wakePage() {
+        final MainActivity a = current;
+        if (a == null) return;
+        a.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (a.web != null) a.web.evaluateJavascript("window.caocaoNativeWake&&window.caocaoNativeWake()", null);
+            }
+        });
+    }
+}
