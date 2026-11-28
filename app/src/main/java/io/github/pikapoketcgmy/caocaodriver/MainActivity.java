@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -17,6 +18,7 @@ import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -147,6 +149,9 @@ public class MainActivity extends Activity {
                 + "<h1>" + TextUtils.htmlEncode(getString(R.string.offline_title)) + "</h1>"
                 + "<p>" + TextUtils.htmlEncode(getString(R.string.offline_text)) + "</p>"
                 + "<a href='" + SITE + "'>" + TextUtils.htmlEncode(getString(R.string.offline_retry)) + "</a>"
+                // try again by itself when the connection comes back, and every few seconds while the phone says it is online
+                + "<script>var go=function(){location.href='" + SITE + "'};addEventListener('online',go);"
+                + "setInterval(function(){if(navigator.onLine)go()},8000)</script>"
                 + "</body></html>";
         web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
     }
@@ -164,12 +169,20 @@ public class MainActivity extends Activity {
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (!request.isForMainFrame()) return;
+            Log.w(TAG, "the website did not open: " + error.getErrorCode() + " " + error.getDescription());
             view.post(new Runnable() {
                 @Override
                 public void run() {
                     showOffline();
                 }
             });
+        }
+
+        @Override
+        public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+            // never carry on over a connection that cannot be trusted
+            Log.w(TAG, "secure connection refused: " + error);
+            handler.cancel();
         }
 
         @Override

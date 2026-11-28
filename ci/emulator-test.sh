@@ -20,15 +20,27 @@ adb shell pm grant $PKG android.permission.ACCESS_COARSE_LOCATION
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
 
+say "0. is the emulator online yet?"
+for i in $(seq 1 30); do
+  if adb shell ping -c 1 -W 2 pikapoketcgmy-lgtm.github.io >/dev/null 2>&1; then echo "online after $i tries"; break; fi
+  sleep 2
+done
+adb shell date
+
 say "1. open the app"
 adb shell am start -W -n $PKG/.MainActivity
 sleep 25
-adb exec-out screencap -p > shot-1-open.png
 PID=$(adb shell pidof $PKG | tr -d '\r')
 [ -n "$PID" ] || bad "the app is not running"
 adb forward tcp:9222 localabstract:webview_devtools_remote_$PID
-page=$(js 'location.href + " | " + document.title + " | " + (document.body ? document.body.innerText.replace(/\s+/g," ").slice(0,160) : "")')
+where(){ js 'location.href + " | " + document.title + " | " + (document.body ? document.body.innerText.replace(/\s+/g," ").slice(0,160) : "")'; }
+page=$(where)
 echo "page: $page"
+if ! echo "$page" | grep -q "pikapoketcgmy-lgtm.github.io/caocao.car.team/"; then
+  echo "not there yet; the app's log says:"; adb logcat -d -s Caocao:V chromium:V | tail -15
+  sleep 20; page=$(where); echo "page after waiting: $page"
+fi
+adb exec-out screencap -p > shot-1-open.png
 echo "$page" | grep -q "pikapoketcgmy-lgtm.github.io/caocao.car.team/" || bad "the website did not load"
 echo "user agent: $(js 'navigator.userAgent')"
 
