@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Installs the test build on an emulator and checks the things that matter:
 #   1. the app opens the website,
-#   2. the page can reach the app's helper (CaocaoNative),
-#   3. sharing keeps reading GPS and calling the database with the app in the background and the screen off.
+#   2. Android asks the driver for location, and the page's own GPS works once allowed,
+#   3. the page can reach the app's helper (CaocaoNative),
+#   4. sharing keeps reading GPS and calling the database with the app in the background and the screen off.
 # It has no real driver login, so the database answers "not allowed" (401). That still proves the whole path.
 set -u
 PKG=io.github.pikapoketcgmy.caocaodriver
@@ -13,11 +14,21 @@ say(){ echo; echo "=== $*"; }
 bad(){ echo "PROBLEM: $*"; problems=$((problems+1)); }
 js(){ node ci/page.js "$1"; }
 count(){ adb logcat -d -s Caocao:V | grep -c "$1" || true; }
+# tap the button of an Android question (found by its internal name), if it is on screen
+tap(){
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > ui.xml 2>/dev/null
+  xy=$(python3 -c '
+import re,sys
+s=open("ui.xml",encoding="utf-8",errors="ignore").read()
+m=re.search(r"resource-id=\"[^\"]*"+re.escape(sys.argv[1])+r"\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"",s)
+print("%d %d"%((int(m.group(1))+int(m.group(3)))//2,(int(m.group(2))+int(m.group(4)))//2) if m else "")
+' "$1")
+  if [ -n "$xy" ]; then adb shell input tap $xy; echo "tapped $1 at $xy"; return 0; fi
+  echo "no $1 on screen"; return 1
+}
 
 adb install -r caocao-driver-debug.apk || bad "install failed"
-adb shell pm grant $PKG android.permission.ACCESS_FINE_LOCATION
-adb shell pm grant $PKG android.permission.ACCESS_COARSE_LOCATION
-adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
 
 say "0. is the emulator online yet?"
@@ -44,20 +55,34 @@ adb exec-out screencap -p > shot-1-open.png
 echo "$page" | grep -q "pikapoketcgmy-lgtm.github.io/caocao.car.team/" || bad "the website did not load"
 echo "user agent: $(js 'navigator.userAgent')"
 
-say "2. the page can reach the app"
+say "2. the page can reach the app; nothing is allowed yet"
 bridge=$(js 'typeof CaocaoNative + " version " + CaocaoNative.version() + " " + CaocaoNative.status()')
 echo "bridge: $bridge"
-echo "$bridge" | grep -q 'object version 1 {"running":false,"perm":true}' || bad "the helper is missing or gave an unexpected answer"
+echo "$bridge" | grep -q 'object version 1 {"running":false,"perm":false}' || bad "the helper is missing or gave an unexpected answer"
+
+say "2b. the page wants GPS: Android asks the driver, the driver allows it"
+js "navigator.geolocation.getCurrentPosition(function(p){window.__geo='ok '+p.coords.latitude.toFixed(3)},function(e){window.__geo='refused '+e.code},{enableHighAccuracy:true,timeout:25000}); 'asked'"
+sleep 4
+adb exec-out screencap -p > shot-2-ask-location.png
+tap permission_allow_foreground_only_button || bad "Android did not ask for location"
+sleep 2
+adb emu geo fix 101.6869 3.1390; sleep 5
+geo=$(js 'String(window.__geo)'); echo "the page's own GPS: $geo"
+echo "$geo" | grep -q "^ok 3.139" || bad "the page did not get a position after the driver allowed it"
+echo "status: $(js 'CaocaoNative.status()')"
 
 say "3. start sharing the way the page does"
 js "CaocaoNative.startRide(JSON.stringify({token:'not-a-real-login',key:'$KEY',ride:'$RIDE',title:'Test ride',text:'Sharing test'})); 'asked'"
 sleep 3
+adb exec-out screencap -p > shot-3-ask-notify.png
+tap permission_allow_button || echo "(no question about notifications)"
+sleep 1
 adb emu geo fix 101.6869 3.1390; sleep 3
 adb emu geo fix 101.6875 3.1396; sleep 4
 st=$(js 'CaocaoNative.status()'); echo "status in front: $st"
 echo "$st" | grep -q '"running":true' || bad "sharing did not start"
 echo "$st" | grep -q '"fixAge":-1' && bad "no GPS position reached the service"
-adb exec-out screencap -p > shot-2-sharing.png
+adb exec-out screencap -p > shot-4-sharing.png
 front=$(count "position not saved (401)"); echo "database calls so far: $front"
 [ "$front" -ge 1 ] || bad "the service did not call the database"
 
@@ -90,7 +115,7 @@ js "CaocaoNative.stopRide(); 'asked to stop'"
 sleep 3
 st=$(js 'CaocaoNative.status()'); echo "status after stop: $st"
 echo "$st" | grep -q '"running":false' || bad "sharing did not stop"
-adb exec-out screencap -p > shot-3-after.png
+adb exec-out screencap -p > shot-5-after.png
 
 say "the app's own log"
 adb logcat -d -s Caocao:V | tail -60
