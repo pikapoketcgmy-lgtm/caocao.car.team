@@ -7,3 +7,10 @@ local.properties
 gradlew
 gradlew.bat
 gradle/
+
+# iPhone app: made by XcodeGen from ios/project.yml
+ios/*.xcodeproj/
+ios/CaocaoDriver/Info.plist
+*.p8
+*.p12
+*.mobileprovision

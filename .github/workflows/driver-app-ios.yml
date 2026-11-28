@@ -16,19 +16,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  probe:
-    name: What this Mac has
+  ios:
+    name: Build the iPhone app and try it on a simulated iPhone
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 50
     steps:
-      - name: Show the tools
+      - uses: actions/checkout@v4
+
+      - name: Check the piece the app puts into the web page
+        run: node ios/ci/page-bridge-test.js
+
+      - name: Make the Xcode project
         run: |
-          sw_vers
+          set -euo pipefail
+          brew install xcodegen
+          cd ios
+          xcodegen generate
           xcodebuild -version
-          ls /Applications | grep -i xcode || true
-          xcrun simctl list runtimes
-          xcrun simctl list devices available | grep -i iphone | head -20
-          which xcodegen || echo "xcodegen: not installed"
-          brew --version | head -1
-          swift --version 2>&1 | head -2
-          python3 --version; node --version
+
+      - name: Pick a simulated iPhone
+        run: python3 ios/ci/pick-simulator.py | tee -a "$GITHUB_ENV"
+
+      - name: Build the test version
+        run: bash ios/ci/build.sh test
+
+      - name: Try it on the simulated iPhone
+        run: bash ios/ci/simulator-test.sh
+
+      - name: Build the version for real iPhones (unsigned, to check that it builds)
+        if: always()
+        run: bash ios/ci/build.sh release
+
+      - name: Keep the files
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          for f in /tmp/caocao-ios-test/*.png; do if [ -f "$f" ]; then cp "$f" "out/ios-$(basename "$f")"; fi; done
+          if [ -f /tmp/caocao-ios-test/report.txt ]; then cp /tmp/caocao-ios-test/report.txt out/ios-test-report.txt; fi
+          if [ -f /tmp/caocao-ios-test/log.txt ]; then cp /tmp/caocao-ios-test/log.txt out/ios-app-notes.txt; fi
+          for f in build-test.log test.log build-release.log; do if [ -f "$f" ]; then gzip -c "$f" > "out/ios-$f.gz"; fi; done
+          # the project as Xcode opens it, for a Mac
+          (cd ios && zip -qr ../out/caocao-driver-ios-xcode-project.zip . -x "ci/*")
+          ls -la out
+          gh release delete driver-app-ios-build --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          sleep 3
+          gh release create driver-app-ios-build out/* --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+            --title "iPhone driver app: files from the automatic build" \
+            --notes "Not for installing. Screenshots and notes from the automatic test on a simulated iPhone, and the Xcode project."

@@ -1,0 +1,3 @@
+/* The app's name under its icon, and what the iPhone shows when it asks the driver for location */
+"CFBundleDisplayName" = "曹操车队司机";
+"NSLocationWhenInUseUsageDescription" = "你的位置会显示在地图上。接单后，位置会分享给乘客，让乘客看到你正在前来；手机锁屏或切换到其他应用时也会继续分享。";

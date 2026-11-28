@@ -1,0 +1,81 @@
+# The recipe XcodeGen turns into CaocaoDriver.xcodeproj:  cd ios && xcodegen generate
+name: CaocaoDriver
+
+options:
+  bundleIdPrefix: io.github.pikapoketcgmy
+  deploymentTarget:
+    iOS: "15.0"
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+
+targets:
+  # The app drivers install.
+  CaocaoDriver:
+    type: application
+    platform: iOS
+    sources:
+      - path: CaocaoDriver
+    info:
+      path: CaocaoDriver/Info.plist
+      properties:
+        CFBundleDisplayName: Caocao Driver
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        NSLocationWhenInUseUsageDescription: Your location shows you on the map. During a ride it is shared with your passenger, also while the phone is locked or another app is open, so they can see you coming.
+        UIBackgroundModes:
+          - location
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default Configuration
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.pikapoketcgmy.caocaodriver
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+
+  # The automatic test that drives the app on a simulated iPhone. Not part of the app.
+  CaocaoDriverUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: CaocaoDriverUITests
+    dependencies:
+      - target: CaocaoDriver
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.pikapoketcgmy.caocaodriver.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: CaocaoDriver
+        CODE_SIGN_STYLE: Automatic
+
+schemes:
+  CaocaoDriver:
+    build:
+      targets:
+        CaocaoDriver: all
+        CaocaoDriverUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - CaocaoDriverUITests
+    archive:
+      config: Release

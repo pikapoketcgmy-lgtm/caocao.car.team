@@ -1,0 +1,4 @@
+/* Shown when the Caocao Car Team website cannot be reached */
+"offline_title" = "Can't reach Caocao Car Team";
+"offline_text" = "Check your internet connection, then try again.";
+"offline_retry" = "Try again";

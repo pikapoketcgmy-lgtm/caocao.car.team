@@ -1,0 +1,4 @@
+/* Shown when the Caocao Car Team website cannot be reached */
+"offline_title" = "连不上曹操车队";
+"offline_text" = "请检查网络连接，然后再试一次。";
+"offline_retry" = "再试一次";
