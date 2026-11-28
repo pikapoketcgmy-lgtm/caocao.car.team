@@ -184,9 +184,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     @objc(webViewWebContentProcessDidTerminate:)
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // the iPhone closed the page to free memory: open it again instead of leaving a blank screen
-        Log.note("the page was closed by the phone; opening it again")
         wakeAsked = false
-        if UIApplication.shared.applicationState == .background { mustReload = true } else { openSite() }
+        if UIApplication.shared.applicationState == .background {
+            Log.note("the page was closed by the phone; it will be opened again when the app is back on screen")
+            mustReload = true
+        } else {
+            Log.note("the page was closed by the phone; opening it again")
+            openSite()
+        }
     }
 
     private func showOffline() {

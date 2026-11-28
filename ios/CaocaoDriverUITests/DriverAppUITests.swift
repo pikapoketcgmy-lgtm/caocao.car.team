@@ -225,6 +225,28 @@ final class DriverAppUITests: XCTestCase {
         }
         line("user agent: " + page("navigator.userAgent"))
 
+        say("1b. typing: the keyboard must not hide the box being typed in")
+        let box = driverApp.webViews.textFields.firstMatch
+        if box.waitForExistence(timeout: 10) {
+            box.tap()
+            pause(2)
+            box.typeText("driver@example.com")
+            pause(1)
+            shot("shot-1b-typing")
+            let typed = page("var f = document.querySelector('#f_email'), r = f.getBoundingClientRect(), v = window.visualViewport, up = v ? v.offsetTop : 0, h = v ? v.height : innerHeight; f.value + ' | in the box being typed in: ' + (document.activeElement === f) + ' | box at ' + Math.round(r.top - up) + ' to ' + Math.round(r.bottom - up) + ' of ' + Math.round(h) + ' visible | ' + (r.top - up >= 0 && r.bottom - up <= h ? 'in view' : 'HIDDEN')")
+            line("typed: " + typed)
+            if !typed.hasPrefix("driver@example.com | ") {
+                bad("typing into the website did not work")
+            }
+            if !typed.hasSuffix("in view") {
+                bad("the box being typed in is not in view")
+            }
+            _ = page("var f = document.querySelector('#f_email'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); f.blur(); 'cleared'")
+            pause(2)
+        } else {
+            bad("no box to type in was found on the login screen")
+        }
+
         say("2. the page can reach the app; nothing is allowed yet")
         let bridge = page("typeof CaocaoNative + ' version ' + CaocaoNative.version() + ' ' + CaocaoNative.platform() + ' ' + CaocaoNative.status()")
         line("bridge: " + bridge)
