@@ -179,13 +179,18 @@ button{touch-action:manipulation}
 .pin{position:absolute;left:0;top:0;transform:translate(-50%,-50%);box-sizing:border-box}
 .pin.a{width:20px;height:20px;border-radius:50%;border:5px solid var(--accent);background:var(--map);box-shadow:0 0 0 2px var(--map)}
 .pin.b{width:18px;height:18px;border:5px solid var(--ink);background:var(--map);box-shadow:0 0 0 2px var(--map)}
-.pin.car{width:26px;height:26px;border-radius:50%;background:var(--ink);border:3px solid var(--map);box-shadow:0 0 0 2px var(--accent)}
-.pin.car::after{content:"";position:absolute;inset:5px;border-radius:50%;background:var(--accent)}
-.pin.car.stale{opacity:.5}
-.pin.me{width:16px;height:16px;border-radius:50%;background:var(--me);border:3px solid #fff;box-shadow:0 0 0 6px rgba(90,168,255,.25)}
+/* The two people on the map: a blue person for the passenger, a gold car for the driver */
+.pin.who{width:36px;height:36px;border-radius:50%;border:2px solid var(--map);display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.pin.who svg{display:block;width:22px;height:22px;fill:currentColor}
+.pin.who.p{background:var(--me);color:#06213D}
+.pin.who.d{background:var(--accent);color:var(--accent-ink)}
+.pin.who.p.self{box-shadow:0 0 0 6px rgba(90,168,255,.28)}   /* a soft ring marks "this is me" */
+.pin.who.d.self{box-shadow:0 0 0 6px rgba(212,175,90,.28)}
+.pin.who.stale{opacity:.5}
 .lbl{position:absolute;left:0;transform:translateX(-50%);white-space:nowrap;font:600 12px/1.2 var(--body);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:11px;padding:3px 8px}
 .lbl.up{bottom:16px}
 .lbl.down{top:16px}
+.lbl.down.far{top:23px}                   /* under one of the larger round icons */
 </style>
 </head>
 <body>
@@ -559,7 +564,14 @@ function run(promise){
    E is the engine in use: Google Maps when a key is set and Google accepts it, otherwise OpenFreeMap. */
 var E=null;
 var G={places:null,routes:null,geocoder:null,token:null};      /* Google's extra services, when available */
-var Z={me:1,a:2,b:2,pin:3,car:4};                               /* which marker sits on top */
+var Z={a:2,b:2,me:3,pin:4,car:5};                               /* which marker sits on top */
+/* Map icons: a person for the passenger, a car for the driver */
+var ICON={
+  p:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.9"/><path d="M4.6 19.6c0-3.6 3.3-5.9 7.4-5.9s7.4 2.3 7.4 5.9c0 .5-.4.9-.9.9H5.5c-.5 0-.9-.4-.9-.9z"/></svg>',
+  d:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M7.9 5.5h8.2c.75 0 1.4.47 1.64 1.18L19 10.4c.9.2 1.5.95 1.5 1.85V16c0 .5-.36.9-.84.98v1.52c0 .55-.45 1-1 1h-1.3c-.55 0-1-.45-1-1V17H7.64v1.5c0 .55-.45 1-1 1h-1.3c-.55 0-1-.45-1-1v-1.52A1 1 0 0 1 3.5 16v-3.75c0-.9.6-1.65 1.5-1.85l1.26-3.72C6.5 5.97 7.15 5.5 7.9 5.5zM8.3 7.2h7.4l1.02 3.1H7.28zM5.55 13.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0zM15.95 13.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0z"/></svg>'
+};
+/* One round icon. cls: which marker it is (a, me, car); kind: p = passenger, d = driver. */
+function who(cls,kind,extra){return '<span class="pin '+cls+' who '+kind+(extra||"")+'">'+ICON[kind]+'</span>';}
 function addScript(src){
   return new Promise(function(res,rej){
     var el=document.createElement("script");
@@ -908,11 +920,16 @@ function mapSync(refit){
   }else if(S.user&&S.profile){
     focus=[S.me];
   }
-  E.mark("a",a,'<span class="pin a"></span><span class="lbl down">'+esc(t(drv?"map.passenger":"map.pickup"))+'</span>');
+  /* Icons: a person is the passenger, a car is the driver.
+     On the driver's map the passenger waits at the pickup until the trip starts; after that it is a plain pickup point. */
+  var waits=drv&&!!S.ride&&(r.status==="accepted"||r.status==="arrived");
+  var onIt=!drv&&!!a&&!!S.me&&gap(S.me,a)<0.2;   /* the passenger's own icon sits on the pickup: keep the label clear of it */
+  E.mark("a",a,waits?who("a","p")+'<span class="lbl down far">'+esc(t("map.passenger"))+'</span>'
+                    :'<span class="pin a"></span><span class="lbl down'+(onIt?" far":"")+'">'+esc(t("map.pickup"))+'</span>');
   E.mark("b",b,'<span class="pin b"></span><span class="lbl up">'+esc(bn)+'</span>');
   E.mark("pin",pin,'<span class="pin b"></span>');
-  E.mark("car",car,'<span class="pin car'+(stale?" stale":"")+'"></span>');
-  E.mark("me",(drv&&car)?null:S.me,'<span class="pin me"></span>');
+  E.mark("car",car,who("car","d",(drv?" self":"")+(stale?" stale":"")));
+  E.mark("me",(drv&&car)?null:S.me,who("me",drv?"d":"p"," self"));
   if(a&&b){
     rt=routeFor(a,b);
     if(rt&&rt.line.length>1)E.line(rt.line,true);
