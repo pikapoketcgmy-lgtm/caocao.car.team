@@ -164,6 +164,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         return nil
     }
 
+    @objc(webView:didCommitNavigation:)
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // a fresh page has asked for nothing yet: no GPS for the map until it does
+        sharer.pageWantsPositions(false)
+    }
+
     @objc(webView:didFinishNavigation:)
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if let url = webView.url, WebViewController.isSite(url) {
@@ -185,6 +191,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // the iPhone closed the page to free memory: open it again instead of leaving a blank screen
         wakeAsked = false
+        sharer.pageWantsPositions(false)
         if UIApplication.shared.applicationState == .background {
             Log.note("the page was closed by the phone; it will be opened again when the app is back on screen")
             mustReload = true
@@ -332,6 +339,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 }
             case "screen":
                 return UIApplication.shared.isIdleTimerDisabled ? "kept on" : "may sleep"
+            case "gps":
+                return me.sharer.gpsOn ? "on" : "off"
             default:
                 return "UNKNOWN QUESTION"
             }

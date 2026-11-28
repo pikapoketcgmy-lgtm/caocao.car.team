@@ -124,6 +124,11 @@ final class RideSharer: NSObject, CLLocationManagerDelegate, @unchecked Sendable
         apply()
     }
 
+    /// Whether the GPS is switched on at this moment.
+    var gpsOn: Bool {
+        return updating
+    }
+
     /// The newest position, if it is no more than a couple of seconds old.
     var current: CLLocation? {
         guard let l = newest, RideSharer.clock() - newestAt < 2000 else { return nil }
@@ -193,6 +198,7 @@ final class RideSharer: NSObject, CLLocationManagerDelegate, @unchecked Sendable
             token = t
             key = k
             tokenEnds = RideSharer.end(of: t)
+            if !allowed { askDriver() }         // the driver's "allow once" has run out in the meantime: ask again
             return
         }
         let s = Share(ride: r, token: t, key: k)

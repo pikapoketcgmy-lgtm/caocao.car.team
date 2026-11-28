@@ -233,13 +233,21 @@ final class DriverAppUITests: XCTestCase {
             box.typeText("driver@example.com")
             pause(1)
             shot("shot-1b-typing")
-            let typed = page("var f = document.querySelector('#f_email'), r = f.getBoundingClientRect(), v = window.visualViewport, up = v ? v.offsetTop : 0, h = v ? v.height : innerHeight; f.value + ' | in the box being typed in: ' + (document.activeElement === f) + ' | box at ' + Math.round(r.top - up) + ' to ' + Math.round(r.bottom - up) + ' of ' + Math.round(h) + ' visible | ' + (r.top - up >= 0 && r.bottom - up <= h ? 'in view' : 'HIDDEN')")
+            let typed = page("var f = document.querySelector('#f_email'); f.value + ' | in the box being typed in: ' + (document.activeElement === f)")
             line("typed: " + typed)
-            if !typed.hasPrefix("driver@example.com | ") {
+            if typed != "driver@example.com | in the box being typed in: true" {
                 bad("typing into the website did not work")
             }
-            if !typed.hasSuffix("in view") {
-                bad("the box being typed in is not in view")
+            // where the box and the keyboard are on the screen, in points from the top
+            let keys = driverApp.keyboards.firstMatch
+            if keys.exists {
+                let boxAt = box.frame, keysAt = keys.frame
+                line("the box is at \(Int(boxAt.minY)) to \(Int(boxAt.maxY)); the keyboard starts at \(Int(keysAt.minY))")
+                if boxAt.maxY > keysAt.minY || boxAt.minY < 50 {
+                    bad("the box being typed in is not in view")
+                }
+            } else {
+                line("(this simulated iPhone showed no keyboard on screen, so there was nothing to hide the box)")
             }
             _ = page("var f = document.querySelector('#f_email'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); f.blur(); 'cleared'")
             pause(2)
@@ -262,6 +270,11 @@ final class DriverAppUITests: XCTestCase {
         line("the page's GPS requests are: " + gps)
         if gps != "answered by the app" {
             bad("the page's GPS requests do not go through the app")
+        }
+        let idle = app("gps")
+        line("the GPS while nothing has asked for a position: " + idle)
+        if idle != "off" {
+            bad("the GPS is on although nothing needs it")
         }
         _ = page("CaocaoNative.keepScreenOn(true); 'asked'")
         pause(1)
@@ -302,6 +315,12 @@ final class DriverAppUITests: XCTestCase {
         if status != "{\"running\":false,\"perm\":true}" {
             bad("the app does not report that location is allowed")
         }
+        pause(1)
+        let quiet = app("gps")
+        line("the GPS once the page has its position and wants no more: " + quiet)
+        if quiet != "off" {
+            bad("the GPS stayed on after the page had what it asked for")
+        }
 
         say("4. start sharing the way the page does")
         // Nobody is logged in here, so the website would rightly stop a share it knows nothing about.
@@ -323,6 +342,9 @@ final class DriverAppUITests: XCTestCase {
             bad("no GPS position reached the sharing")
         }
         shot("shot-3-sharing")
+        if app("gps") != "on" {
+            bad("the GPS is not on while a ride is being shared")
+        }
         // the database has no such login, so it must answer "not allowed" (401), and the app must then ask the page for a fresh login
         if !wait(upTo: 40, for: { count(refused) > refusedBefore }) {
             bad("the app's call did not reach the database, or the answer was not the expected one")
@@ -364,6 +386,11 @@ final class DriverAppUITests: XCTestCase {
         if status != "{\"running\":false,\"perm\":true}" {
             bad("sharing did not stop")
         }
+        let after = app("gps")
+        line("the GPS after the stop: " + after)
+        if after != "off" {
+            bad("the GPS stayed on after sharing stopped")
+        }
         shot("shot-5-after-stop")
 
         say("8. a link to anywhere else opens in the phone's browser, not here")
@@ -398,7 +425,13 @@ final class DriverAppUITests: XCTestCase {
         if !isOpen(seen) {
             bad("the website did not load: " + seen)
         }
-        line(page("window.__mark = 'first'; 'page marked'"))
+        // the page keeps watching the position, as a logged-in driver's page does
+        line(page("window.__mark = 'first'; navigator.geolocation.watchPosition(function(){}, function(){}); 'page marked, watching the position'"))
+        pause(2)
+        line("the GPS while the page watches: " + app("gps"))
+        if app("gps") != "on" {
+            bad("the GPS did not come on for the page's map")
+        }
         var before = count(noticed)
         if !closePage() {
             bad("the test could not close the page")
@@ -409,6 +442,11 @@ final class DriverAppUITests: XCTestCase {
             bad("the app did not open the website again")
         }
         line("times the app noticed: \(count(noticed) - before)")
+        let fresh = app("gps")
+        line("the GPS for the fresh page, which has asked for nothing: " + fresh)
+        if fresh != "off" {
+            bad("the GPS stayed on for a page that no longer exists")
+        }
         shot("shot-b1-reopened")
 
         say("2. while a ride is being shared, with the app out of sight")
