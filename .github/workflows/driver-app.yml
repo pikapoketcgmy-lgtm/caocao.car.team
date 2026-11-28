@@ -1,0 +1,23 @@
+name: Driver app
+
+on:
+  push:
+    branches: [driver-app]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show the build tools on this machine
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" || true
+          ls "$ANDROID_HOME/build-tools" || true
+          java -version 2>&1
+          echo "JAVA_HOME_17_X64=$JAVA_HOME_17_X64"
+          echo "JAVA_HOME_21_X64=$JAVA_HOME_21_X64"
+          gradle --version || true
