@@ -322,6 +322,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 case .background: return "background"
                 @unknown default: return "unknown"
                 }
+            case "screen":
+                return UIApplication.shared.isIdleTimerDisabled ? "kept on" : "may sleep"
             default:
                 return "UNKNOWN QUESTION"
             }

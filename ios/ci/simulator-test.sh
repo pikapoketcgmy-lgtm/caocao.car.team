@@ -1,25 +1,62 @@
 #!/usr/bin/env bash
-# Runs the automatic test (CaocaoDriverUITests) on the simulated iPhone picked earlier ($SIM) and prints what it found.
+# Runs the automatic tests (CaocaoDriverUITests) on the simulated iPhone picked earlier ($SIM) and prints what they found.
 set -uo pipefail
 SHARED=/tmp/caocao-ios-test
+APP_ID=io.github.pikapoketcgmy.caocaodriver
 rm -rf "$SHARED"; mkdir -p "$SHARED"
+: > test.log
 xcrun simctl boot "$SIM" 2>/dev/null || true
-xcrun simctl bootstatus "$SIM" -b | tail -2
+xcrun simctl bootstatus "$SIM" -b | tail -1
 echo "testing on: $SIM_NAME"
-TEST_RUNNER_CAOCAO_TEST_DIR="$SHARED" xcodebuild test-without-building -project ios/CaocaoDriver.xcodeproj -scheme CaocaoDriver \
-  -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd-test" > test.log 2>&1
-code=$?
-echo "----- what the test found"
-cat "$SHARED/report.txt" 2>/dev/null || echo "(the test wrote no report)"
+
+# A test cannot close the web page's own process from inside the simulated iPhone, so this does it when a test asks.
+(
+  while [ ! -f "$SHARED/helper-stop" ]; do
+    if [ -f "$SHARED/kill-page" ]; then
+      rm -f "$SHARED/kill-page"
+      pids=$(pgrep -f "com.apple.WebKit.WebContent" | tr '\n' ' ')
+      if [ -n "$pids" ]; then kill -9 $pids 2>/dev/null; fi
+      echo "${pids:-none found}" > "$SHARED/kill-page-done.tmp"
+      mv "$SHARED/kill-page-done.tmp" "$SHARED/kill-page-done"
+    fi
+    sleep 0.3
+  done
+) &
+helper=$!
+
+failed=0
+run() {
+  echo "running $1"
+  if ! TEST_RUNNER_CAOCAO_TEST_DIR="$SHARED" xcodebuild test-without-building -project ios/CaocaoDriver.xcodeproj -scheme CaocaoDriver \
+      -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd-test" -only-testing:"CaocaoDriverUITests/DriverAppUITests/$1" >> test.log 2>&1; then
+    failed=$((failed + 1))
+    echo "  $1 did not pass"
+  fi
+}
+run testA_DriverApp
+run testB_PageComesBack
+run testD_LockedPhone
+# The simulated iPhone is locked now. Start it afresh, and forget the driver's answer about location so it asks again.
+xcrun simctl shutdown "$SIM"
+xcrun simctl boot "$SIM"
+xcrun simctl bootstatus "$SIM" -b | tail -1
+xcrun simctl privacy "$SIM" reset location "$APP_ID" || echo "(could not reset the location answer)"
+run testC_LocationRefused
+touch "$SHARED/helper-stop"
+wait "$helper" 2>/dev/null
+
+echo "----- what the tests found"
+cat "$SHARED/report.txt" 2>/dev/null || echo "(the tests wrote no report)"
 echo
 echo "----- the app's own notes"
 cat "$SHARED/log.txt" 2>/dev/null || echo "(the app wrote no notes)"
 echo "----- crashes"
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i caocao || echo "none"
 echo "----- the test tool's verdict"
-grep -E "Test Case|error:|\*\* TEST|Executed [0-9]+ test" test.log | tail -12
-if [ $code -ne 0 ]; then
+grep -E "Test Case .*(passed|failed)|error:|\*\* TEST" test.log | tail -16
+if [ "$failed" -ne 0 ]; then
   echo "----- the end of the test tool's log"
-  tail -30 test.log
+  tail -40 test.log
 fi
-exit $code
+echo "tests that did not pass: $failed"
+exit "$failed"

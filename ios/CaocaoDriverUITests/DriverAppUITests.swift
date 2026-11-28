@@ -1,23 +1,32 @@
 import CoreLocation
 import XCTest
 
-/// Runs the test build on a simulated iPhone and checks the things that matter:
-///   1. the app opens the website,
-///   2. the page can reach the app's helper (CaocaoNative),
-///   3. the iPhone asks the driver for location, and the page's own GPS works once allowed,
-///   4. sharing keeps reading GPS and calling the database with the app out of sight, and with the phone locked,
-///   5. the app asks the page for a fresh login when the database refuses the old one, and the page can stop the sharing.
-/// It has no real driver login, so the database answers "not allowed" (401). That still proves the whole path.
+/// Runs the test build on a simulated iPhone and checks the things that matter.
 ///
-/// The test talks to the app through small files in a folder (see TestHook.swift in the app) and writes
-/// what it finds to report.txt in the same folder.
+///   A. The app opens the website; the page can reach the app's helper (CaocaoNative); the iPhone asks the
+///      driver for location and the page's own GPS works once allowed; sharing keeps reading GPS and calling
+///      the database with the app out of sight; the app asks the page for a fresh login when the database
+///      refuses the old one; the page can stop the sharing; other links open in Safari.
+///   B. When the iPhone closes the web page to free memory, the app opens it again, and a ride that is being
+///      shared carries on meanwhile.
+///   C. When the driver does not allow location, the page is told so and nothing is shared.
+///   D. Sharing carries on with the phone locked.
+///
+/// There is no real driver login here, so the database answers "not allowed" (401). That still proves the whole path.
+/// The tests talk to the app through small files in a folder (see TestHook.swift in the app) and write what
+/// they find to report.txt in the same folder. ios/ci/simulator-test.sh runs them one after another.
 final class DriverAppUITests: XCTestCase {
     private let folder = ProcessInfo.processInfo.environment["CAOCAO_TEST_DIR"] ?? "/tmp/caocao-ios-test"
     private let site = "pikapoketcgmy-lgtm.github.io/caocao.car.team/"
     private let ride = "00000000-0000-4000-8000-000000000001"
     private let key = "sb_publishable_cfkopJTYzWNrPkUXplfdcQ_WxSgBgwy"
+    private let saved = "position not saved (401)"
     private var problems = 0
     private var questions = 0
+
+    private var startSharing: String {
+        return "CaocaoNative.startRide(JSON.stringify({token:'not-a-real-login',key:'" + key + "',ride:'" + ride + "',title:'Test ride',text:'Sharing test'})); 'asked'"
+    }
 
     // MARK: - Notes
 
@@ -46,6 +55,22 @@ final class DriverAppUITests: XCTestCase {
 
     private func pause(_ seconds: TimeInterval) {
         Thread.sleep(forTimeInterval: seconds)
+    }
+
+    private func begin(_ title: String) {
+        continueAfterFailure = true
+        let files = FileManager.default
+        try? files.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: nil)
+        for old in (try? files.contentsOfDirectory(atPath: folder)) ?? [] where old.hasPrefix("out-") || old.hasPrefix("cmd.") || old.hasPrefix("kill-page") {
+            try? files.removeItem(atPath: folder + "/" + old)
+        }
+        line("")
+        line("################ " + title)
+    }
+
+    private func finish() {
+        say("RESULT: \(problems) problem(s)")
+        XCTAssertEqual(problems, 0, "see report.txt")
     }
 
     // MARK: - Talking to the app
@@ -84,48 +109,79 @@ final class DriverAppUITests: XCTestCase {
         return log.components(separatedBy: text).count - 1
     }
 
-    // MARK: - The test
-
-    @MainActor
-    func testDriverApp() throws {
-        continueAfterFailure = true
-        let files = FileManager.default
-        try? files.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: nil)
-        for old in (try? files.contentsOfDirectory(atPath: folder)) ?? [] {
-            try? files.removeItem(atPath: folder + "/" + old)
-        }
-
-        let driverApp = XCUIApplication()
-        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let saved = "position not saved (401)"
-
-        func shot(_ name: String) {
-            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder + "/" + name + ".png"))
-        }
-        func move(_ lat: Double, _ lng: Double) {
-            XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: lat, longitude: lng))
-        }
-        func drive(from start: Double) {
-            for i in 1...5 {
-                move(start + Double(i) / 1000, 101.69 + Double(i) / 1000)
-                pause(3)
-            }
-        }
-        let startSharing = "CaocaoNative.startRide(JSON.stringify({token:'not-a-real-login',key:'" + key + "',ride:'" + ride + "',title:'Test ride',text:'Sharing test'})); 'asked'"
-
-        say("1. open the app")
-        driverApp.launchEnvironment["CAOCAO_TEST_DIR"] = folder
-        driverApp.launch()
-        var where_ = ""
+    /// Waits until the website is fully open in the app, with the app's helper in place. Gives back what the page reports.
+    private func waitForSite(mark: String = "undefined") -> String {
+        let want = mark + " | complete | https://" + site + " | object"
+        var seen = ""
         for _ in 0..<40 {
-            where_ = page("document.readyState + ' | ' + location.href + ' | ' + document.title + ' | ' + (document.body ? document.body.innerText.replace(/\\s+/g,' ').slice(0,160) : '')", wait: 3)
-            if where_.hasPrefix("complete") && where_.contains(site) { break }
+            seen = page("String(window.__mark) + ' | ' + document.readyState + ' | ' + location.href + ' | ' + typeof CaocaoNative", wait: 3)
+            if seen == want { break }
             pause(2)
         }
         pause(3)
-        line("page: " + where_)
+        return seen
+    }
+
+    private func isOpen(_ seen: String) -> Bool {
+        return seen == "undefined | complete | https://" + site + " | object"
+    }
+
+    /// Has the test's helper on the Mac close the web page's own process, the way an iPhone does when it needs memory.
+    private func closePage() -> Bool {
+        let files = FileManager.default, done = folder + "/kill-page-done"
+        try? files.removeItem(atPath: done)
+        files.createFile(atPath: folder + "/kill-page", contents: Data(), attributes: nil)
+        let until = Date().addingTimeInterval(15)
+        while Date() < until {
+            if let data = files.contents(atPath: done) {
+                line("closed the page's process: " + (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
+    }
+
+    @MainActor
+    private func shot(_ name: String) {
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder + "/" + name + ".png"))
+    }
+
+    @MainActor
+    private func move(_ lat: Double, _ lng: Double) {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: lat, longitude: lng))
+    }
+
+    /// Five new positions, three seconds apart.
+    @MainActor
+    private func drive(from start: Double) {
+        for i in 1...5 {
+            move(start + Double(i) / 1000, 101.69 + Double(i) / 1000)
+            pause(3)
+        }
+    }
+
+    @MainActor
+    private func open(_ driverApp: XCUIApplication) -> String {
+        driverApp.launchEnvironment["CAOCAO_TEST_DIR"] = folder
+        driverApp.launch()
+        return waitForSite()
+    }
+
+    // MARK: - A. The whole path
+
+    @MainActor
+    func testA_DriverApp() throws {
+        begin("A. opening the app, allowing location, sharing in front and out of sight")
+        let driverApp = XCUIApplication()
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let base = count(saved)
+
+        say("1. open the app")
+        let seen = open(driverApp)
+        line("page: " + seen + " | " + page("document.title + ' | ' + (document.body ? document.body.innerText.replace(/\\s+/g,' ').slice(0,120) : '')"))
         shot("shot-1-open")
-        if !(where_.hasPrefix("complete") && where_.contains(site)) {
+        if !isOpen(seen) {
             bad("the website did not load")
         }
         line("user agent: " + page("navigator.userAgent"))
@@ -138,13 +194,23 @@ final class DriverAppUITests: XCTestCase {
         }
         let mark = page("document.documentElement.getAttribute('data-app') + ' ' + typeof window.caocaoNativeWake + ' ' + typeof CaocaoNative.startRide + ' ' + typeof CaocaoNative.status + ' ' + typeof CaocaoNative.keepScreenOn")
         line("the website inside the app: " + mark)
-        if mark != "ios function function function function" && mark != "android function function function function" {
-            bad("the website did not recognise that it is inside the app")
+        if mark != "ios function function function function" {
+            bad("the website did not recognise that it is inside the iPhone app")
         }
         let gps = page("String(navigator.geolocation.getCurrentPosition).indexOf('[native code]') < 0 ? 'answered by the app' : 'answered by the web view'")
         line("the page's GPS requests are: " + gps)
         if gps != "answered by the app" {
             bad("the page's GPS requests do not go through the app")
+        }
+        _ = page("CaocaoNative.keepScreenOn(true); 'asked'")
+        pause(1)
+        let awake = app("screen")
+        _ = page("CaocaoNative.keepScreenOn(false); 'asked'")
+        pause(1)
+        let rested = app("screen")
+        line("the screen when the page asks to keep it on: " + awake + "; when it lets go: " + rested)
+        if awake != "kept on" || rested != "may sleep" {
+            bad("the page cannot keep the screen on through the app")
         }
 
         say("3. the page wants GPS: the iPhone asks the driver, the driver allows it")
@@ -192,7 +258,7 @@ final class DriverAppUITests: XCTestCase {
             bad("no GPS position reached the sharing")
         }
         shot("shot-3-sharing")
-        let front = count(saved)
+        let front = count(saved) - base
         line("database calls so far: \(front)")
         if front < 1 {
             bad("the app did not call the database")
@@ -208,14 +274,14 @@ final class DriverAppUITests: XCTestCase {
         pause(3)
         line("the app is now: " + app("state"))
         drive(from: 3.14)
-        let back = count(saved)
+        let back = count(saved) - base
         line("database calls so far: \(back)")
         if back < front + 3 {
             bad("sharing slowed down or stopped with the app out of sight (\(front) -> \(back))")
         }
         line("status out of sight: " + app("status"))
         shot("shot-4-out-of-sight")
-        // For information: can the web page still run while the app is out of sight?
+        // For information: can the web page still run while the app is out of sight? (A real iPhone may be stricter than a simulated one.)
         line("the web page while the app is out of sight: " + page("'awake, asked ' + window.__asked + ' time(s)'", wait: 8))
 
         say("6. back to the app")
@@ -235,16 +301,173 @@ final class DriverAppUITests: XCTestCase {
         }
         shot("shot-5-after-stop")
 
-        say("8. share again, then lock the phone")
-        _ = page("window.caocaoNativeWake = function(){}; 'website set aside again'")
+        say("8. a link to anywhere else opens in the phone's browser, not here")
+        _ = page("setTimeout(function(){ location.href = 'https://example.com/'; }, 100); 'asked'")
+        pause(6)
+        let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        line("Safari: " + (browser.state == .runningForeground ? "in front" : "state \(browser.state.rawValue)"))
+        if browser.state != .runningForeground {
+            bad("the other link did not open in the phone's browser")
+        }
+        driverApp.activate()
+        pause(3)
+        let still = page("location.href + ' | ' + typeof window.__pageWake")
+        line("the app still shows: " + still)
+        if still != "https://" + site + " | function" {
+            bad("the app left the company's website")
+        }
+
+        finish()
+    }
+
+    // MARK: - B. The iPhone closes the web page
+
+    @MainActor
+    func testB_PageComesBack() throws {
+        begin("B. the iPhone closes the web page to free memory")
+        let driverApp = XCUIApplication()
+        let noticed = "the page was closed by the phone"
+
+        say("1. with the app in front")
+        var seen = open(driverApp)
+        if !isOpen(seen) {
+            bad("the website did not load: " + seen)
+        }
+        line(page("window.__mark = 'first'; 'page marked'"))
+        var before = count(noticed)
+        if !closePage() {
+            bad("the test could not close the page")
+        }
+        seen = waitForSite()
+        line("afterwards: " + seen)
+        if !isOpen(seen) {
+            bad("the app did not open the website again")
+        }
+        line("times the app noticed: \(count(noticed) - before)")
+        shot("shot-b1-reopened")
+
+        say("2. while a ride is being shared, with the app out of sight")
+        line(page("window.caocaoNativeWake = function(){}; window.__mark = 'second'; 'page marked, website set aside'"))
+        _ = page(startSharing)
+        pause(2)
+        move(3.1390, 101.6869)
+        pause(4)
+        var status = page("CaocaoNative.status()")
+        line("status in front: " + status)
+        if !status.contains("\"running\":true") {
+            bad("sharing did not start (location must have been allowed by test A)")
+        }
+        XCUIDevice.shared.press(.home)
+        pause(3)
+        before = count(noticed)
+        let calls = count(saved)
+        if !closePage() {
+            bad("the test could not close the page")
+        }
+        drive(from: 3.14)
+        let after = count(saved)
+        line("database calls after the page was closed: \(calls) -> \(after)")
+        if after < calls + 3 {
+            bad("sharing stopped when the page was closed (\(calls) -> \(after))")
+        }
+        status = app("status")
+        line("status with the page closed: " + status)
+        if !status.contains("\"running\":true") {
+            bad("sharing is no longer running")
+        }
+        line("times the app noticed: \(count(noticed) - before)")
+
+        say("3. back to the app: the website opens again")
+        driverApp.activate()
+        seen = waitForSite()
+        line("afterwards: " + seen)
+        if !isOpen(seen) {
+            bad("the app did not open the website again after coming back")
+        }
+        // Nobody is logged in on the fresh page, so by the website's own rule it stops the share it finds running.
+        // (A logged-in driver's page would find the ride and carry on sharing it.)
+        pause(4)
+        status = page("CaocaoNative.status()")
+        line("status once the fresh page has looked: " + status)
+        if status != "{\"running\":false,\"perm\":true}" {
+            bad("the fresh page did not take charge of the sharing again")
+        }
+        shot("shot-b2-reopened")
+        finish()
+    }
+
+    // MARK: - C. The driver does not allow location
+
+    @MainActor
+    func testC_LocationRefused() throws {
+        begin("C. the driver does not allow location")
+        let driverApp = XCUIApplication()
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let starts = count("sharing started")
+
+        let seen = open(driverApp)
+        if !isOpen(seen) {
+            bad("the website did not load: " + seen)
+        }
+        var status = page("CaocaoNative.status()")
+        line("status before: " + status)
+        if status != "{\"running\":false,\"perm\":false}" {
+            bad("location was not reset before this test")
+        }
+        _ = page("navigator.geolocation.getCurrentPosition(function(p){window.__geo='ok'},function(e){window.__geo='refused '+e.code},{enableHighAccuracy:true,timeout:25000}); 'asked'")
+        let no = phone.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Don")).firstMatch
+        if no.waitForExistence(timeout: 15) {
+            line("tapped: " + no.label)
+            no.tap()
+        } else {
+            shot("shot-c-no-question")
+            bad("the iPhone did not ask for location")
+        }
+        pause(3)
+        let geo = page("String(window.__geo)")
+        line("the page's own GPS: " + geo)
+        if geo != "refused 1" {
+            bad("the page was not told that location is not allowed")
+        }
+        // asking again is refused at once, without the iPhone asking the driver a second time
+        _ = page("navigator.geolocation.watchPosition(function(p){window.__geo2='ok'},function(e){window.__geo2='refused '+e.code},{enableHighAccuracy:true,timeout:25000}); 'asked'")
+        pause(2)
+        let again = page("String(window.__geo2)")
+        line("asked again: " + again)
+        if again != "refused 1" {
+            bad("a second request was not refused straight away")
+        }
+        // and a ride cannot be shared
+        _ = page(startSharing)
+        pause(3)
+        status = page("CaocaoNative.status()")
+        line("status after the page asked to share a ride: " + status)
+        if status != "{\"running\":false,\"perm\":false}" || count("sharing started") != starts {
+            bad("sharing started without location being allowed")
+        }
+        shot("shot-c-refused")
+        finish()
+    }
+
+    // MARK: - D. The phone is locked
+
+    @MainActor
+    func testD_LockedPhone() throws {
+        begin("D. sharing with the phone locked")
+        let driverApp = XCUIApplication()
+        let seen = open(driverApp)
+        if !isOpen(seen) {
+            bad("the website did not load: " + seen)
+        }
+        line(page("window.caocaoNativeWake = function(){}; 'website set aside for the test'"))
         _ = page(startSharing)
         pause(2)
         move(3.1500, 101.7000)
         pause(4)
-        status = page("CaocaoNative.status()")
+        let status = page("CaocaoNative.status()")
         line("status in front: " + status)
         if !status.contains("\"running\":true") {
-            bad("sharing did not start the second time")
+            bad("sharing did not start (location must have been allowed by test A)")
         }
         let before = count(saved)
         let lock = NSSelectorFromString("pressLockButton")
@@ -259,19 +482,15 @@ final class DriverAppUITests: XCTestCase {
                 bad("sharing slowed down or stopped with the phone locked (\(before) -> \(locked))")
             }
             line("status with the phone locked: " + app("status"))
-            shot("shot-6-locked")
+            shot("shot-d-locked")
         } else {
-            line("this simulated iPhone cannot be locked by the test; skipped")
+            bad("this simulated iPhone cannot be locked by the test")
         }
-
-        say("9. the app is still running")
         let state = driverApp.state
-        line("state: \(state.rawValue) (4 = in front, 3 = running out of sight, 2 = asleep, 1 = not running)")
+        line("the app: \(state.rawValue) (4 = in front, 3 = running out of sight, 2 = asleep, 1 = not running)")
         if state == .notRunning || state == .unknown {
             bad("the app is not running any more")
         }
-
-        say("RESULT: \(problems) problem(s)")
-        XCTAssertEqual(problems, 0, "see report.txt")
+        finish()
     }
 }
