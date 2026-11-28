@@ -236,6 +236,7 @@ var GMAPS_KEY="AIzaSyDKoRTab70AKnKcahCJANDix7uiObhA_gU";   /* Google Maps key (d
 var MAP_STYLE="https://tiles.openfreemap.org/styles/dark";
 var MAP_STYLE_BACKUP="https://tiles.openfreemap.org/styles/positron";
 var LIBRE="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/";
+var APP_FILE="caocao-driver.apk";       /* the Android driver app, kept next to this page */
 var HOME={lat:3.139,lng:101.6869};                              /* Kuala Lumpur */
 var ROAD_FACTOR=1.35;                                           /* straight-line distance -> rough road distance */
 
@@ -381,7 +382,12 @@ var T={
   "d.notsharing":["定位没有开启，乘客看不到你的位置。","Location is off, so the passenger can't see where you are."],
   "d.gpsok":["GPS 误差约 {0}。","GPS accurate to about {0}."],
   "d.gpsold":["已经 {0}没有新的 GPS 位置，乘客看到的可能是旧位置。请保持这个页面打开，屏幕亮着。","No new GPS position for {0}. The passenger may be seeing an old position. Keep this page open with the screen on."],
-  "d.gpsweak":["GPS 信号弱（误差约 {0}），乘客看到的位置不准。请到户外，并允许浏览器使用精确位置。","Weak GPS (accurate to about {0}), so the passenger sees a rough position. Go outdoors, and allow precise location for this browser."],
+  "d.gpsweak":["GPS 信号弱（误差约 {0}），乘客看到的位置不准。请到户外，并允许使用精确位置。","Weak GPS (accurate to about {0}), so the passenger sees a rough position. Go outdoors, and allow precise location."],
+  "d.bg":["乘客现在看得到你的位置。锁屏或切换到其他应用时也会继续分享。","The passenger can see your position now. Sharing continues when the phone is locked or another app is open."],
+  "d.note":["正在与乘客分享你的位置","Sharing your position with the passenger"],
+  "d.gpsold.app":["已经 {0}没有新的 GPS 位置，乘客看到的可能是旧位置。请确认手机的定位已经开启。","No new GPS position for {0}. The passenger may be seeing an old position. Check that the phone's location is switched on."],
+  "d.getapp":["用安卓手机？安装司机应用后，锁屏时也会继续分享位置。","On Android? The driver app keeps sharing your position when the phone is locked."],
+  "d.getapp.btn":["下载司机应用","Get the driver app"],
   "d.netbad":["网络不稳，你的位置暂时传不到乘客那里。","Poor connection: your position isn't reaching the passenger right now."],
   "d.cancel":["取消订单","Cancel ride"],
   "d.earned":["这一趟你赚了","You earned"],
@@ -957,6 +963,45 @@ function mapSync(refit){
   }else if(car&&!E.inView(car))E.pan(car);
 }
 
+/* ---------- The Android driver app ----------
+   Inside the driver app the page finds a helper called CaocaoNative. During a ride the page hands the saving of the
+   driver's position to it, because the app can carry on while the phone is locked or another app is in front.
+   In an ordinary browser there is no helper and the page does everything itself, as before. */
+var NATIVE=(function(){
+  try{var n=window.CaocaoNative;return n&&typeof n.startRide==="function"&&typeof n.status==="function"?n:null;}catch(e){return null;}
+})();
+var nativeRide=null;                 /* the ride the app has been asked to share */
+if(NATIVE)document.documentElement.setAttribute("data-app","android");   /* a mark the app's own tests can look for */
+function nativeStatus(){
+  if(!NATIVE)return null;
+  try{return JSON.parse(NATIVE.status());}catch(e){return null;}
+}
+/* Keep the app's sharing in step with the ride on screen. Called often: each call also hands the app a fresh login. */
+function nativeSync(){
+  if(!NATIVE)return;
+  var r=S.ride,on=!!(sb&&S.user&&r&&isDriver()&&DRIVING.indexOf(r.status)>=0),n,id;
+  if(!on){
+    /* stop only once it is certain there is no ride, not while the page is still loading the driver's details */
+    if(!(S.view==="auth"||(S.user&&S.profile&&S.ready)))return;
+    n=nativeRide?{running:true}:nativeStatus();
+    if(n&&n.running){try{NATIVE.stopRide();}catch(e){}}
+    nativeRide=null;
+    return;
+  }
+  id=r.id;nativeRide=id;
+  sb.auth.getSession().then(function(res){
+    var s=res&&res.data&&res.data.session;
+    if(!s||!s.access_token||nativeRide!==id)return;
+    try{NATIVE.startRide(JSON.stringify({token:s.access_token,key:SB_KEY,ride:id,title:t("brand.name"),text:t("d.note")}));}catch(e){}
+  },function(){});
+}
+window.caocaoNativeWake=function(){nativeSync();};   /* the app calls this when its login has run out */
+/* Android drivers using a browser are pointed to the driver app. */
+function appNote(){
+  if(NATIVE||!/Android/i.test(navigator.userAgent||""))return "";
+  return '<p class="sub">'+t("d.getapp")+' <a class="textbtn" href="'+APP_FILE+'">'+t("d.getapp.btn")+'</a></p>';
+}
+
 /* ---------- GPS ---------- */
 var watchId=null,lastSent={at:0,lat:0,lng:0},wake=null;
 var sentRide=null,unacked=0,kickAt=0;  /* unacked: when the oldest position was sent that the server has not confirmed yet */
@@ -1012,6 +1057,8 @@ function onPosErr(err){
 function sendLocation(force){
   var r=S.ride,me=S.me;
   if(!sb||!r||!me||!isDriver()||DRIVING.indexOf(r.status)<0)return;
+  var nat=NATIVE&&nativeRide===r.id?nativeStatus():null;
+  if(nat&&nat.running&&nat.perm)return;      /* inside the driver app, the app saves the position itself */
   var now=Date.now(),since=now-lastSent.at,moved=gap(me,lastSent)*1000>5;
   if(!force&&(since<2000||(!moved&&(since<5000||now-me.at>15000))))return;
   lastSent={at:now,lat:me.lat,lng:me.lng};
@@ -1026,7 +1073,16 @@ function sendLocation(force){
 }
 /* What the driver is told about sharing their position: all is well, or what is wrong. */
 function shareState(){
-  var me=S.me,now=Date.now();
+  var me=S.me,now=Date.now(),n=NATIVE&&nativeRide?nativeStatus():null;
+  if(n&&n.running){
+    /* inside the driver app: go by what the app reports, which also holds with this page out of sight */
+    if(!n.perm)return {warn:true,text:t("d.notsharing")};
+    if(n.failFor>10000)return {warn:true,text:t("d.netbad")};
+    if(n.fixAge<0)return n.runFor<20000?{warn:false,text:t("gps.wait")}:{warn:true,text:t("d.gpsold.app",ago(n.runFor))};
+    if(n.fixAge>20000)return {warn:true,text:t("d.gpsold.app",ago(n.fixAge))};
+    if(n.acc>60)return {warn:true,text:t("d.gpsweak",metres(n.acc))};
+    return {warn:false,text:t("d.bg")+(n.acc>0?" "+t("d.gpsok",metres(n.acc)):"")};
+  }
   if(S.gps!=="on"||!me)return {warn:true,text:t("d.notsharing")};
   if(unacked&&now-unacked>10000)return {warn:true,text:t("d.netbad")};
   if(now-me.at>20000)return {warn:true,text:t("d.gpsold",ago(now-me.at))};
@@ -1057,6 +1113,7 @@ function liveText(){
 /* Keep the driver's screen on while working, so the phone doesn't sleep and stop the GPS. */
 function wantAwake(){return isDriver()&&!!S.user&&(!!S.ride||!!(S.driver&&S.driver.is_online));}
 function keepAwake(){
+  if(NATIVE&&typeof NATIVE.keepScreenOn==="function"){try{NATIVE.keepScreenOn(wantAwake());}catch(e0){}return;}
   try{
     if(wantAwake()){
       if(!wake&&navigator.wakeLock&&document.visibilityState==="visible"){
@@ -1242,7 +1299,7 @@ function dHomeBody(){
   });
   return h;
 }
-function viewDHome(){return dHomeBody()+outBtn();}
+function viewDHome(){return dHomeBody()+appNote()+outBtn();}
 function viewDJob(){
   var r=S.ride,st,btn,h="";
   if(r.status==="accepted"){st=["d.to",""];btn="d.to.btn";}
@@ -1297,6 +1354,7 @@ function render(){
   loc.hidden=!(E&&S.user&&S.profile);
   for(i=0;i<lbs.length;i++)lbs[i].setAttribute("aria-pressed",String((lbs[i].getAttribute("data-lang")==="en")===(L===1)));
   mapSync(changed);
+  nativeSync();
 }
 /* Redraw the screen without losing what the person has typed. */
 function keepRender(){
@@ -1336,7 +1394,7 @@ function afterLogin(user){
       var col=p.role==="driver"?"driver_id":"passenger_id";
       return run(sb.from("rides").select("*").eq(col,user.id).in("status",ACTIVE).order("created_at",{ascending:false}).limit(1));
     }).then(function(rows){
-      S.ride=rows&&rows.length?rows[0]:null;
+      S.ride=rows&&rows.length?rows[0]:null;S.ready=true;
       listen();startGps();home();
       if(isDriver()&&S.driver&&S.driver.is_online&&!S.ride)loadOpen();
     });
@@ -1351,7 +1409,7 @@ function listen(){
 function toLogin(){
   if(channel){try{sb.removeChannel(channel);}catch(e){}channel=null;}
   stopGps();
-  S.user=null;S.profile=null;S.driver=null;S.ride=null;S.last=null;S.from=null;S.to=null;S.pin=null;
+  S.user=null;S.profile=null;S.driver=null;S.ride=null;S.ready=false;S.last=null;S.from=null;S.to=null;S.pin=null;
   S.open=[];S.openKey="";S.msg=null;S.authMode="login";S.view="auth";S.gq="";S.gres=null;S.gbusy=false;S.gerr=false;
   render();keepAwake();
 }
@@ -1414,6 +1472,7 @@ function tick(){
     liveText();
   }
   else if(isDriver()&&S.driver&&S.driver.is_online&&S.view==="dhome")loadOpen();
+  nativeSync();
 }
 function loadList(){
   var col=isDriver()?"driver_id":"passenger_id";
