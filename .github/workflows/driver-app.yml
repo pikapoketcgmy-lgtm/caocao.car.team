@@ -1,8 +1,14 @@
-name: Driver app
+name: Driver app (Android)
 
 on:
   push:
     branches: [driver-app]
+    paths:
+      - 'app/**'
+      - 'ci/**'
+      - '*.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/driver-app.yml'
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,34 @@
+name: Driver app (iPhone)
+
+on:
+  push:
+    branches: [driver-app]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/driver-app-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: driver-app-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: What this Mac has
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Show the tools
+        run: |
+          sw_vers
+          xcodebuild -version
+          ls /Applications | grep -i xcode || true
+          xcrun simctl list runtimes
+          xcrun simctl list devices available | grep -i iphone | head -20
+          which xcodegen || echo "xcodegen: not installed"
+          brew --version | head -1
+          swift --version 2>&1 | head -2
+          python3 --version; node --version
