@@ -321,6 +321,7 @@ var T={
   "pin.hint":["先拖动、放大地图，再点一下放置位置。","Drag and zoom the map, then tap to drop the marker."],
   "pin.ok":["用这个位置","Use this spot"],
   "gps.denied":["定位没有开启。请在浏览器设置里允许这个网站使用定位。","Location is off. Allow location for this site in your browser settings."],
+  "gps.denied.app":["定位没有开启。请打开手机的“设置”，找到“曹操车队司机”，允许使用定位。","Location is off. Open your phone's Settings, find Caocao Driver, and allow Location."],
   "gps.none":["这个设备或浏览器不支持定位。","This device or browser doesn't support location."],
   "gps.error":["暂时取得不到你的位置。","Can't get your location right now."],
   "gps.retry":["再试一次","Try again"],
@@ -988,39 +989,61 @@ function mapSync(refit){
   }else if(car&&!E.inView(car))E.pan(car);
 }
 
-/* ---------- The Android driver app ----------
-   Inside the driver app the page finds a helper called CaocaoNative. During a ride the page hands the saving of the
+/* ---------- The driver apps (Android and iPhone) ----------
+   Inside a driver app the page finds a helper called CaocaoNative. During a ride the page hands the saving of the
    driver's position to it, because the app can carry on while the phone is locked or another app is in front.
    In an ordinary browser there is no helper and the page does everything itself, as before. */
 var NATIVE=(function(){
   try{var n=window.CaocaoNative;return n&&typeof n.startRide==="function"&&typeof n.status==="function"?n:null;}catch(e){return null;}
 })();
+/* Which app: "android", "ios", or "" in an ordinary browser. */
+var NATIVE_OS=(function(){
+  if(!NATIVE)return "";
+  try{return typeof NATIVE.platform==="function"&&String(NATIVE.platform())==="ios"?"ios":"android";}catch(e){return "android";}
+})();
 var nativeRide=null;                 /* the ride the app has been asked to share */
-if(NATIVE)document.documentElement.setAttribute("data-app","android");   /* a mark the app's own tests can look for */
+if(NATIVE)document.documentElement.setAttribute("data-app",NATIVE_OS);   /* a mark the apps' own tests can look for */
 function nativeStatus(){
   if(!NATIVE)return null;
   try{return JSON.parse(NATIVE.status());}catch(e){return null;}
 }
-/* Keep the app's sharing in step with the ride on screen. Called often: each call also hands the app a fresh login. */
+/* An iPhone puts this page to sleep while the phone is locked or another app is in front, so the page cannot keep
+   handing the app a new login the way it does on Android. So the iPhone app is given one with plenty of time left:
+   once a third of a login's life has gone, a new one is fetched (at most every five minutes). */
+var renewedAt=0;
+function longLogin(s){
+  var now=Date.now(),life=(Number(s.expires_in)||3600)*1000,left=s.expires_at?s.expires_at*1000-now:life;
+  if(NATIVE_OS!=="ios"||left>life*2/3||now-renewedAt<300000||typeof sb.auth.refreshSession!=="function")return s;
+  renewedAt=now;
+  return sb.auth.refreshSession().then(function(res){
+    var n=res&&res.data&&res.data.session;
+    return n&&n.access_token?n:s;
+  },function(){return s;});
+}
+/* Keep the app's sharing in step with the ride on screen. Called often: each call also hands the app a fresh login.
+   Gives back a promise that is done once the app has been told, or nothing when there was nothing to wait for. */
 function nativeSync(){
-  if(!NATIVE)return;
+  if(!NATIVE)return null;
   var r=S.ride,on=!!(sb&&S.user&&r&&isDriver()&&DRIVING.indexOf(r.status)>=0),n,id;
   if(!on){
     /* stop only once it is certain there is no ride, not while the page is still loading the driver's details */
-    if(!(S.view==="auth"||(S.user&&S.profile&&S.ready)))return;
+    if(!(S.view==="auth"||(S.user&&S.profile&&S.ready)))return null;
     n=nativeRide?{running:true}:nativeStatus();
     if(n&&n.running){try{NATIVE.stopRide();}catch(e){}}
     nativeRide=null;
-    return;
+    return null;
   }
   id=r.id;nativeRide=id;
-  sb.auth.getSession().then(function(res){
+  return sb.auth.getSession().then(function(res){
     var s=res&&res.data&&res.data.session;
+    return s&&s.access_token?longLogin(s):null;
+  }).then(function(s){
     if(!s||!s.access_token||nativeRide!==id)return;
     try{NATIVE.startRide(JSON.stringify({token:s.access_token,key:SB_KEY,ride:id,title:t("brand.name"),text:t("d.note")}));}catch(e){}
   },function(){});
 }
-window.caocaoNativeWake=function(){nativeSync();};   /* the app calls this when its login has run out */
+/* The app calls this when its login has run out or soon will. */
+window.caocaoNativeWake=function(){return nativeSync();};
 /* Android drivers using a browser are pointed to the driver app. */
 function appNote(){
   if(NATIVE||!/Android/i.test(navigator.userAgent||""))return "";
@@ -1158,7 +1181,7 @@ function backRow(titleKey){
   return '<div class="row"><h2 class="grow">'+t(titleKey)+'</h2><button class="chip" type="button" data-act="back">'+t("nav.back")+'</button></div>';
 }
 function gpsNote(){
-  var k=S.gps==="denied"?"gps.denied":S.gps==="unsupported"?"gps.none":S.gps==="error"?"gps.error":"";
+  var k=S.gps==="denied"?(NATIVE?"gps.denied.app":"gps.denied"):S.gps==="unsupported"?"gps.none":S.gps==="error"?"gps.error":"";
   if(!k)return "";
   return '<p class="warn">'+t(k)+(S.gps==="unsupported"?"":' <button class="textbtn" type="button" data-act="gps">'+t("gps.retry")+'</button>')+'</p>';
 }
