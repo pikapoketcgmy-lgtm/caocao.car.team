@@ -76,6 +76,9 @@ echo "$geo" | grep -q "^ok 3.139" || bad "the page did not get a position after 
 echo "status: $(js 'CaocaoNative.status()')"
 
 say "3. start sharing the way the page does"
+# Nobody is logged in here, so the website would rightly stop a share it knows nothing about.
+# Set its part aside for now and count how often the app asks it for a fresh login.
+js 'window.__pageWake = window.caocaoNativeWake; window.__asked = 0; window.caocaoNativeWake = function(){ window.__asked++; }; "website set aside for the test"'
 js "CaocaoNative.startRide(JSON.stringify({token:'not-a-real-login',key:'$KEY',ride:'$RIDE',title:'Test ride',text:'Sharing test'})); 'asked'"
 sleep 3
 adb exec-out screencap -p > shot-3-ask-notify.png
@@ -113,11 +116,14 @@ sleep 1
 
 say "6. the page was asked for a fresh login when the database refused"
 echo "status: $(js 'CaocaoNative.status()')"
+asked=$(js 'String(window.__asked)'); echo "times the app asked the page: $asked"
+[ "${asked:-0}" -ge 1 ] 2>/dev/null || bad "the app did not ask the page for a fresh login"
 
 say "7. stop"
 adb shell am start -W -n $PKG/.MainActivity >/dev/null
 sleep 2
-js "CaocaoNative.stopRide(); 'asked to stop'"
+# the website's own rule: a share with no ride behind it (nobody is logged in) must be stopped
+js 'window.__pageWake(); "website asked to look"'
 sleep 3
 st=$(js 'CaocaoNative.status()'); echo "status after stop: $st"
 echo "$st" | grep -q '"running":false' || bad "sharing did not stop"
