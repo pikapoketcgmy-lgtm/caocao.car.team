@@ -3,7 +3,8 @@
 #   1. the app opens the website,
 #   2. Android asks the driver for location, and the page's own GPS works once allowed,
 #   3. the page can reach the app's helper (CaocaoNative),
-#   4. sharing keeps reading GPS and calling the database with the app in the background and the screen off.
+#   4. sharing keeps reading GPS and calling the database with the app in the background and the screen off,
+#   5. the app file published on the website is signed with the company's key, installs and opens.
 # It has no real driver login, so the database answers "not allowed" (401). That still proves the whole path.
 set -u
 PKG=io.github.pikapoketcgmy.caocaodriver
@@ -59,6 +60,9 @@ say "2. the page can reach the app; nothing is allowed yet"
 bridge=$(js 'typeof CaocaoNative + " version " + CaocaoNative.version() + " " + CaocaoNative.status()')
 echo "bridge: $bridge"
 echo "$bridge" | grep -q 'object version 1 {"running":false,"perm":false}' || bad "the helper is missing or gave an unexpected answer"
+mark=$(js 'document.documentElement.getAttribute("data-app") + " " + typeof window.caocaoNativeWake + " " + typeof CaocaoNative.startRide + " " + typeof CaocaoNative.status + " " + typeof CaocaoNative.keepScreenOn')
+echo "the website inside the app: $mark"
+[ "$mark" = "android function function function function" ] || bad "the website did not recognise that it is inside the app"
 
 say "2b. the page wants GPS: Android asks the driver, the driver allows it"
 js "navigator.geolocation.getCurrentPosition(function(p){window.__geo='ok '+p.coords.latitude.toFixed(3)},function(e){window.__geo='refused '+e.code},{enableHighAccuracy:true,timeout:25000}); 'asked'"
@@ -123,6 +127,26 @@ say "the app's own log"
 adb logcat -d -s Caocao:V | tail -60
 say "crashes"
 if adb logcat -d | grep -E "FATAL EXCEPTION|ANR in $PKG" ; then adb logcat -d -s AndroidRuntime:E | tail -40; bad "the app crashed"; else echo "none"; fi
+
+say "8. the app file published on the website (the one drivers install)"
+SIGNED_BY=2104eec9466dbcaf1046cb8493fad1637cb6c9034590c52c1bd7b361899ecb05
+SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+if curl -fsSL -o published.apk "https://pikapoketcgmy-lgtm.github.io/caocao.car.team/caocao-driver.apk"; then
+  sha256sum published.apk
+  "$SIGNER" verify --print-certs published.apk | grep -E "certificate DN|certificate SHA-256" | head -2
+  "$SIGNER" verify --print-certs published.apk | grep -q "certificate SHA-256 digest: $SIGNED_BY" || bad "the published file is not signed with the company's key"
+  adb uninstall $PKG >/dev/null
+  adb install published.apk || bad "the published file does not install"
+  adb logcat -c
+  adb shell am start -W -n $PKG/.MainActivity | grep -E "Status|LaunchState"
+  sleep 25
+  adb exec-out screencap -p > shot-6-published.png
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] || bad "the published app is not running after being opened"
+  if adb logcat -d | grep -E "FATAL EXCEPTION"; then bad "the published app crashed"; else echo "opened without a crash"; fi
+  adb shell dumpsys package $PKG | grep -E "versionName|versionCode|targetSdk" | head -3
+else
+  bad "the app file cannot be downloaded from the website"
+fi
 
 say "RESULT: $problems problem(s)"
 exit $problems
