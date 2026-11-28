@@ -226,7 +226,9 @@ button{touch-action:manipulation}
 /* ---------- Your Supabase project ---------- */
 var SB_URL="https://wxdvzqgewrtotnxkjwkx.supabase.co";
 var SB_KEY="sb_publishable_cfkopJTYzWNrPkUXplfdcQ_WxSgBgwy";   /* publishable key: safe inside the app */
-var COMMISSION=0.15;                                            /* platform share shown to drivers */
+/* Prices, in RM. The owner sets them in the database (table "fares"); the app reads them after login.
+   These built-in numbers are used until then, and when the database has none. */
+var FARE={start:2.5,km:0.95,min:0.25,least:5,xl:1.5,lux:2.1,company:15};
 
 /* ---------- Maps ----------
    GMAPS_KEY: the Google Maps key. While it is empty, or if Google refuses it, the app uses the free
@@ -433,6 +435,7 @@ var T={
   "pick.noresult":["找不到相关地点","No places found"],
   "pick.searcherr":["暂时无法搜索。请改用“在地图上选”。","Search isn't working right now. Use \u201cChoose on the map\u201d instead."],
   "plan.real":["{0} 公里 · 约 {1} 分钟（按行车路线）","{0} km · about {1} min (by road)"],
+  "plan.repriced":["价格刚刚调整过，这一趟的车资是 {0}。","Prices have just changed. This ride costs {0}."],
   "plan.moved":["你已经离开原来的上车点，已更新到你现在的位置。请再确认一次。","You have moved away from the pickup, so it now follows where you are. Please confirm again."],
   "e.gmaps":["Google 地图暂时用不了，已改用备用地图。","Google Maps isn't available right now, so the backup map is showing."],
   "e.any":["出错了，请再试一次","Something went wrong. Please try again."]
@@ -541,8 +544,30 @@ function quote(){
   var d=km(a,b);
   return {km:d,min:Math.max(1,Math.round(d/28*60+3)),real:false};
 }
-/* Estimate only. The database calculates the real fare with the same rule. */
-function estimate(q,v){return Math.max(5*v.mult,r2((2.5+0.95*r2(q.km)+0.25*q.min)*v.mult));}
+/* Estimate only. The database calculates the real fare with the same rule:
+   (start + per km + per minute) x class, and never below the minimum x class.
+   Worked in whole sen so that it always agrees with the database to the last sen. */
+function estimate(q,v){
+  function c(x){return Math.round(x*100);}                               /* RM to sen; km to hundredths of a km */
+  var m=c(v.mult),sum=c(FARE.start)*100+c(FARE.km)*c(q.km)+c(FARE.min)*q.min*100;
+  return Math.max(Math.floor((sum*m+5000)/10000),Math.floor((c(FARE.least)*m+50)/100))/100;
+}
+var faresAt=0;
+/* Read the owner's prices. Quietly keeps what it has when the table is not there or cannot be read. */
+function loadFares(force){
+  var now=Date.now();
+  if(!sb||!S.user||(!force&&now-faresAt<60000))return;
+  faresAt=now;
+  sb.from("fares").select("*").eq("id",1).maybeSingle().then(function(res){
+    var f=res&&!res.error?res.data:null,n,k,changed=false;
+    if(!f)return;
+    n={start:+f.start_fare,km:+f.per_km,min:+f.per_minute,least:+f.minimum_fare,xl:+f.six_seater_times,lux:+f.premium_times,company:+f.company_percent};
+    for(k in n){if(!isFinite(n[k])||n[k]<0)return;if(n[k]!==FARE[k])changed=true;}
+    if(!changed||n.xl<=0||n.lux<=0)return;
+    FARE=n;VEHS[1].mult=n.xl;VEHS[2].mult=n.lux;
+    if(S.user&&S.profile&&(S.view==="plan"||S.view==="dhome"||S.view==="djob"||S.view==="ddone"||S.view==="dlist"))keepRender();
+  },function(){});
+}
 
 /* ---------- Small helpers ---------- */
 var sheet=document.getElementById("sheet"),toastEl=document.getElementById("toast"),toastT=0;
@@ -1281,7 +1306,9 @@ function viewPList(){
 }
 
 /* ---------- Views: driver ---------- */
-function net(r){return r2(Number(r.fare)*(1-COMMISSION));}
+/* The company's share of a ride, in percent: the share it was booked at, or today's for rides from before that was recorded. */
+function share(r){var p=r&&r.company_percent!=null?Number(r.company_percent):FARE.company;return isFinite(p)&&p>=0&&p<=100?p:FARE.company;}
+function net(r){return r2(Number(r.fare)*(1-share(r)/100));}
 function dHomeBody(){
   var on=S.driver&&S.driver.is_online,nm=S.profile.full_name,h="";
   if(!on){
@@ -1318,7 +1345,7 @@ function viewDJob(){
 function viewDDone(){
   var r=S.last;
   return '<div class="center"><p class="sub">'+t("d.earned")+'</p><div class="net">'+rm(net(r))+'</div><p class="sub">'+esc(pickName(r))+' → '+esc(destName(r))+'</p></div>'+
-    '<div><div class="kv"><span>'+t("w.fare")+'</span><span>'+rm(r.fare)+'</span></div><div class="kv"><span>'+t("d.fee",Math.round(COMMISSION*100))+'</span><span>− '+rm(r2(Number(r.fare)-net(r)))+'</span></div><div class="kv tot"><span>'+t("d.net")+'</span><span>'+rm(net(r))+'</span></div></div>'+
+    '<div><div class="kv"><span>'+t("w.fare")+'</span><span>'+rm(r.fare)+'</span></div><div class="kv"><span>'+t("d.fee",String(+share(r).toFixed(2)))+'</span><span>− '+rm(r2(Number(r.fare)-net(r)))+'</span></div><div class="kv tot"><span>'+t("d.net")+'</span><span>'+rm(net(r))+'</span></div></div>'+
     '<button class="btn" type="button" data-act="next">'+t("d.next")+'</button>';
 }
 function viewDList(){
@@ -1395,6 +1422,7 @@ function afterLogin(user){
       return run(sb.from("rides").select("*").eq(col,user.id).in("status",ACTIVE).order("created_at",{ascending:false}).limit(1));
     }).then(function(rows){
       S.ride=rows&&rows.length?rows[0]:null;S.ready=true;
+      loadFares(true);
       listen();startGps();home();
       if(isDriver()&&S.driver&&S.driver.is_online&&!S.ride)loadOpen();
     });
@@ -1409,6 +1437,7 @@ function listen(){
 function toLogin(){
   if(channel){try{sb.removeChannel(channel);}catch(e){}channel=null;}
   stopGps();
+  faresAt=0;
   S.user=null;S.profile=null;S.driver=null;S.ride=null;S.ready=false;S.last=null;S.from=null;S.to=null;S.pin=null;
   S.open=[];S.openKey="";S.msg=null;S.authMode="login";S.view="auth";S.gq="";S.gres=null;S.gbusy=false;S.gerr=false;
   render();keepAwake();
@@ -1465,6 +1494,7 @@ function loadOpen(){
 /* Runs every few seconds and whenever the database announces a change. */
 function tick(){
   if(!sb||!S.user||!S.profile)return;
+  loadFares(false);
   if(S.ride){
     refreshRide();
     if(isDriver()){kickGps();sendLocation(false);}
@@ -1549,9 +1579,12 @@ sheet.addEventListener("click",function(ev){
       S.from={lat:S.me.lat,lng:S.me.lng,name:gpsName(S.me),cur:true};nameLater(S.from);render();toast(t("plan.moved"));return;
     }
     q=quote();if(!q||q.km<0.1||q.km>=500){render();return;}
+    var shown=estimate(q,veh(S.veh));
     run(sb.from("rides").insert({pickup_name:a.n?a.n[L]:a.name,pickup_lat:a.lat,pickup_lng:a.lng,dest_name:b.n?b.n[L]:b.name,dest_lat:b.lat,dest_lng:b.lng,
       vehicle_type:S.veh,distance_km:r2(q.km),duration_min:q.min,payment_method:S.pay}).select().single()).then(function(r){
       if(!r)return;S.ride=r;home();
+      /* the owner changed the prices between this phone showing one and the booking: say what the ride really costs */
+      if(Math.abs(Number(r.fare)-shown)>=0.005){toast(t("plan.repriced",rm(r.fare)));loadFares(true);}
     });
   }
   else if(act==="cancel"){
