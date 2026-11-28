@@ -83,6 +83,8 @@ st=$(js 'CaocaoNative.status()'); echo "status in front: $st"
 echo "$st" | grep -q '"running":true' || bad "sharing did not start"
 echo "$st" | grep -q '"fixAge":-1' && bad "no GPS position reached the service"
 adb exec-out screencap -p > shot-4-sharing.png
+notes=$(adb shell dumpsys notification --noredact | grep -c "NotificationRecord.*pkg=$PKG" || true); echo "notifications on show: $notes"
+[ "$notes" -ge 1 ] || bad "the sharing notification is not showing"
 front=$(count "position not saved (401)"); echo "database calls so far: $front"
 [ "$front" -ge 1 ] || bad "the service did not call the database"
 

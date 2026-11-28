@@ -384,6 +384,17 @@ public class ShareService extends Service {
         return true;
     }
 
+    /** Put the notification up again, for when the driver has only just allowed notifications. Main thread. */
+    static void showAgain() {
+        ShareService s = running;
+        if (s == null) return;
+        try {
+            s.getSystemService(NotificationManager.class).notify(NOTE, s.note());
+        } catch (RuntimeException e) {
+            Log.w(TAG, "could not show the notification: " + e);
+        }
+    }
+
     static void stop(Context from) {
         from.stopService(new Intent(from, ShareService.class));
     }

@@ -220,6 +220,8 @@ public class MainActivity extends Activity {
         if (code == ASK_LOCATION) {
             asking = false;
             answerLocation(hasLocation());
+        } else if (code == ASK_NOTIFY) {
+            ShareService.showAgain();       // the notification was put up before the driver allowed notifications
         }
     }
 
