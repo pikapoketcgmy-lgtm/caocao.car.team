@@ -31,6 +31,9 @@
 
   // ---------- The page's own GPS (the dot on the map), answered by the app ----------
   var watches = {}, onces = [], nextId = 1, last = null, lastAt = 0;
+  /* True once the app has said the driver allows location. As in a browser, the time a page is prepared to wait
+     for a position only starts to count then, not while the driver is still reading the iPhone's question. */
+  var allowed = false;
 
   function GeoError(code, message) { this.code = code; this.message = message; }
   GeoError.prototype.PERMISSION_DENIED = 1;
@@ -48,35 +51,39 @@
   }
   /* Tell the app when the page no longer needs positions, so it can switch the GPS off. */
   function settle() { if (nobodyWaiting()) tell({ op: "geo", on: false }); }
+  /* Start counting the time a request is prepared to wait: once, and only when location is allowed. */
+  function count(request) {
+    if (!allowed || request.counting || request.wait < 0) return;
+    request.counting = true;
+    request.timer = setTimeout(request.late, request.wait);
+  }
 
   var geo = {
     getCurrentPosition: function (ok, err, options) {
       if (typeof ok !== "function") throw new TypeError("getCurrentPosition needs a function to call");
       var maxAge = options && options.maximumAge > 0 ? options.maximumAge : 0, kept = last;
       if (kept && Date.now() - lastAt <= maxAge) { setTimeout(function () { give(ok, kept); }, 0); return; }
-      var one = { ok: ok, err: err, timer: 0 }, wait = waitFor(options);
-      if (wait >= 0) {
-        one.timer = setTimeout(function () {
-          var i = onces.indexOf(one);
-          if (i < 0) return;
-          onces.splice(i, 1);
-          give(err, new GeoError(3, "No position in time"));
-          settle();
-        }, wait);
-      }
+      var one = { ok: ok, err: err, timer: 0, wait: waitFor(options), counting: false };
+      one.late = function () {
+        var i = onces.indexOf(one);
+        if (i < 0) return;
+        onces.splice(i, 1);
+        give(err, new GeoError(3, "No position in time"));
+        settle();
+      };
       onces.push(one);
+      count(one);
       tell({ op: "geo", on: true });
     },
     watchPosition: function (ok, err, options) {
       if (typeof ok !== "function") throw new TypeError("watchPosition needs a function to call");
-      var id = nextId++, watch = { ok: ok, err: err, timer: 0 }, wait = waitFor(options);
+      var id = nextId++, watch = { ok: ok, err: err, timer: 0, wait: waitFor(options), counting: false };
+      watch.late = function () {
+        watch.timer = 0;
+        if (watches[id] === watch) give(err, new GeoError(3, "No position in time"));
+      };
       watches[id] = watch;
-      if (wait >= 0) {
-        watch.timer = setTimeout(function () {
-          watch.timer = 0;
-          if (watches[id] === watch) give(err, new GeoError(3, "No position in time"));
-        }, wait);
-      }
+      count(watch);
       tell({ op: "geo", on: true });
       return id;
     },
@@ -91,6 +98,13 @@
 
   /* Called by the app. */
   window.__caocaoGeo = {
+    /* The driver allows location (said each time the page asks, and when the driver has just answered the iPhone). */
+    allowed: function () {
+      var i, id;
+      allowed = true;
+      for (i = 0; i < onces.length; i++) count(onces[i]);
+      for (id in watches) count(watches[id]);
+    },
     /* A new position from the phone's GPS. */
     fix: function (lat, lng, accuracy, altitude, altitudeAccuracy, heading, speed, at) {
       var position = {
@@ -99,6 +113,7 @@
       };
       last = position;
       lastAt = Date.now();
+      allowed = true;
       var waiting = onces, i, id, watch;
       onces = [];
       for (i = 0; i < waiting.length; i++) {
@@ -107,6 +122,7 @@
       }
       for (id in watches) {
         watch = watches[id];
+        watch.counting = true;          /* it has its position: no more waiting to report */
         if (watch.timer) { clearTimeout(watch.timer); watch.timer = 0; }
         give(watch.ok, position);
       }
@@ -115,6 +131,7 @@
     /* The driver has not allowed this app to use location. */
     refuse: function () {
       var waiting = onces, i, id, list = [];
+      allowed = false;
       onces = [];
       for (i = 0; i < waiting.length; i++) {
         if (waiting[i].timer) clearTimeout(waiting[i].timer);

@@ -87,22 +87,41 @@ const ops = p => p.sent.map(m => m.op + (m.on === undefined ? "" : ":" + m.on)).
   await wait(5);
   must(one === null && ops(p) === "geo:true geo:false geo:true", "but never when the page wants a new one");
 
-  // no position in time
+  // no position in time. As in a browser, the time only counts once the driver has allowed location:
+  // while the iPhone's question is still on screen, the page is not told that the GPS is slow.
   p = page();
   let late = null, lateOk = null;
-  p.geo.getCurrentPosition(x => { lateOk = x; }, e => { late = e; }, { timeout: 30 });
-  await wait(80);
-  must(late && late.code === 3 && late.TIMEOUT === 3 && late.PERMISSION_DENIED === 1 && lateOk === null && ops(p) === "geo:true geo:false", "a single reading gives up after the time the page set: " + (late && late.code));
-  p.push.fix(3.2, 101.6, 5, null, null, null, null, 1);
-  must(lateOk === null, "and is not answered afterwards");
   const w = [], we = [];
+  p.geo.getCurrentPosition(x => { lateOk = x; }, e => { late = e; }, { timeout: 30 });
   const wid = p.geo.watchPosition(x => w.push(x), e => we.push(e.code), { timeout: 30 });
+  await wait(90);
+  must(late === null && we.length === 0 && ops(p) === "geo:true geo:true", "nothing is reported late while the driver has not answered yet");
+  p.push.allowed();
+  await wait(10);
+  must(late === null && we.length === 0, "allowing starts the wait, it does not end it");
   await wait(80);
-  must(we.join() === "3" && w.length === 0, "a watch reports the wait once");
+  must(late && late.code === 3 && late.TIMEOUT === 3 && late.PERMISSION_DENIED === 1 && lateOk === null, "then a single reading gives up after the time the page set: " + (late && late.code));
+  must(we.join() === "3" && w.length === 0, "and a watch reports the wait once: " + we.join());
+  p.push.allowed();
+  await wait(80);
+  must(we.join() === "3", "being told again that location is allowed does not start the wait again");
   p.push.fix(3.2, 101.6, 5, null, null, null, null, 1);
   await wait(60);
-  must(w.length === 1 && we.join() === "3", "and still delivers when the position comes");
+  must(lateOk === null && w.length === 1 && we.join() === "3", "the watch still delivers when the position comes; the single reading stays given up");
   p.geo.clearWatch(wid);
+  must(ops(p) === "geo:true geo:true geo:false", "and the GPS may rest: " + ops(p));
+  // once location is allowed, a new request's wait counts from the start
+  let quick = null;
+  p.geo.getCurrentPosition(() => {}, e => { quick = e; }, { timeout: 30 });
+  await wait(80);
+  must(quick && quick.code === 3, "a later request waits only as long as the page set");
+  // a watch that has had a position does not report a wait afterwards
+  p = page();
+  const w2 = [], we2 = [];
+  p.geo.watchPosition(x => w2.push(x), e => we2.push(e.code), { timeout: 30 });
+  p.push.fix(3.2, 101.6, 5, null, null, null, null, 1);
+  await wait(80);
+  must(w2.length === 1 && we2.length === 0, "a watch with a position is not told the GPS is slow");
 
   // the driver has not allowed location
   p = page();
@@ -113,6 +132,15 @@ const ops = p => p.sent.map(m => m.op + (m.on === undefined ? "" : ":" + m.on)).
   must(r.join() === "once 1,watch 1" && p.sent[p.sent.length - 1].on === false, "a refusal reaches everything that is waiting: " + r.join());
   p.push.fix(3.2, 101.6, 5, null, null, null, null, 1);
   must(r.length === 2, "and nothing more comes after it");
+  // after a refusal the wait is on hold again until the app says location is allowed
+  let held = null;
+  p = page();
+  p.push.allowed(); p.push.refuse();
+  p.geo.getCurrentPosition(() => {}, e => { held = e; }, { timeout: 30 });
+  await wait(80);
+  must(held === null, "after a refusal, a new request waits for the app's word before its time counts");
+  p.push.refuse();
+  must(held && held.code === 1, "and is refused when the app says so again");
 
   // a mistake in one of the page's own functions must not stop the others
   p = page();

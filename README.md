@@ -1,28 +1,73 @@
-# Caocao Car Team: Android driver app
+# Caocao Car Team: driver apps for Android and iPhone
 
-This branch holds the small Android app for drivers. It opens the same web link as everyone else
-(https://pikapoketcgmy-lgtm.github.io/caocao.car.team/) and, during a ride, keeps sharing the
-driver's position while the phone is locked or another app is in front.
+This branch holds the two small apps for drivers. Each one opens the same web link as everyone else
+(https://pikapoketcgmy-lgtm.github.io/caocao.car.team/) and adds the one thing a web page cannot do by itself:
+during a ride it keeps sharing the driver's position while the phone is locked or another app is in front.
 
-The website itself lives on the `main` branch. Drivers install the app from
-https://pikapoketcgmy-lgtm.github.io/caocao.car.team/caocao-driver.apk
+The website itself lives on the `main` branch.
 
-## How it fits together
+| | Android | iPhone |
+|---|---|---|
+| Code | `app/` (Java, nothing but Android itself) | `ios/` (Swift, nothing but iOS itself) |
+| Drivers get it from | https://pikapoketcgmy-lgtm.github.io/caocao.car.team/driver/ | not handed out yet: this needs the company's Apple developer membership |
+| Automatic build and test | `.github/workflows/driver-app.yml`, on an Android emulator | `.github/workflows/driver-app-ios.yml`, on a simulated iPhone |
 
-- `MainActivity` shows the website in a web view and gives the page a helper called `CaocaoNative`.
-- When a driver's ride starts, the page calls `CaocaoNative.startRide(...)` with the ride and the driver's login.
-- `ShareService` then reads GPS and saves the position to the database, moving or standing, screen on or off.
-  It stops when the page says so, when the ride is over, or after 20 minutes of failures.
-- The app uses nothing but Android itself: no extra libraries.
+## How they fit together
 
-## Building and publishing
+The page finds a helper called `CaocaoNative` inside either app, with the same jobs in both:
+`startRide(...)`, `stopRide()`, `status()` and `keepScreenOn(...)`.
+When a driver's ride starts, the page calls `startRide` with the ride and the driver's login. The app then reads GPS
+and saves the position to the database, moving or standing, screen on or off. It stops when the page says so,
+when the ride is over, or after 20 minutes of failures. Positions only ever go to the company's own database.
 
-1. Every push to this branch makes GitHub build the app and try it on an emulator
-   (`.github/workflows/driver-app.yml`, `ci/emulator-test.sh`). The unsigned result is kept in the
-   pre-release named `driver-app-build`.
-2. The unsigned file is then signed with the company's own key, which is **not** stored in this
+**Android** (`app/`)
+
+- `MainActivity` shows the website in a web view and gives the page the helper.
+- `ShareService` does the sharing, with a notification on show while it runs.
+
+**iPhone** (`ios/`)
+
+- `WebViewController` shows the website in a web view. `PageBridge.js` is put into the page before the page's own
+  code runs: it gives the page the helper, and answers the page's GPS requests from the app, so the iPhone asks the
+  driver for location once and not twice.
+- `RideSharer` reads GPS and does the sharing. The iPhone shows its location mark while it runs.
+- An iPhone puts the web page to sleep while the phone is locked. The page therefore hands the iPhone app a login
+  with plenty of time left (see `longLogin` in the website), and the app asks the page for a new one in good time.
+- `TestHook.swift` exists only in test builds. It is not in the app drivers install; the build checks that.
+
+## Building and testing
+
+Every push to this branch that touches an app makes GitHub build that app and try it out.
+
+- Android: `ci/emulator-test.sh` on an emulator. The unsigned result and the screenshots are kept in the
+  pre-release named `driver-app-build`.
+- iPhone: `ios/ci/page-bridge-test.js` checks `PageBridge.js`; XcodeGen makes the Xcode project from
+  `ios/project.yml`; `ios/ci/simulator-test.sh` runs the tests in `ios/CaocaoDriverUITests` on a simulated iPhone
+  (opening, the location question, sharing in front, out of sight and locked, the page being closed by the phone,
+  location refused); `ios/ci/build.sh release` checks that the version for real iPhones builds.
+  Screenshots, notes and the Xcode project are kept in the pre-release named `driver-app-ios-build`.
+
+Neither test has a real driver login, so the database answers "not allowed" (401). That still proves the whole path
+from GPS to database.
+
+To open the iPhone project on a Mac: install XcodeGen (`brew install xcodegen`), run `xcodegen generate` in `ios/`,
+and open `ios/CaocaoDriver.xcodeproj` in Xcode. Or take the ready-made project from the `driver-app-ios-build` pre-release.
+
+## Publishing
+
+**Android**
+
+1. The unsigned file from the automatic build is signed with the company's own key, which is **not** stored in this
    repository. Whoever holds the key file signs with Android's `apksigner`.
-3. The signed file is put on the `main` branch as `caocao-driver.apk`, which publishes it on the website.
+2. The signed file is put on the `main` branch as `caocao-driver.apk`, which publishes it on the website.
 
 Version 1.0 was built from commit `a3456fd` of this branch.
 Signing certificate SHA-256: `2104eec9466dbcaf1046cb8493fad1637cb6c9034590c52c1bd7b361899ecb05`
+
+**iPhone**
+
+Not published yet. Apple only lets members of its developer program hand apps to other people's iPhones
+(through TestFlight or the App Store), and the app must be signed with the member's own certificate.
+Once the company is a member: register the app's name (bundle ID `io.github.pikapoketcgmy.caocaodriver`) in
+App Store Connect, sign and upload a build, and invite the drivers through TestFlight.
+No Apple certificate, key or password belongs in this repository.

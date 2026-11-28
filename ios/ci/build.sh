@@ -33,4 +33,6 @@ if [ "$kind" = "release" ]; then
     exit 1
   fi
   echo "the test helper is not in this app: good"
+  echo "----- parts of iOS that Apple wants a stated reason for (none expected)"
+  nm -u "$APP/CaocaoDriver" 2>/dev/null | grep -E "mach_absolute_time|NSUserDefaults|NSFileCreationDate|NSFileModificationDate|NSURLContentModificationDateKey|NSURLCreationDateKey|NSURLVolumeAvailableCapacity|NSFileSystemFreeSize|activeInputModes|_stat$|_fstat$|_lstat$|_getattrlist" || echo "none"
 fi

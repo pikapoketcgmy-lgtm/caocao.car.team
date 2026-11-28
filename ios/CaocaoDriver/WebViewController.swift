@@ -71,6 +71,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         sharer.pageFix = { [weak self] position in
             self?.tellPage(position)
         }
+        sharer.pageAllowed = { [weak self] in
+            self?.run("window.__caocaoGeo&&window.__caocaoGeo.allowed()")
+        }
         sharer.pageRefused = { [weak self] in
             self?.run("window.__caocaoGeo&&window.__caocaoGeo.refuse()")
         }

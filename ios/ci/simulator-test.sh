@@ -25,17 +25,18 @@ echo "testing on: $SIM_NAME"
 helper=$!
 
 failed=0
+# Runs the named tests one after another, in the order of their letters.
 run() {
-  echo "running $1"
+  echo "running $*"
+  only=()
+  for t in "$@"; do only+=("-only-testing:CaocaoDriverUITests/DriverAppUITests/$t"); done
   if ! TEST_RUNNER_CAOCAO_TEST_DIR="$SHARED" xcodebuild test-without-building -project ios/CaocaoDriver.xcodeproj -scheme CaocaoDriver \
-      -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd-test" -only-testing:"CaocaoDriverUITests/DriverAppUITests/$1" >> test.log 2>&1; then
+      -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd-test" "${only[@]}" >> test.log 2>&1; then
     failed=$((failed + 1))
-    echo "  $1 did not pass"
+    echo "  not everything passed"
   fi
 }
-run testA_DriverApp
-run testB_PageComesBack
-run testD_LockedPhone
+run testA_DriverApp testB_PageComesBack testD_LockedPhone
 # The simulated iPhone is locked now. Start it afresh, and forget the driver's answer about location so it asks again.
 xcrun simctl shutdown "$SIM"
 xcrun simctl boot "$SIM"

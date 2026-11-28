@@ -60,8 +60,12 @@ jobs:
           # the project as Xcode opens it, for a Mac
           (cd ios && zip -qr ../out/caocao-driver-ios-xcode-project.zip . -x "ci/*")
           ls -la out
-          gh release delete driver-app-ios-build --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          sleep 3
-          gh release create driver-app-ios-build out/* --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
-            --title "iPhone driver app: files from the automatic build" \
-            --notes "Not for installing. Screenshots and notes from the automatic test on a simulated iPhone, and the Xcode project."
+          # Put the new files over the old ones. The list is only made afresh when it does not exist yet.
+          NOTES="Not for installing. Screenshots and notes from the automatic test of the iPhone driver app on a simulated iPhone, and the Xcode project (commit ${GITHUB_SHA:0:7})."
+          if gh release view driver-app-ios-build --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload driver-app-ios-build out/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit driver-app-ios-build --repo "$GITHUB_REPOSITORY" --notes "$NOTES"
+          else
+            gh release create driver-app-ios-build out/* --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+              --title "iPhone driver app: files from the automatic build" --notes "$NOTES"
+          fi

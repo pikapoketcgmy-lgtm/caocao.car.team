@@ -20,7 +20,7 @@ final class DriverAppUITests: XCTestCase {
     private let site = "pikapoketcgmy-lgtm.github.io/caocao.car.team/"
     private let ride = "00000000-0000-4000-8000-000000000001"
     private let key = "sb_publishable_cfkopJTYzWNrPkUXplfdcQ_WxSgBgwy"
-    private let saved = "position not saved (401)"
+    private let refused = "position not saved (401)"
     private var problems = 0
     private var questions = 0
 
@@ -109,6 +109,46 @@ final class DriverAppUITests: XCTestCase {
         return log.components(separatedBy: text).count - 1
     }
 
+    /// Database calls the app has finished so far, whatever the answer was (or even with no answer).
+    private func calls() -> Int {
+        return count("position not saved (") + count("position saved")
+    }
+
+    /// Waits until something is true, looking twice a second. Says whether it became true in time.
+    private func wait(upTo seconds: TimeInterval, for done: () -> Bool) -> Bool {
+        let until = Date().addingTimeInterval(seconds)
+        while Date() < until {
+            if done() { return true }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return done()
+    }
+
+    /// A number out of the app's status, such as how old the newest GPS position is.
+    private func number(_ name: String, in status: String) -> Int? {
+        guard let from = status.range(of: "\"" + name + "\":") else { return nil }
+        let digits = status[from.upperBound...].prefix { $0 == "-" || $0.isNumber }
+        return Int(digits)
+    }
+
+    /// Checks that sharing kept going over a stretch: more database calls, and GPS positions still arriving.
+    private func stillSharing(_ situation: String, callsBefore: Int, status: String) {
+        let now = calls()
+        line("database calls " + situation + ": \(callsBefore) -> \(now)")
+        line("status " + situation + ": " + status)
+        if now < callsBefore + 2 {
+            bad("sharing slowed down or stopped " + situation + " (\(callsBefore) -> \(now) database calls)")
+        }
+        if !status.contains("\"running\":true") {
+            bad("sharing is no longer running " + situation)
+        }
+        if let age = number("fixAge", in: status), age >= 0, age < 8000 {
+            line("newest GPS position: \(age) ms old")
+        } else {
+            bad("GPS positions stopped arriving " + situation)
+        }
+    }
+
     /// Waits until the website is fully open in the app, with the app's helper in place. Gives back what the page reports.
     private func waitForSite(mark: String = "undefined") -> String {
         let want = mark + " | complete | https://" + site + " | object"
@@ -152,10 +192,10 @@ final class DriverAppUITests: XCTestCase {
         XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: lat, longitude: lng))
     }
 
-    /// Five new positions, three seconds apart.
+    /// Eight new positions, three seconds apart.
     @MainActor
     private func drive(from start: Double) {
-        for i in 1...5 {
+        for i in 1...8 {
             move(start + Double(i) / 1000, 101.69 + Double(i) / 1000)
             pause(3)
         }
@@ -175,7 +215,6 @@ final class DriverAppUITests: XCTestCase {
         begin("A. opening the app, allowing location, sharing in front and out of sight")
         let driverApp = XCUIApplication()
         let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let base = count(saved)
 
         say("1. open the app")
         let seen = open(driverApp)
@@ -227,8 +266,11 @@ final class DriverAppUITests: XCTestCase {
         }
         pause(2)
         move(3.1390, 101.6869)
-        pause(5)
-        let geo = page("String(window.__geo)")
+        var geo = ""
+        _ = wait(upTo: 20) {
+            geo = page("String(window.__geo)", wait: 5)
+            return geo != "undefined"
+        }
         line("the page's own GPS: " + geo)
         if !geo.hasPrefix("ok 3.139") {
             bad("the page did not get a position after the driver allowed it")
@@ -243,6 +285,7 @@ final class DriverAppUITests: XCTestCase {
         // Nobody is logged in here, so the website would rightly stop a share it knows nothing about.
         // Set its part aside for now and count how often the app asks it for a fresh login.
         line(page("window.__pageWake = window.caocaoNativeWake; window.__asked = 0; window.caocaoNativeWake = function(){ window.__asked++; }; 'website set aside for the test'"))
+        let base = calls(), refusedBefore = count(refused)
         _ = page(startSharing)
         pause(2)
         move(3.1390, 101.6869)
@@ -258,12 +301,16 @@ final class DriverAppUITests: XCTestCase {
             bad("no GPS position reached the sharing")
         }
         shot("shot-3-sharing")
-        let front = count(saved) - base
-        line("database calls so far: \(front)")
-        if front < 1 {
-            bad("the app did not call the database")
+        // the database has no such login, so it must answer "not allowed" (401), and the app must then ask the page for a fresh login
+        if !wait(upTo: 40, for: { count(refused) > refusedBefore }) {
+            bad("the app's call did not reach the database, or the answer was not the expected one")
         }
-        let askedInFront = page("String(window.__asked)")
+        line("database calls so far: \(calls() - base), of which answered \"not allowed\": \(count(refused) - refusedBefore)")
+        var askedInFront = ""
+        _ = wait(upTo: 15) {
+            askedInFront = page("String(window.__asked)", wait: 5)
+            return (Int(askedInFront) ?? 0) >= 1
+        }
         line("times the app has asked the page for a fresh login: " + askedInFront)
         if (Int(askedInFront) ?? 0) < 1 {
             bad("the app did not ask the page for a fresh login when the database refused")
@@ -273,13 +320,9 @@ final class DriverAppUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         pause(3)
         line("the app is now: " + app("state"))
+        let front = calls()
         drive(from: 3.14)
-        let back = count(saved) - base
-        line("database calls so far: \(back)")
-        if back < front + 3 {
-            bad("sharing slowed down or stopped with the app out of sight (\(front) -> \(back))")
-        }
-        line("status out of sight: " + app("status"))
+        stillSharing("with the app out of sight", callsBefore: front, status: app("status"))
         shot("shot-4-out-of-sight")
         // For information: can the web page still run while the app is out of sight? (A real iPhone may be stricter than a simulated one.)
         line("the web page while the app is out of sight: " + page("'awake, asked ' + window.__asked + ' time(s)'", wait: 8))
@@ -360,21 +403,12 @@ final class DriverAppUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         pause(3)
         before = count(noticed)
-        let calls = count(saved)
         if !closePage() {
             bad("the test could not close the page")
         }
+        let earlier = calls()
         drive(from: 3.14)
-        let after = count(saved)
-        line("database calls after the page was closed: \(calls) -> \(after)")
-        if after < calls + 3 {
-            bad("sharing stopped when the page was closed (\(calls) -> \(after))")
-        }
-        status = app("status")
-        line("status with the page closed: " + status)
-        if !status.contains("\"running\":true") {
-            bad("sharing is no longer running")
-        }
+        stillSharing("after the page was closed", callsBefore: earlier, status: app("status"))
         line("times the app noticed: \(count(noticed) - before)")
 
         say("3. back to the app: the website opens again")
@@ -469,19 +503,14 @@ final class DriverAppUITests: XCTestCase {
         if !status.contains("\"running\":true") {
             bad("sharing did not start (location must have been allowed by test A)")
         }
-        let before = count(saved)
         let lock = NSSelectorFromString("pressLockButton")
         if XCUIDevice.shared.responds(to: lock) {
             _ = XCUIDevice.shared.perform(lock)
             pause(3)
             line("the app is now: " + app("state"))
+            let before = calls()
             drive(from: 3.16)
-            let locked = count(saved)
-            line("database calls while locked: \(before) -> \(locked)")
-            if locked < before + 3 {
-                bad("sharing slowed down or stopped with the phone locked (\(before) -> \(locked))")
-            }
-            line("status with the phone locked: " + app("status"))
+            stillSharing("with the phone locked", callsBefore: before, status: app("status"))
             shot("shot-d-locked")
         } else {
             bad("this simulated iPhone cannot be locked by the test")

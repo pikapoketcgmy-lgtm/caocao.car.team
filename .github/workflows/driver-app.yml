@@ -53,11 +53,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete driver-app-build --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          sleep 3
-          gh release create driver-app-build out/* --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
-            --title "Driver app: files from the automatic build" \
-            --notes "Not for installing. These are unsigned and test files from the automatic build. The app to install is in the release named Caocao Driver."
+          # Put the new files over the old ones. The list is only made afresh when it does not exist yet,
+          # so a hiccup can no longer leave it missing.
+          NOTES="Not for installing. These are unsigned and test files from the automatic build of the Android driver app (commit ${GITHUB_SHA:0:7}). Drivers install the app from the website."
+          if gh release view driver-app-build --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload driver-app-build out/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit driver-app-build --repo "$GITHUB_REPOSITORY" --notes "$NOTES"
+          else
+            gh release create driver-app-build out/* --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+              --title "Driver app: files from the automatic build" --notes "$NOTES"
+          fi
 
   test:
     name: Try the app on an emulator

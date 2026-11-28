@@ -21,6 +21,7 @@ final class RideSharer: NSObject, CLLocationManagerDelegate, @unchecked Sendable
 
     // Set by the screen that shows the website.
     var pageFix: ((CLLocation) -> Void)?        // a new position for the page's map
+    var pageAllowed: (() -> Void)?              // the driver allows location: positions are on their way
     var pageRefused: (() -> Void)?              // the driver has not allowed location
     var needLogin: (() -> Void)?                // the login has run out, or soon will: the page should hand over a fresh one
 
@@ -94,6 +95,7 @@ final class RideSharer: NSObject, CLLocationManagerDelegate, @unchecked Sendable
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         Log.note("location permission: " + (allowed ? "allowed" : refused ? "not allowed" : "not asked yet"))
         if allowed {
+            if pageWants { pageAllowed?() }
             if let w = waiting, !inBackground {
                 waiting = nil
                 begin(w)
@@ -114,8 +116,9 @@ final class RideSharer: NSObject, CLLocationManagerDelegate, @unchecked Sendable
                 pageRefused?()
             } else if !allowed {
                 askDriver()
-            } else if let l = newest, RideSharer.clock() - newestAt < 2000 {
-                pageFix?(l)         // a position that came in a moment ago is still the current one
+            } else {
+                pageAllowed?()
+                if let l = current { pageFix?(l) }      // a position that came in a moment ago is still the current one
             }
         }
         apply()
@@ -299,7 +302,7 @@ final class RideSharer: NSObject, CLLocationManagerDelegate, @unchecked Sendable
         let body = String(format: "{\"p_ride_id\":\"%@\",\"p_lat\":%.7f,\"p_lng\":%.7f}", locale: RideSharer.plain, r, sentLat, sentLng)
         let mine = turn, rough = accuracy
         sending = true
-        call("POST", "/rest/v1/rpc/update_ride_location", body: body, token: t, key: k) { [weak self] code, _ in
+        call("POST", "/rest/v1/rpc/update_ride_location", body: body, token: t, key: k) { [weak self] code, _, trouble in
             guard let me = self, me.turn == mine else { return }
             me.sending = false
             let done = RideSharer.clock()
@@ -313,7 +316,8 @@ final class RideSharer: NSObject, CLLocationManagerDelegate, @unchecked Sendable
             } else {
                 if me.failingSince == 0 { me.failingSince = done }
                 if code == 401 || code == 403 { me.askForLogin(done, gap: 10000) }
-                Log.note("position not saved (\(code))")
+                // an answer from the database carries its number; no answer at all carries the phone's reason
+                Log.note(code != 0 ? "position not saved (\(code))" : "position not saved (no answer, \(trouble))")
             }
         }
     }
@@ -323,7 +327,7 @@ final class RideSharer: NSObject, CLLocationManagerDelegate, @unchecked Sendable
         guard let r = ride, let t = token, let k = key, !checking else { return }
         let mine = turn
         checking = true
-        call("GET", "/rest/v1/rides?select=status&id=eq." + r, body: nil, token: t, key: k) { [weak self] code, text in
+        call("GET", "/rest/v1/rides?select=status&id=eq." + r, body: nil, token: t, key: k) { [weak self] code, text, _ in
             guard let me = self, me.turn == mine else { return }
             me.checking = false
             if code == 401 || code == 403 {
@@ -342,10 +346,11 @@ final class RideSharer: NSObject, CLLocationManagerDelegate, @unchecked Sendable
         needLogin?()
     }
 
-    /// One request to the database. Answers on the main thread with the HTTP status, or 0 when the network failed.
-    private func call(_ method: String, _ path: String, body: String?, token: String, key: String, done: @escaping (Int, String) -> Void) {
+    /// One request to the database. Answers on the main thread with the HTTP status and what came back,
+    /// or with 0 and the phone's own reason (a number such as -1001 for "took too long") when there was no answer.
+    private func call(_ method: String, _ path: String, body: String?, token: String, key: String, done: @escaping (Int, String, Int) -> Void) {
         guard let url = URL(string: RideSharer.database + path) else {
-            done(0, "")
+            done(0, "", 0)
             return
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
@@ -357,11 +362,12 @@ final class RideSharer: NSObject, CLLocationManagerDelegate, @unchecked Sendable
             request.httpBody = body.data(using: .utf8)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let task = net.dataTask(with: request) { data, response, _ in
+        let task = net.dataTask(with: request) { data, response, error in
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             let text = data.flatMap { String(data: $0.prefix(16384), encoding: .utf8) } ?? ""
+            let trouble = (error as NSError?)?.code ?? 0
             DispatchQueue.main.async {
-                done(code, text)
+                done(code, text, trouble)
             }
         }
         task.resume()
