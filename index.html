@@ -330,6 +330,9 @@ var T={
   "ride.ontrip":["行程进行中","On trip"],
   "ride.away":["司机离上车点约 {0}","Driver is about {0} from the pickup"],
   "ride.noloc":["暂时看不到司机的位置","The driver's position isn't available right now"],
+  "ride.pos":["司机位置","Driver's position"],
+  "ride.fresh0":["刚刚更新","updated just now"],
+  "ride.fresh":["{0}前更新","updated {0} ago"],
   "ride.pay":["付款","Payment"],
   "ride.cancel":["取消行程","Cancel ride"],
   "w.driver":["司机","Driver"],
@@ -341,6 +344,8 @@ var T={
   "w.cancelled":["已取消","Cancelled"],
   "u.km":["{0} 公里","{0} km"],
   "u.min":["{0} 分钟","{0} min"],
+  "u.sec":["{0} 秒","{0} s"],
+  "u.m":["{0} 米","{0} m"],
   "u.kmmin":["{0} 公里 · {1} 分钟","{0} km · {1} min"],
   "u.date":["{0}月{1}日 {2}","{1} {0} {2}"],
   "u.star1":["1 星","1 star"],
@@ -374,6 +379,10 @@ var T={
   "d.collect":["到达后请向乘客收取现金 {0}。","On arrival, collect {0} in cash from the passenger."],
   "d.sharing":["乘客现在看得到你的位置。请保持这个页面打开。","The passenger can see your position now. Keep this page open."],
   "d.notsharing":["定位没有开启，乘客看不到你的位置。","Location is off, so the passenger can't see where you are."],
+  "d.gpsok":["GPS 误差约 {0}。","GPS accurate to about {0}."],
+  "d.gpsold":["已经 {0}没有新的 GPS 位置，乘客看到的可能是旧位置。请保持这个页面打开，屏幕亮着。","No new GPS position for {0}. The passenger may be seeing an old position. Keep this page open with the screen on."],
+  "d.gpsweak":["GPS 信号弱（误差约 {0}），乘客看到的位置不准。请到户外，并允许浏览器使用精确位置。","Weak GPS (accurate to about {0}), so the passenger sees a rough position. Go outdoors, and allow precise location for this browser."],
+  "d.netbad":["网络不稳，你的位置暂时传不到乘客那里。","Poor connection: your position isn't reaching the passenger right now."],
   "d.cancel":["取消订单","Cancel ride"],
   "d.earned":["这一趟你赚了","You earned"],
   "d.fee":["平台抽成（{0}%）","Platform fee ({0}%)"],
@@ -478,6 +487,10 @@ function placeAt(lat,lng){
 function veh(id){for(var i=0;i<VEHS.length;i++)if(VEHS[i].id===id)return VEHS[i];return VEHS[0];}
 function r2(x){return Math.round(x*100)/100;}
 function rm(v){return "RM "+Number(v).toFixed(2);}
+/* "12 s", "45 s", "3 min": a length of time, in round numbers once it gets long */
+function ago(ms){var s=Math.max(0,Math.round(ms/1000));return s<90?t("u.sec",s<20?s:Math.round(s/5)*5):t("u.min",Math.round(s/60));}
+/* "8 m", "350 m", "2.4 km": a GPS accuracy */
+function metres(m){return m<1000?t("u.m",m<20?Math.round(m):Math.round(m/5)*5):t("u.km",(m/1000).toFixed(1));}
 function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 function isDriver(){return !!(S.profile&&S.profile.role==="driver");}
 function when(ts){
@@ -907,7 +920,7 @@ function mapSync(refit){
       if(drv)car=S.me;
       else if(r.driver_lat!=null&&r.driver_lng!=null){
         car={lat:+r.driver_lat,lng:+r.driver_lng};
-        stale=!!r.driver_loc_at&&Date.now()-Date.parse(r.driver_loc_at)>120000;
+        stale=isStale();
       }
     }
     if(!S.ride||r.status==="requested")focus=[a,b];
@@ -928,6 +941,7 @@ function mapSync(refit){
                     :'<span class="pin a"></span><span class="lbl down'+(onIt?" far":"")+'">'+esc(t("map.pickup"))+'</span>');
   E.mark("b",b,'<span class="pin b"></span><span class="lbl up">'+esc(bn)+'</span>');
   E.mark("pin",pin,'<span class="pin b"></span>');
+  staleShown=stale;
   E.mark("car",car,who("car","d",(drv?" self":"")+(stale?" stale":"")));
   E.mark("me",(drv&&car)?null:S.me,who("me",drv?"d":"p"," self"));
   if(a&&b){
@@ -945,6 +959,7 @@ function mapSync(refit){
 
 /* ---------- GPS ---------- */
 var watchId=null,lastSent={at:0,lat:0,lng:0},wake=null;
+var sentRide=null,unacked=0,kickAt=0;  /* unacked: when the oldest position was sent that the server has not confirmed yet */
 function clearWatch(){
   if(watchId!==null){try{navigator.geolocation.clearWatch(watchId);}catch(e){}watchId=null;}
 }
@@ -953,7 +968,7 @@ function startGps(){
   if(!navigator.geolocation){S.gps="unsupported";return;}
   S.gps=S.me?"on":"wait";
   try{
-    watchId=navigator.geolocation.watchPosition(onPos,onPosErr,{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+    watchId=navigator.geolocation.watchPosition(onPos,onPosErr,{enableHighAccuracy:true,maximumAge:1000,timeout:30000});
   }catch(e){watchId=null;S.gps="unsupported";}
 }
 function stopGps(){clearWatch();S.gps="idle";S.me=null;}
@@ -968,12 +983,22 @@ function gpsViews(){return S.view==="plan"||S.view==="pick"||S.view==="dhome"||S
 function onPos(pos){
   if(!pos||!pos.coords)return;
   var first=!S.me,was=S.gps;
-  S.me={lat:pos.coords.latitude,lng:pos.coords.longitude,at:Date.now()};
+  S.me={lat:pos.coords.latitude,lng:pos.coords.longitude,acc:pos.coords.accuracy,at:Date.now()};
   S.gps="on";
   var picked=autoPickup();
   if((picked||was!=="on")&&gpsViews())keepRender();
   mapSync(first||picked);
   sendLocation(false);
+  liveText();
+}
+/* Some phones, and most laptops, only report a position when it changes. While a driver is on a ride,
+   ask the GPS outright whenever nothing has come for a few seconds. */
+function kickGps(){
+  var g=navigator.geolocation,now=Date.now(),r=S.ride;
+  if(S.gps!=="on"||watchId===null||!g||!g.getCurrentPosition||!r||!isDriver()||DRIVING.indexOf(r.status)<0)return;
+  if((S.me&&now-S.me.at<5000)||now-kickAt<5000)return;
+  kickAt=now;
+  try{g.getCurrentPosition(onPos,function(){},{enableHighAccuracy:true,maximumAge:0,timeout:8000});}catch(e){}
 }
 function onPosErr(err){
   var was=S.gps;
@@ -981,18 +1006,53 @@ function onPosErr(err){
   else if(!S.me)S.gps="error";            /* no position yet; the phone keeps trying */
   if(S.gps!==was&&gpsViews())keepRender();
 }
-/* Driver on a ride: save the position on the ride so that ride's passenger can see it. */
+/* Driver on a ride: save the position on the ride so that ride's passenger can see it.
+   Moving: at most every 2 seconds. Standing still: every 5 seconds, and only while the GPS is still reporting,
+   so a phone that has stopped giving positions is not passed off as live. */
 function sendLocation(force){
   var r=S.ride,me=S.me;
   if(!sb||!r||!me||!isDriver()||DRIVING.indexOf(r.status)<0)return;
-  var now=Date.now(),since=now-lastSent.at,moved=gap(me,lastSent)*1000>8;
-  if(!force&&(since<4000||(!moved&&since<20000)))return;
+  var now=Date.now(),since=now-lastSent.at,moved=gap(me,lastSent)*1000>5;
+  if(!force&&(since<2000||(!moved&&(since<5000||now-me.at>15000))))return;
   lastSent={at:now,lat:me.lat,lng:me.lng};
+  if(sentRide!==r.id){sentRide=r.id;unacked=0;}
+  if(!unacked)unacked=now;
   sb.rpc("update_ride_location",{p_ride_id:r.id,p_lat:me.lat,p_lng:me.lng}).then(function(res){
-    /* say so once if the database hasn't had its location update yet; stay quiet about anything else */
     var e=res&&res.error;
-    if(e&&!S.locWarned&&(e.code==="PGRST202"||/could not find/i.test(e.message||""))){S.locWarned=true;toast(t("e.locdb"));}
+    if(!e){unacked=0;liveText();return;}
+    /* say so once if the database hasn't had its location update yet */
+    if(!S.locWarned&&(e.code==="PGRST202"||/could not find/i.test(e.message||""))){S.locWarned=true;toast(t("e.locdb"));}
   },function(){});
+}
+/* What the driver is told about sharing their position: all is well, or what is wrong. */
+function shareState(){
+  var me=S.me,now=Date.now();
+  if(S.gps!=="on"||!me)return {warn:true,text:t("d.notsharing")};
+  if(unacked&&now-unacked>10000)return {warn:true,text:t("d.netbad")};
+  if(now-me.at>20000)return {warn:true,text:t("d.gpsold",ago(now-me.at))};
+  if(me.acc>60)return {warn:true,text:t("d.gpsweak",metres(me.acc))};
+  return {warn:false,text:t("d.sharing")+(me.acc>0?" "+t("d.gpsok",metres(me.acc)):"")};
+}
+/* Passenger: how long ago this phone last saw the driver's position change, or null when there is none.
+   Counted on this phone's own clock, so a wrong clock on either phone does no harm. */
+var locMark={id:null,at:null,seen:0},staleShown=false;
+function locAge(){
+  var r=S.ride,now=Date.now();
+  if(!r){locMark={id:null,at:null,seen:0};return null;}
+  var at=r.driver_loc_at||null;
+  if(locMark.id!==r.id){
+    /* a ride this phone has only just loaded: go by the server's time for the first reading */
+    locMark={id:r.id,at:at,seen:at?now-Math.min(600000,Math.max(0,now-Date.parse(at))):0};
+  }else if(locMark.at!==at){locMark.at=at;locMark.seen=now;}
+  return at?now-locMark.seen:null;
+}
+function isStale(){var a=locAge();return a!==null&&a>120000;}
+/* Refresh the lines that count seconds, without redrawing the screen. */
+function liveText(){
+  var el=document.getElementById("away"),s;
+  if(el)el.textContent=awayText();
+  el=document.getElementById("share");
+  if(el){s=shareState();el.className=s.warn?"warn":"sub";el.textContent=s.text;}
 }
 /* Keep the driver's screen on while working, so the phone doesn't sleep and stop the GPS. */
 function wantAwake(){return isDriver()&&!!S.user&&(!!S.ride||!!(S.driver&&S.driver.is_online));}
@@ -1122,11 +1182,13 @@ function driverCard(r){
   return '<div class="driver"><span class="avatar">'+esc((r.driver_name||t("ini.d")).charAt(0))+'</span><span class="info"><b>'+esc(r.driver_name||t("w.driver"))+'</b><small>'+esc(r.driver_car||"")+'</small></span><span class="plate">'+esc(r.driver_plate||"—")+'</span></div>';
 }
 /* "Driver is about 1.2 km from the pickup", while the driver is on the way */
+/* Passenger: where the driver is, and how fresh that position is. */
 function awayText(){
-  var r=S.ride;
-  if(!r||isDriver()||r.status!=="accepted")return "";
-  if(r.driver_lat==null||r.driver_lng==null)return t("ride.noloc");
-  return t("ride.away",t("u.km",km({lat:+r.driver_lat,lng:+r.driver_lng},pickOf(r)).toFixed(1)));
+  var r=S.ride,age=locAge();
+  if(!r||isDriver()||DRIVING.indexOf(r.status)<0)return "";
+  if(r.driver_lat==null||r.driver_lng==null||age===null)return t("ride.noloc");
+  return (r.status==="accepted"?t("ride.away",t("u.km",km({lat:+r.driver_lat,lng:+r.driver_lng},pickOf(r)).toFixed(1))):t("ride.pos"))+
+    " · "+(age<12000?t("ride.fresh0"):t("ride.fresh",ago(age)));   /* a waiting driver confirms every 5 seconds: allow for that, the next check and a slow network */
 }
 function viewPRide(){
   var r=S.ride,h="";
@@ -1136,7 +1198,7 @@ function viewPRide(){
   }
   var st=r.status==="accepted"?["ride.coming",""]:r.status==="arrived"?["ride.here"," good"]:["ride.ontrip"," good"];
   h+='<div class="status"><div><span class="pill'+st[1]+'">'+t(st[0])+'</span></div><div class="big">'+rm(r.fare)+'</div></div>';
-  if(r.status==="accepted")h+='<p class="sub" id="away">'+esc(awayText())+'</p>';
+  h+='<p class="sub" id="away">'+esc(awayText())+'</p>';
   h+=driverCard(r);
   h+='<div><div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div><div class="kv"><span>'+t("ride.pay")+'</span><span>'+payName(r.payment_method)+'</span></div></div>';
   if(r.status!=="in_trip")h+='<button class="btn danger" type="button" data-act="cancel">'+t("ride.cancel")+'</button>';
@@ -1187,7 +1249,8 @@ function viewDJob(){
   else if(r.status==="arrived"){st=["d.at"," good"];btn="d.at.btn";}
   else{st=["ride.ontrip"," good"];btn=r.payment_method==="cash"?"d.done.cash":"d.done.btn";}
   h+='<div class="status"><div><span class="pill'+st[1]+'">'+t(st[0])+'</span></div><div class="big">'+rm(r.fare)+'</div></div>';
-  h+='<p class="'+(S.gps==="on"?"sub":"warn")+'">'+t(S.gps==="on"?"d.sharing":"d.notsharing")+'</p>';
+  var sh=shareState();
+  h+='<p id="share" class="'+(sh.warn?"warn":"sub")+'">'+esc(sh.text)+'</p>';
   h+='<div class="driver"><span class="avatar">'+esc((r.passenger_name||t("ini.p")).charAt(0))+'</span><span class="info"><b>'+esc(r.passenger_name||t("w.passenger"))+'</b><small>'+payName(r.payment_method)+' · '+vehName(r.vehicle_type)+'</small></span><span class="plate">'+rm(net(r))+'</span></div>';
   h+='<div><div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div></div>';
   if(r.status==="in_trip"&&r.payment_method==="cash")h+='<p class="sub">'+t("d.collect",'<b class="gold">'+rm(r.fare)+'</b>')+'</p>';
@@ -1344,7 +1407,12 @@ function loadOpen(){
 /* Runs every few seconds and whenever the database announces a change. */
 function tick(){
   if(!sb||!S.user||!S.profile)return;
-  if(S.ride){refreshRide();sendLocation(false);}
+  if(S.ride){
+    refreshRide();
+    if(isDriver()){kickGps();sendLocation(false);}
+    else if(isStale()!==staleShown)mapSync(false);   /* fade the car once its position is old, and bring it back when it is fresh */
+    liveText();
+  }
   else if(isDriver()&&S.driver&&S.driver.is_online&&S.view==="dhome")loadOpen();
 }
 function loadList(){
@@ -1510,7 +1578,7 @@ sb.auth.getSession().then(function(res){
   var s=res&&res.data&&res.data.session;
   if(s&&s.user)afterLogin(s.user);else{S.view="auth";render();}
 },function(){S.view="auth";render();});
-setInterval(tick,3000);
+setInterval(tick,2000);
 })();
 </script>
 </body>
