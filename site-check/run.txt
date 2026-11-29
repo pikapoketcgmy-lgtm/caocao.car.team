@@ -1,0 +1,2 @@
+Changing this file makes GitHub look at the website's addresses again (see check.sh).
+Last asked: 2026-11-29 before the move to caocaocarteam.com

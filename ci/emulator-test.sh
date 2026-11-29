@@ -5,6 +5,7 @@
 #   3. the page can reach the app's helper (CaocaoNative),
 #   4. sharing keeps reading GPS and calling the database with the app in the background and the screen off,
 #   5. the app file published on the website is signed with the company's key, installs and opens.
+# It also reports whether Google accepts the website's map key on the address the website is at.
 # It has no real driver login, so the database answers "not allowed" (401). That still proves the whole path.
 set -u
 PKG=io.github.pikapoketcgmy.caocaodriver
@@ -133,6 +134,21 @@ sleep 3
 st=$(js 'CaocaoNative.status()'); echo "status after stop: $st"
 echo "$st" | grep -q '"running":false' || bad "sharing did not stop"
 adb exec-out screencap -p > shot-5-after.png
+
+say "7b. does Google accept the website's map key on this address? (for the owner to know; not an app fault)"
+js 'location.href = new URL("driver/", location.href).href; "opening the page for drivers, which has no map of its own"'
+sleep 8
+echo "page: $(js 'location.href')"
+ask_google(){ js "$(sed "s/__WHICH__/$1/" ci/map-key-check.js)"; }
+wrong=$(ask_google wrong); echo "a key spoiled on purpose: $wrong"
+js 'location.reload(); "page loaded afresh"'
+sleep 8
+real=$(ask_google real); echo "the website's key: $real"
+case "$wrong|$real" in
+  refused*"|accepted"*) echo "MAP KEY: accepted on this address" ;;
+  refused*"|refused"*)  echo "MAP KEY: REFUSED on this address. The website shows its other map until the address is allowed for the key in Google's console." ;;
+  *) echo "MAP KEY: could not tell this time" ;;
+esac
 
 say "the app's own log"
 adb logcat -d -s Caocao:V | tail -60

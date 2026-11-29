@@ -1,0 +1,24 @@
+name: Website address check
+
+# A report on the website's two addresses, seen from outside: names, forwarding, certificate, files.
+# It only reads. Change site-check/run.txt to ask for a fresh report.
+on:
+  push:
+    branches: [driver-app]
+    paths:
+      - 'site-check/**'
+      - '.github/workflows/site-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Look at the website's addresses
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Report
+        run: bash site-check/check.sh
