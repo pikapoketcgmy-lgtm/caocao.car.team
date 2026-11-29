@@ -38,9 +38,7 @@ import org.json.JSONObject;
  */
 public class MainActivity extends Activity {
     static final String TAG = "Caocao";
-    static final String SITE_HOST = "pikapoketcgmy-lgtm.github.io";
-    static final String SITE_PATH = "/caocao.car.team/";
-    static final String SITE = "https://" + SITE_HOST + SITE_PATH;
+    static final String SITE = SiteRules.START;
 
     private static final int ASK_LOCATION = 1;
     private static final int ASK_NOTIFY = 2;
@@ -114,14 +112,13 @@ public class MainActivity extends Activity {
     // ---------- Which pages may be shown ----------
 
     private static boolean isSite(Uri u) {
-        return u != null && "https".equals(u.getScheme()) && SITE_HOST.equalsIgnoreCase(u.getHost())
-                && u.getPath() != null && u.getPath().startsWith(SITE_PATH);
+        return u != null && SiteRules.isSite(u.getScheme(), u.getHost(), u.getPath());
     }
 
     private static boolean isSiteOrigin(String origin) {
         try {
             Uri u = Uri.parse(origin);
-            return "https".equals(u.getScheme()) && SITE_HOST.equalsIgnoreCase(u.getHost());
+            return SiteRules.isSiteOrigin(u.getScheme(), u.getHost());
         } catch (RuntimeException e) {
             return false;
         }
@@ -162,6 +159,11 @@ public class MainActivity extends Activity {
             if (!request.isForMainFrame()) return false;
             Uri u = request.getUrl();
             if (isSite(u)) return false;
+            if (SiteRules.needsHttps(u.getScheme(), u.getHost())) {
+                // the website's own name, asked for without https: ask for the same page over https instead
+                view.loadUrl(u.buildUpon().scheme("https").build().toString());
+                return true;
+            }
             openOutside(u);         // any other link (Google's map terms, for example) opens in the phone's browser
             return true;
         }
@@ -183,6 +185,17 @@ public class MainActivity extends Activity {
             // never carry on over a connection that cannot be trusted
             Log.w(TAG, "secure connection refused: " + error);
             handler.cancel();
+            // If it was the website itself (its own name can be without a certificate for a short while after a
+            // move), say so and keep trying, instead of leaving the driver with an empty screen.
+            String url = error.getUrl();
+            if (url != null && isSite(Uri.parse(url))) {
+                view.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        showOffline();
+                    }
+                });
+            }
         }
 
         @Override

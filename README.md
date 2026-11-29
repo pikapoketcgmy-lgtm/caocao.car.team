@@ -35,11 +35,23 @@ when the ride is over, or after 20 minutes of failures. Positions only ever go t
   with plenty of time left (see `longLogin` in the website), and the app asks the page for a new one in good time.
 - `TestHook.swift` exists only in test builds. It is not in the app drivers install; the build checks that.
 
+## The website's address
+
+The website started at https://pikapoketcgmy-lgtm.github.io/caocao.car.team/ and is moving to the company's own
+name, https://caocaocarteam.com/. GitHub sends the first address on to the new one.
+
+- Android, from version 1.1: `SiteRules.java` holds the rule. The app still starts at the first address and accepts
+  both, so the same app works before and after the move. Version 1.0 knew only the first address, so drivers install
+  1.1 before the move. `ci/site-rules-check.sh` checks the rule.
+- iPhone: `WebViewController.swift` and `PageBridge.js` each name the address.
+
+Any other address opens in the phone's browser, not in the app.
+
 ## Building and testing
 
 Every push to this branch that touches an app makes GitHub build that app and try it out.
 
-- Android: `ci/emulator-test.sh` on an emulator. The unsigned result and the screenshots are kept in the
+- Android: `ci/site-rules-check.sh`, then `ci/emulator-test.sh` on an emulator. The unsigned result and the screenshots are kept in the
   pre-release named `driver-app-build`.
 - iPhone: `ios/ci/page-bridge-test.js` checks `PageBridge.js`; XcodeGen makes the Xcode project from
   `ios/project.yml`; `ios/ci/simulator-test.sh` runs the tests in `ios/CaocaoDriverUITests` on a simulated iPhone

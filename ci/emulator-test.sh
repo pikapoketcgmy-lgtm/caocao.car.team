@@ -46,14 +46,19 @@ PID=$(adb shell pidof $PKG | tr -d '\r')
 [ -n "$PID" ] || bad "the app is not running"
 adb forward tcp:9222 localabstract:webview_devtools_remote_$PID
 where(){ js 'location.href + " | " + document.title + " | " + (document.body ? document.body.innerText.replace(/\s+/g," ").slice(0,160) : "")'; }
+# The website is either still at its first address at GitHub, or at the company's own name (GitHub then sends
+# the first address on to it). The app starts at the first address and must end up on one of the two, over https.
+on_site(){ echo "$1" | grep -Eq '^https://(pikapoketcgmy-lgtm\.github\.io/caocao\.car\.team/|(www\.)?caocaocarteam\.com/)'; }
 page=$(where)
 echo "page: $page"
-if ! echo "$page" | grep -q "pikapoketcgmy-lgtm.github.io/caocao.car.team/"; then
+if ! on_site "$page"; then
   echo "not there yet; the app's log says:"; adb logcat -d -s Caocao:V chromium:V | tail -15
   sleep 20; page=$(where); echo "page after waiting: $page"
 fi
 adb exec-out screencap -p > shot-1-open.png
-echo "$page" | grep -q "pikapoketcgmy-lgtm.github.io/caocao.car.team/" || bad "the website did not load"
+on_site "$page" || bad "the website did not load"
+echo "$page" | grep -q "Caocao\|曹操" || bad "the page that loaded is not the Caocao website"
+echo "the website is at: ${page%% | *}"
 echo "user agent: $(js 'navigator.userAgent')"
 
 say "2. the page can reach the app; nothing is allowed yet"
@@ -137,7 +142,9 @@ if adb logcat -d | grep -E "FATAL EXCEPTION|ANR in $PKG" ; then adb logcat -d -s
 say "8. the app file published on the website (the one drivers install)"
 SIGNED_BY=2104eec9466dbcaf1046cb8493fad1637cb6c9034590c52c1bd7b361899ecb05
 SIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-if curl -fsSL -o published.apk "https://pikapoketcgmy-lgtm.github.io/caocao.car.team/caocao-driver.apk"; then
+# an app file starts with the letters PK; anything else (a holding page, for example) is not it
+fetch_apk(){ curl -fsSL --max-time 60 -o published.apk "$1" && [ "$(head -c 2 published.apk)" = "PK" ] && echo "downloaded from $1"; }
+if fetch_apk "https://caocaocarteam.com/caocao-driver.apk" || fetch_apk "https://pikapoketcgmy-lgtm.github.io/caocao.car.team/caocao-driver.apk"; then
   sha256sum published.apk
   "$SIGNER" verify --print-certs published.apk | grep -E "certificate DN|certificate SHA-256" | head -2
   "$SIGNER" verify --print-certs published.apk | grep -q "certificate SHA-256 digest: $SIGNED_BY" || bad "the published file is not signed with the company's key"
