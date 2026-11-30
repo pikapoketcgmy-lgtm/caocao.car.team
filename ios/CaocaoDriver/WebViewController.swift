@@ -8,9 +8,9 @@ import WebKit
 /// position during a ride while the phone is locked or another app is in front. That work is done by `RideSharer`.
 /// What the page can ask for is listed in `PageBridge.js`.
 final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
-    static let siteHost = "pikapoketcgmy-lgtm.github.io"
-    static let siteFolder = "/caocao.car.team"
-    static let site = "https://" + siteHost + siteFolder + "/"
+    /// The company's own address. (The website's first address, at GitHub, now only sends visitors on to this one.)
+    static let siteHost = "caocaocarteam.com"
+    static let site = "https://" + siteHost + "/"
     static let background = UIColor(red: 14.0 / 255.0, green: 14.0 / 255.0, blue: 16.0 / 255.0, alpha: 1)
 
     private static let statusQuestion = "caocao-native:status"
@@ -121,15 +121,20 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     // MARK: - Which pages may be shown
 
+    /// The website's name, with or without "www". Nothing else: not a longer name that merely ends or starts the same.
+    private static func isSiteHost(_ host: String?) -> Bool {
+        guard let host = host?.lowercased() else { return false }
+        return host == siteHost || host == "www." + siteHost
+    }
+
     private static func isSite(_ url: URL) -> Bool {
-        guard url.scheme?.lowercased() == "https", url.host?.lowercased() == siteHost else { return false }
+        guard url.scheme?.lowercased() == "https", isSiteHost(url.host) else { return false }
         if let port = url.port, port != 443 { return false }
-        let path = url.path
-        return path == siteFolder || path.hasPrefix(siteFolder + "/")
+        return true
     }
 
     private static func isSiteOrigin(_ origin: WKSecurityOrigin) -> Bool {
-        return origin.`protocol`.lowercased() == "https" && origin.host.lowercased() == siteHost
+        return origin.`protocol`.lowercased() == "https" && isSiteHost(origin.host)
     }
 
     /// Any other link (Google's map terms, for example) opens in the phone's browser.

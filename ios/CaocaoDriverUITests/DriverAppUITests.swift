@@ -17,7 +17,7 @@ import XCTest
 /// they find to report.txt in the same folder. ios/ci/simulator-test.sh runs them one after another.
 final class DriverAppUITests: XCTestCase {
     private let folder = ProcessInfo.processInfo.environment["CAOCAO_TEST_DIR"] ?? "/tmp/caocao-ios-test"
-    private let site = "pikapoketcgmy-lgtm.github.io/caocao.car.team/"
+    private let site = "caocaocarteam.com/"
     private let ride = "00000000-0000-4000-8000-000000000001"
     private let key = "sb_publishable_cfkopJTYzWNrPkUXplfdcQ_WxSgBgwy"
     private let refused = "position not saved (401)"

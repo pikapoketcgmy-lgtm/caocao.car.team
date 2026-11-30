@@ -1,7 +1,7 @@
 # Caocao Car Team: driver apps for Android and iPhone
 
 This branch holds the two small apps for drivers. Each one opens the same web link as everyone else
-(https://pikapoketcgmy-lgtm.github.io/caocao.car.team/) and adds the one thing a web page cannot do by itself:
+(https://caocaocarteam.com/) and adds the one thing a web page cannot do by itself:
 during a ride it keeps sharing the driver's position while the phone is locked or another app is in front.
 
 The website itself lives on the `main` branch.
@@ -9,7 +9,7 @@ The website itself lives on the `main` branch.
 | | Android | iPhone |
 |---|---|---|
 | Code | `app/` (Java, nothing but Android itself) | `ios/` (Swift, nothing but iOS itself) |
-| Drivers get it from | https://pikapoketcgmy-lgtm.github.io/caocao.car.team/driver/ | not handed out yet: this needs the company's Apple developer membership |
+| Drivers get it from | https://caocaocarteam.com/driver/ | not handed out yet: this needs the company's Apple developer membership |
 | Automatic build and test | `.github/workflows/driver-app.yml`, on an Android emulator | `.github/workflows/driver-app-ios.yml`, on a simulated iPhone |
 
 ## How they fit together
@@ -37,13 +37,16 @@ when the ride is over, or after 20 minutes of failures. Positions only ever go t
 
 ## The website's address
 
-The website started at https://pikapoketcgmy-lgtm.github.io/caocao.car.team/ and is moving to the company's own
-name, https://caocaocarteam.com/. GitHub sends the first address on to the new one.
+The website is at https://caocaocarteam.com/, the company's own name, since 30 November 2026. It started at
+https://pikapoketcgmy-lgtm.github.io/caocao.car.team/; GitHub sends that first address on to the new one.
 
 - Android, from version 1.1: `SiteRules.java` holds the rule. The app still starts at the first address and accepts
-  both, so the same app works before and after the move. Version 1.0 knew only the first address, so drivers install
-  1.1 before the move. `ci/site-rules-check.sh` checks the rule.
-- iPhone: `WebViewController.swift` and `PageBridge.js` each name the address.
+  both, so the same app worked before and after the move. Version 1.0 knew only the first address: on a phone that
+  still has it, the website opens in the phone's browser until the driver installs 1.1.
+  `ci/site-rules-check.sh` checks the rule.
+- iPhone: the app opens https://caocaocarteam.com/ directly. `WebViewController.swift` and `PageBridge.js` each
+  name the address.
+- `site-check/` is a report on both addresses, seen from outside (names, forwarding, certificate, files).
 
 Any other address opens in the phone's browser, not in the app.
 

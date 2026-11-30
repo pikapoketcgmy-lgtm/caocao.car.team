@@ -7,7 +7,7 @@
 (function () {
   "use strict";
   if (window.CaocaoNative) return;
-  if (location.protocol !== "https:" || location.hostname !== "pikapoketcgmy-lgtm.github.io") return;
+  if (location.protocol !== "https:" || !/^(www\.)?caocaocarteam\.com$/.test(location.hostname)) return;
   var app = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.caocao;
   if (!app) return;
   function tell(message) { try { app.postMessage(message); } catch (e) {} }

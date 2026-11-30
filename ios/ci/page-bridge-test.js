@@ -17,7 +17,7 @@ function page(o) {
   const navigator = new Navigator();
   if (o.gps === "plain") Object.defineProperty(navigator, "geolocation", { value: { getCurrentPosition() { throw new Error("old"); } }, configurable: true });
   const win = {
-    location: { protocol: o.protocol || "https:", hostname: o.host || "pikapoketcgmy-lgtm.github.io" },
+    location: { protocol: o.protocol || "https:", hostname: o.host || "caocaocarteam.com" },
     navigator, setTimeout, clearTimeout, Date, Object, TypeError, Math, isFinite, String,
     prompt(q) { asked.push(q); return o.answer === undefined ? '{"running":true,"perm":true,"ride":"r1"}' : o.answer; }
   };
@@ -32,6 +32,9 @@ const ops = p => p.sent.map(m => m.op + (m.on === undefined ? "" : ":" + m.on)).
 (async () => {
   // ----- only for the company's own website, and only inside the app -----
   must(!page({ host: "example.com" }).native, "another website gets no helper");
+  must(!!page({ host: "www.caocaocarteam.com" }).native, "the company's website with www in front gets the helper too");
+  must(!page({ host: "caocaocarteam.com.example.com" }).native && !page({ host: "mycaocaocarteam.com" }).native && !page({ host: "app.caocaocarteam.com" }).native, "names that only look like it get no helper");
+  must(!page({ host: "pikapoketcgmy-lgtm.github.io" }).native, "the website's first address, which now only forwards, gets no helper");
   must(!page({ protocol: "http:" }).native, "an unprotected page gets no helper");
   must(!page({ noApp: true }).native, "an ordinary browser gets no helper");
   const kept = { mine: true };

@@ -47,9 +47,9 @@ PID=$(adb shell pidof $PKG | tr -d '\r')
 [ -n "$PID" ] || bad "the app is not running"
 adb forward tcp:9222 localabstract:webview_devtools_remote_$PID
 where(){ js 'location.href + " | " + document.title + " | " + (document.body ? document.body.innerText.replace(/\s+/g," ").slice(0,160) : "")'; }
-# The website is either still at its first address at GitHub, or at the company's own name (GitHub then sends
-# the first address on to it). The app starts at the first address and must end up on one of the two, over https.
-on_site(){ echo "$1" | grep -Eq '^https://(pikapoketcgmy-lgtm\.github\.io/caocao\.car\.team/|(www\.)?caocaocarteam\.com/)'; }
+# The website moved to the company's own name on 30 November 2026. The app starts at the website's first address,
+# at GitHub, which sends it on; it must end up at the company's name, over https.
+on_site(){ echo "$1" | grep -Eq '^https://(www\.)?caocaocarteam\.com/'; }
 page=$(where)
 echo "page: $page"
 if ! on_site "$page"; then
@@ -57,7 +57,7 @@ if ! on_site "$page"; then
   sleep 20; page=$(where); echo "page after waiting: $page"
 fi
 adb exec-out screencap -p > shot-1-open.png
-on_site "$page" || bad "the website did not load"
+on_site "$page" || bad "the app did not end up on the website at caocaocarteam.com"
 echo "$page" | grep -q "Caocao\|曹操" || bad "the page that loaded is not the Caocao website"
 echo "the website is at: ${page%% | *}"
 echo "user agent: $(js 'navigator.userAgent')"
