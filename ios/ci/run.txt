@@ -1,0 +1,2 @@
+Changing this file makes GitHub build and test the iPhone app again.
+Last asked: 2026-11-30, because GitHub had no free Mac for the run after the move to caocaocarteam.com
