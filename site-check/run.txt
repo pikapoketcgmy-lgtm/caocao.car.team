@@ -1,2 +1,2 @@
 Changing this file makes GitHub look at the website's addresses again (see check.sh).
-Last asked: 2026-11-30 after the switch (2)
+Last asked: 2026-11-30 after the switch (3), apps tested
