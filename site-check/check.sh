@@ -23,7 +23,7 @@ echo "   CAA: $(dig +short @8.8.8.8 $NEW CAA | tr '\n' ' ')(empty is fine)"
 say "2. where each address sends a visitor (one hop at a time)"
 hop(){
   # prints: status, and where it sends the visitor next
-  curl -s -o /dev/null --max-time 20 -w "   %{http_code}  $1  ->  %{redirect_url}\n" "$1" 2>&1 || echo "   no answer from $1 ($?)"
+  curl -s -o /dev/null --connect-timeout 8 --max-time 20 -w "   %{http_code}  $1  ->  %{redirect_url}\n" "$1" 2>&1 || echo "   no answer from $1 ($?)"
 }
 for u in "http://$NEW/" "https://$NEW/" "http://www.$NEW/" "https://www.$NEW/" \
          "https://$OLD$FOLDER/" "https://$OLD$FOLDER/driver/" "https://$OLD$FOLDER/caocao-driver.apk" \
@@ -34,15 +34,16 @@ done
 say "3. the certificate for $NEW"
 for name in $NEW www.$NEW; do
   echo "-- $name"
-  echo | timeout 20 openssl s_client -connect $name:443 -servername $name 2>/dev/null \
+  echo | timeout 10 openssl s_client -connect $name:443 -servername $name 2>/dev/null \
     | openssl x509 -noout -subject -issuer -dates -ext subjectAltName 2>/dev/null | sed 's/^/   /' \
     || echo "   no certificate could be read"
-  if curl -s -o /dev/null --max-time 20 "https://$name/"; then echo "   a phone would trust it: yes"; else echo "   a phone would trust it: NO (curl says $?)"; fi
+  if curl -s -o /dev/null --connect-timeout 8 --max-time 20 "https://$name/"; then echo "   a phone would trust it: yes"; else echo "   a phone would trust it: NO (curl says $?)"; fi
 done
 
 say "4. what a visitor ends up with, following every hop"
 end(){
-  curl -sL -o page.out --max-time 30 -w "   %{http_code}  $1  ends at  %{url_effective}  (%{num_redirects} hops, %{size_download} bytes)\n" "$1" 2>&1 || echo "   no answer from $1 ($?)"
+  rm -f page.out; : > page.out      # never show what an earlier address gave
+  curl -sL -o page.out --connect-timeout 8 --max-time 30 -w "   %{http_code}  $1  ends at  %{url_effective}  (%{num_redirects} hops, %{size_download} bytes)\n" "$1" 2>&1 || echo "   no answer from $1 ($?)"
 }
 end "https://$OLD$FOLDER/";            echo "      title: $(grep -o '<title>[^<]*' page.out 2>/dev/null | head -1 | cut -c8-)"
 end "http://$NEW/";                    echo "      title: $(grep -o '<title>[^<]*' page.out 2>/dev/null | head -1 | cut -c8-)"
@@ -50,8 +51,9 @@ end "https://$NEW/";                   echo "      title: $(grep -o '<title>[^<]
 echo "      always-https piece in the page: $(grep -c 'only ever used over https' page.out 2>/dev/null)"
 end "https://www.$NEW/driver/";        echo "      title: $(grep -o '<title>[^<]*' page.out 2>/dev/null | head -1 | cut -c8-)"
 echo "      address printed on the page for drivers: $(grep -o '<p class="addr">[^<]*' page.out 2>/dev/null | cut -c17-)"
-end "https://$OLD$FOLDER/caocao-driver.apk"; echo "      app file: $(head -c 2 page.out) $(sha256sum page.out | cut -c1-16) $(stat -c %s page.out) bytes"
-end "https://$NEW/caocao-driver.apk";        echo "      app file: $(head -c 2 page.out) $(sha256sum page.out | cut -c1-16) $(stat -c %s page.out) bytes"
+apk(){ if [ "$(head -c 2 page.out)" = PK ]; then echo "      app file: $(sha256sum page.out | cut -c1-16), $(stat -c %s page.out) bytes"; else echo "      no app file came back"; fi; }
+end "https://$OLD$FOLDER/caocao-driver.apk"; apk
+end "https://$NEW/caocao-driver.apk";        apk
 
 say "5. the same files as on the main branch?"
 git fetch -q --depth 1 origin main 2>/dev/null && for f in index.html driver/index.html caocao-driver.apk manifest.webmanifest CNAME; do
@@ -60,7 +62,7 @@ git fetch -q --depth 1 origin main 2>/dev/null && for f in index.html driver/ind
   [ "$f" = CNAME ] && { echo "   CNAME on the main branch says: $(git show FETCH_HEAD:CNAME)"; continue; }
   page=${f%index.html}
   for base in "https://$OLD$FOLDER/" "https://$NEW/"; do
-    got=$(curl -sL --max-time 30 "$base$page" | sha256sum | cut -c1-16)
+    got=$(curl -sL --connect-timeout 8 --max-time 30 "$base$page" | sha256sum | cut -c1-16)
     [ "$got" = "$want" ] && echo "   $base$page  same as main" || echo "   $base$page  DIFFERENT from main (or not reachable)"
   done
 done
