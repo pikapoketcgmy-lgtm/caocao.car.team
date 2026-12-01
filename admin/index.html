@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0E0E10">
+<meta name="robots" content="noindex,nofollow">
+<title>Admin · Caocao Car Team</title>
+<script>
+/* The company's own address is only ever used over https: GPS and logins need it. */
+if(location.protocol==="http:"&&/(^|\.)caocaocarteam\.com$/i.test(location.hostname))location.replace("https:"+location.href.slice(5));
+</script>
+<link rel="icon" type="image/png" href="../icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#0E0E10;--surface:#17171A;--raise:#1F1F23;--ink:#F3EEE2;--muted:#A09A8D;--line:#302D29;--accent:#D4AF5A;--accent-ink:#17120A;
+  --good:#7FCB9B;--bad:#E8806F;--body:system-ui,-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--ink);font:15px/1.45 var(--body);-webkit-text-size-adjust:100%}
+body{margin:0}
+main{max-width:980px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 14px max(28px,env(safe-area-inset-bottom))}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.brand{font:800 16px/1 var(--body);background:var(--accent);color:var(--accent-ink);padding:9px 12px;border-radius:11px;text-decoration:none}
+.grow{flex:1}
+.muted{color:var(--muted)} .small{font-size:13px}
+h1{font:800 22px/1.2 var(--body);margin:18px 0 10px} h2{font:700 17px/1.3 var(--body);margin:20px 0 8px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:14px -14px 0;padding:0 14px 4px;scrollbar-width:none}
+.tabs button,.chip{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 14px/1 var(--body);padding:10px 14px;border-radius:999px;cursor:pointer}
+.tabs button[aria-pressed="true"],.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{padding:8px 12px;font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.card b{display:block;font:800 22px/1.2 var(--body);margin-top:4px}
+.list{display:flex;flex-direction:column;gap:8px}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.item .main{flex:1;min-width:220px}
+.item .nm{font-weight:700}
+.tag{display:inline-block;font:700 11px/1 var(--body);padding:4px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);vertical-align:2px;margin-left:4px;text-transform:uppercase;letter-spacing:.03em}
+.tag.good{color:var(--good);border-color:var(--good)} .tag.bad{color:var(--bad);border-color:var(--bad)} .tag.acc{color:var(--accent);border-color:var(--accent)}
+.btn{border:0;background:var(--accent);color:var(--accent-ink);font:700 15px/1 var(--body);padding:12px 16px;border-radius:12px;cursor:pointer}
+.btn.ghost{background:var(--raise);color:var(--ink);border:1px solid var(--line)}
+.btn.danger{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+.btn.danger.sure{background:var(--bad);color:#1a0d0a}
+.btn:disabled{opacity:.5;cursor:default}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+form.f{display:flex;flex-direction:column;gap:12px;max-width:420px}
+label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:14px}
+input{font:16px var(--body);color:var(--ink);background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:12px 13px;width:100%}
+input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.msg{padding:12px 14px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.msg.bad{border-color:var(--bad);color:var(--bad)} .msg.good{border-color:var(--good);color:var(--good)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:600} td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px 8px}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:1px}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <a class="brand" href="../">Caocao Car Team</a>
+    <span class="muted grow">Admin</span>
+    <span id="who" class="muted small"></span>
+    <button id="out" class="chip" type="button" hidden>Log out</button>
+  </div>
+  <div id="app"><p class="muted">Loading…</p></div>
+</main>
+<script>
+(function(){
+"use strict";
+var SB_URL="https://wxdvzqgewrtotnxkjwkx.supabase.co",SB_KEY="sb_publishable_cfkopJTYzWNrPkUXplfdcQ_WxSgBgwy";
+var app=document.getElementById("app"),whoEl=document.getElementById("who"),outBtn=document.getElementById("out");
+var sb=null,S={user:null,tab:"money",period:"today",rideFilter:"active",q:"",users:null,rides:null,fares:null,msg:null,sure:null,busy:false};
+
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function rm(n){n=Number(n)||0;return "RM "+n.toFixed(2);}
+function r2(n){return Math.round(n*100)/100;}
+function when(t){if(!t)return "—";var d=new Date(t);return d.toLocaleDateString("en-MY",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-MY",{hour:"2-digit",minute:"2-digit"});}
+function ago(t){if(!t)return "never";var s=(Date.now()-new Date(t))/1000;if(s<90)return "just now";if(s<5400)return Math.round(s/60)+" min ago";if(s<129600)return Math.round(s/3600)+" h ago";return Math.round(s/86400)+" days ago";}
+function errText(e){return (e&&(e.message||e.error_description))||String(e||"Something went wrong");}
+
+/* the same login as the app: a phone number works like a user name (see the app's loginId) */
+function loginId(v){
+  v=(v||"").trim();
+  if(v.indexOf("@")>=0)return v;
+  var abroad=/^\s*(\+|00)/.test(v)&&!/^\s*(\+|00)\s*60/.test(v),d=v.replace(/[\s\-().+]/g,"");
+  if(!/^\d+$/.test(d))return null;
+  if(abroad){d=d.replace(/^00/,"");if(!/^[1-9]\d{7,14}$/.test(d))return null;}
+  else{d=d.replace(/^0060/,"60");if(/^0/.test(d))d="6"+d;else if(!/^60/.test(d))d="60"+d;if(!/^601\d{8,9}$/.test(d))return null;}
+  return "tel."+d+"@caocaocarteam.com";
+}
+
+/* ---------- the money in a ride ---------- */
+function pct(r){var p=Number(r.company_percent);return isFinite(p)&&p>=0&&p<=100?p:(S.fares?Number(S.fares.company_percent):15);}
+function companyCut(r){return r2(Number(r.fare)*pct(r)/100);}
+function driverGets(r){return r2(Number(r.fare)-companyCut(r)+Number(r.tip||0));}
+function since(){
+  var d=new Date();d.setHours(0,0,0,0);
+  if(S.period==="today")return d;
+  if(S.period==="week"){d.setDate(d.getDate()-6);return d;}
+  if(S.period==="month"){d.setDate(1);return d;}
+  return null;
+}
+
+/* ---------- loading ---------- */
+function load(){
+  S.busy=true;
+  return Promise.all([
+    sb.rpc("admin_users"),
+    sb.from("rides").select("*").order("created_at",{ascending:false}).limit(2000),
+    sb.from("fares").select("*").eq("id",1).maybeSingle()
+  ]).then(function(res){
+    S.busy=false;
+    for(var i=0;i<3;i++)if(res[i].error){S.msg={bad:true,text:errText(res[i].error)};}
+    S.users=res[0].data||[];S.rides=res[1].data||[];S.fares=res[2].data||null;
+    render();
+  },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+}
+var reloadT=0;
+function reloadSoon(){clearTimeout(reloadT);reloadT=setTimeout(function(){if(S.user)load();},800);}
+
+/* ---------- screens ---------- */
+function viewLogin(){
+  return '<h1>Admin login</h1><form class="f" id="login">'+
+    '<label>Phone number or email<input id="l_id" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="e.g. 012 345 6789"></label>'+
+    '<label>Password<input id="l_pw" type="password" autocomplete="current-password"></label>'+
+    msgHtml()+'<button class="btn" type="submit">Log in</button></form>';
+}
+function msgHtml(){return S.msg?'<p class="msg'+(S.msg.bad?" bad":" good")+'">'+esc(S.msg.text)+'</p>':"";}
+function tabs(){
+  var T=[["money","Money"],["rides","Rides"],["drivers","Drivers"],["users","Users"],["prices","Prices"]];
+  return '<div class="tabs" role="tablist">'+T.map(function(x){return '<button type="button" data-tab="'+x[0]+'" aria-pressed="'+(S.tab===x[0])+'">'+x[1]+'</button>';}).join("")+'</div>';
+}
+function chips(name,cur,list){
+  return '<div class="chips">'+list.map(function(x){return '<button class="chip" type="button" data-'+name+'="'+x[0]+'" aria-pressed="'+(cur===x[0])+'">'+x[1]+'</button>';}).join("")+'</div>';
+}
+function userName(id){var u=(S.users||[]).filter(function(x){return x.id===id;})[0];return u?u.full_name:null;}
+function login(u){return u.phone||u.email||"—";}
+
+function viewMoney(){
+  var from=since(),done=[],cancelled=0,h="";
+  (S.rides||[]).forEach(function(r){
+    var t=new Date(r.completed_at||r.created_at);
+    if(from&&t<from)return;
+    if(r.status==="completed")done.push(r);else if(r.status==="cancelled")cancelled++;
+  });
+  var fares=0,tips=0,company=0,drivers=0,by={};
+  done.forEach(function(r){
+    fares+=Number(r.fare);tips+=Number(r.tip||0);company+=companyCut(r);drivers+=driverGets(r);
+    var k=r.driver_id||"gone",b=by[k]||(by[k]={name:r.driver_name||userName(r.driver_id)||"Deleted account",rides:0,fares:0,tips:0,company:0,gets:0,stars:0,rated:0});
+    b.rides++;b.fares+=Number(r.fare);b.tips+=Number(r.tip||0);b.company+=companyCut(r);b.gets+=driverGets(r);
+    if(r.rating){b.stars+=r.rating;b.rated++;}
+  });
+  h+=chips("period",S.period,[["today","Today"],["week","Last 7 days"],["month","This month"],["all","All time"]]);
+  h+='<div class="cards">'+
+    card("Completed rides",done.length)+card("Fares",rm(fares))+card("Company's share",rm(company))+
+    card("Tips (to drivers)",rm(tips))+card("Drivers earn",rm(drivers))+card("Cancelled",cancelled)+'</div>';
+  h+='<p class="muted small">Company\'s share = fare × the company percent at the time of booking. Drivers earn the rest of the fare plus all tips. Counted by the day a ride finished.</p>';
+  h+='<h2>Per driver</h2>';
+  var rows=Object.keys(by).map(function(k){return by[k];}).sort(function(a,b){return b.fares-a.fares;});
+  if(!rows.length)h+='<p class="muted">No completed rides in this period.</p>';
+  else{
+    h+='<div class="scroll"><table><tr><th>Driver</th><th class="n">Rides</th><th class="n">Fares</th><th class="n">Company</th><th class="n">Tips</th><th class="n">Driver earns</th><th class="n">Rating</th></tr>';
+    rows.forEach(function(b){
+      h+='<tr><td>'+esc(b.name)+'</td><td class="n">'+b.rides+'</td><td class="n">'+rm(b.fares)+'</td><td class="n">'+rm(b.company)+'</td><td class="n">'+rm(b.tips)+'</td><td class="n"><b>'+rm(b.gets)+'</b></td><td class="n">'+(b.rated?(b.stars/b.rated).toFixed(1)+" ★":"—")+'</td></tr>';
+    });
+    h+='</table></div>';
+  }
+  return h;
+}
+function card(k,v){return '<div class="card"><span class="muted small">'+esc(k)+'</span><b>'+esc(v)+'</b></div>';}
+
+var ACTIVE={requested:1,accepted:1,arrived:1,in_trip:1};
+var STATUS={requested:["Waiting for a driver","acc"],accepted:["Driver on the way","acc"],arrived:["Driver arrived","acc"],in_trip:["On the trip","acc"],completed:["Completed","good"],cancelled:["Cancelled","bad"]};
+function viewRides(){
+  var list=(S.rides||[]).filter(function(r){
+    if(S.rideFilter==="active")return ACTIVE[r.status];
+    if(S.rideFilter==="all")return true;
+    return r.status===S.rideFilter;
+  }).slice(0,200),h="";
+  var nActive=(S.rides||[]).filter(function(r){return ACTIVE[r.status];}).length;
+  h+=chips("rf",S.rideFilter,[["active","Active ("+nActive+")"],["completed","Completed"],["cancelled","Cancelled"],["all","All"]]);
+  h+='<p class="muted small"><span class="live"></span>Updates by itself when rides change.</p>';
+  if(!list.length)return h+'<p class="muted">No rides here.</p>';
+  h+='<div class="list">';
+  list.forEach(function(r){
+    var st=STATUS[r.status]||[r.status,""];
+    h+='<div class="item"><div class="main"><div class="nm">'+esc(r.pickup_name)+' → '+esc(r.dest_name)+'<span class="tag '+st[1]+'">'+esc(st[0])+'</span></div>'+
+      '<div class="muted small">'+when(r.created_at)+' · '+esc(r.vehicle_type==="xl"?"6-seater":r.vehicle_type==="lux"?"Premium":"Standard")+' · '+Number(r.distance_km).toFixed(1)+' km · '+esc(r.payment_method)+'</div>'+
+      '<div class="small">Passenger: '+esc(r.passenger_name||"—")+' · Driver: '+esc(r.driver_name||"—")+(r.driver_plate?' ('+esc(r.driver_plate)+')':'')+'</div>'+
+      '<div class="small">Fare <b>'+rm(r.fare)+'</b>'+(Number(r.tip)?' · tip '+rm(r.tip):'')+' · company '+rm(companyCut(r))+(r.rating?' · '+r.rating+' ★':'')+'</div></div>';
+    if(ACTIVE[r.status])h+='<div class="btns">'+sureBtn("cancel:"+r.id,"Cancel ride","Tap again to cancel")+'</div>';
+    h+='</div>';
+  });
+  return h+'</div>';
+}
+function sureBtn(key,label,again){
+  var sure=S.sure===key;
+  return '<button class="btn danger'+(sure?" sure":"")+'" type="button" data-do="'+esc(key)+'"'+(S.busy?" disabled":"")+'>'+(sure?again:label)+'</button>';
+}
+function viewDrivers(){
+  var list=(S.users||[]).filter(function(u){return u.role==="driver";}),h="";
+  var counts={};(S.rides||[]).forEach(function(r){if(r.status==="completed"&&r.driver_id)counts[r.driver_id]=(counts[r.driver_id]||0)+1;});
+  var on=list.filter(function(u){return u.is_online&&u.approved;}).length;
+  h+='<p class="muted">'+list.length+' drivers · '+on+' online now</p>';
+  if(!list.length)return h+'<p class="muted">No drivers yet.</p>';
+  h+='<div class="list">';
+  list.forEach(function(u){
+    h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+
+      (u.approved?(u.is_online?'<span class="tag good">online</span>':'<span class="tag">offline</span>'):'<span class="tag bad">blocked</span>')+'</div>'+
+      '<div class="small">'+esc(u.car_model||"—")+' · <b>'+esc(u.plate||"—")+'</b></div>'+
+      '<div class="muted small">'+esc(login(u))+' · '+(counts[u.id]||0)+' rides done · joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div></div>'+
+      '<div class="btns">'+(u.approved?sureBtn("block:"+u.id,"Block","Tap again to block"):'<button class="btn" type="button" data-do="approve:'+u.id+'"'+(S.busy?" disabled":"")+'>Approve</button>')+'</div></div>';
+  });
+  return h+'</div><p class="muted small">A blocked driver goes offline at once and cannot take new rides until approved again.</p>';
+}
+function viewUsers(){
+  var q=S.q.trim().toLowerCase(),list=(S.users||[]).filter(function(u){
+    if(!q)return true;
+    return [u.full_name,u.phone,u.email,u.plate].join(" ").toLowerCase().indexOf(q)>=0||(u.phone||"").replace(/\D/g,"").indexOf(q.replace(/\D/g,"")||"x")>=0;
+  }),h="";
+  h+='<label style="max-width:420px">Search name, phone, email or plate<input id="q" type="search" value="'+esc(S.q)+'" autocomplete="off"></label>';
+  var p=(S.users||[]).filter(function(u){return u.role==="passenger";}).length;
+  h+='<p class="muted">'+(S.users||[]).length+' accounts · '+p+' passengers · '+((S.users||[]).length-p)+' drivers'+(q?' · '+list.length+' found':'')+'</p>';
+  h+='<div class="list">';
+  list.slice(0,300).forEach(function(u){
+    h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+'<span class="tag">'+esc(u.role)+'</span>'+(u.is_admin?'<span class="tag acc">admin</span>':'')+'</div>'+
+      '<div class="small">'+esc(login(u))+'</div>'+
+      '<div class="muted small">joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div></div>';
+    if(!u.is_admin&&u.id!==S.user.id)h+='<div class="btns">'+sureBtn("delete:"+u.id,"Delete account","Tap again: delete for good")+'</div>';
+    h+='</div>';
+  });
+  return h+'</div><p class="muted small">Deleting removes the login, name, phone or email and driver details. Their rides stay in the records as "Deleted account". This cannot be undone.</p>';
+}
+var FIELDS=[["start_fare","Start fare (RM)"],["per_km","Per km (RM)"],["per_minute","Per minute (RM)"],["minimum_fare","Minimum fare (RM)"],["six_seater_times","6-seater × (times standard)"],["premium_times","Premium × (times standard)"],["company_percent","Company's share (%)"]];
+function viewPrices(){
+  var f=S.fares||{},h='<form class="f" id="prices"><div class="grid2">';
+  FIELDS.forEach(function(x){h+='<label>'+esc(x[1])+'<input name="'+x[0]+'" type="number" inputmode="decimal" step="0.01" min="0" value="'+esc(f[x[0]]!=null?Number(f[x[0]]):"")+'"></label>';});
+  h+='</div>'+msgHtml()+'<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save prices</button>';
+  h+='<p class="muted small">New bookings use the new prices at once. Rides already booked keep their price. Last changed '+when(f.updated_at)+'.</p>';
+  var ex=example(f);
+  if(ex)h+='<p class="muted small">Example: a 10 km, 20 minute ride costs '+ex+'.</p>';
+  return h+'</form>';
+}
+function example(f){
+  if(f.start_fare==null)return "";
+  var base=Number(f.start_fare)+Number(f.per_km)*10+Number(f.per_minute)*20;
+  function p(m){return rm(Math.max(Number(f.minimum_fare)*m,base*m));}
+  return p(1)+' standard, '+p(Number(f.six_seater_times))+' 6-seater, '+p(Number(f.premium_times))+' premium';
+}
+
+function render(){
+  var a=document.activeElement,keep=a&&a.id==="q"?{s:a.selectionStart}:null;
+  outBtn.hidden=!S.user;whoEl.textContent=S.user?(S.me||""):"";
+  if(!S.user){app.innerHTML=viewLogin();return;}
+  if(S.notAdmin){app.innerHTML='<h1>Not an admin</h1><p class="msg bad">This account is not an admin of Caocao Car Team. Log out and log in with the company\'s admin account.</p>';return;}
+  if(!S.users){app.innerHTML=tabs()+'<p class="muted">Loading…</p>';return;}
+  var body=S.tab==="money"?viewMoney():S.tab==="rides"?viewRides():S.tab==="drivers"?viewDrivers():S.tab==="users"?viewUsers():viewPrices();
+  app.innerHTML=tabs()+(S.tab!=="prices"&&S.msg?msgHtml():"")+body;
+  if(keep){var q=document.getElementById("q");if(q){q.focus();try{q.setSelectionRange(keep.s,keep.s);}catch(e){}}}
+}
+
+/* ---------- actions ---------- */
+function act(key){
+  var i=key.indexOf(":"),what=key.slice(0,i),id=key.slice(i+1),call;
+  if(what!=="approve"&&S.sure!==key){S.sure=key;render();return;}   /* first tap only asks */
+  S.sure=null;S.busy=true;S.msg=null;render();
+  if(what==="cancel")call=sb.rpc("admin_cancel_ride",{p_id:id});
+  else if(what==="block")call=sb.rpc("admin_set_driver",{p_id:id,p_approved:false});
+  else if(what==="approve")call=sb.rpc("admin_set_driver",{p_id:id,p_approved:true});
+  else if(what==="delete")call=sb.rpc("admin_delete_user",{p_id:id});
+  call.then(function(res){
+    S.busy=false;
+    if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+    S.msg={text:what==="cancel"?"Ride cancelled.":what==="block"?"Driver blocked.":what==="approve"?"Driver approved.":"Account deleted."};
+    load();
+  },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+}
+app.addEventListener("click",function(ev){
+  var b=ev.target.closest("button");if(!b||b.disabled)return;
+  if(b.dataset.tab){S.tab=b.dataset.tab;S.msg=null;S.sure=null;render();return;}
+  if(b.dataset.period){S.period=b.dataset.period;render();return;}
+  if(b.dataset.rf){S.rideFilter=b.dataset.rf;S.sure=null;render();return;}
+  if(b.dataset.do){act(b.dataset.do);return;}
+});
+app.addEventListener("input",function(ev){if(ev.target.id==="q"){S.q=ev.target.value;S.sure=null;render();}});
+app.addEventListener("submit",function(ev){
+  ev.preventDefault();
+  if(ev.target.id==="login"){
+    var id=loginId(document.getElementById("l_id").value),pw=document.getElementById("l_pw").value;
+    if(!id||!pw){S.msg={bad:true,text:"Enter your phone number (or email) and password."};render();return;}
+    sb.auth.signInWithPassword({email:id,password:pw}).then(function(res){
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      S.msg=null;start(res.data.user);
+    },function(e){S.msg={bad:true,text:errText(e)};render();});
+    return;
+  }
+  if(ev.target.id==="prices"){
+    var args={},bad=null;
+    FIELDS.forEach(function(x){var v=Number(ev.target.elements[x[0]].value);if(ev.target.elements[x[0]].value===""||!isFinite(v)||v<0)bad=x[1];args["p_"+x[0]]=v;});
+    if(bad){S.msg={bad:true,text:"Check this number: "+bad};render();return;}
+    S.busy=true;S.msg=null;render();
+    sb.rpc("admin_set_fares",args).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      S.fares=res.data;S.msg={text:"Prices saved. New bookings use them now."};render();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+  }
+});
+outBtn.addEventListener("click",function(){
+  sb.auth.signOut({scope:"local"}).then(function(){location.reload();},function(){location.reload();});
+});
+
+var channel=null;
+function start(user){
+  S.user=user;
+  var em=user.email||"";S.me=/^tel\.\d+@caocaocarteam\.com$/.test(em)?"+"+em.slice(4,em.indexOf("@")):em;
+  render();
+  sb.from("admins").select("user_id").eq("user_id",user.id).maybeSingle().then(function(res){
+    if(res.error||!res.data){S.notAdmin=true;render();return;}
+    load();
+    if(!channel)channel=sb.channel("admin-rides").on("postgres_changes",{event:"*",schema:"public",table:"rides"},reloadSoon).subscribe();
+    setInterval(function(){if(!document.hidden)load();},60000);
+  },function(e){S.msg={bad:true,text:errText(e)};render();});
+}
+
+if(!window.supabase){app.innerHTML='<p class="msg bad">Could not load. Check the internet connection and reload.</p>';return;}
+sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:"caocao-admin"}});
+sb.auth.getSession().then(function(res){
+  var s=res&&res.data&&res.data.session;
+  if(s)start(s.user);else render();
+},function(){render();});
+})();
+</script>
+</body>
+</html>
