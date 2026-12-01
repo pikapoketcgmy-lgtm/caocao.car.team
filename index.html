@@ -284,10 +284,13 @@ var T={
   "f.car.ph":["例如 Perodua Myvi","e.g. Perodua Myvi"],
   "f.plate":["车牌","Plate number"],
   "f.plate.ph":["例如 VAB 1234","e.g. VAB 1234"],
-  "f.email":["电邮","Email"],
+  "f.email":["手机号码或电邮","Phone number or email"],
+  "f.email.ph":["例如 012 345 6789","e.g. 012 345 6789"],
   "f.pass":["密码","Password"],
   "f.pass.new":["密码（至少 6 个字）","Password (at least 6 characters)"],
-  "m.need":["请输入电邮和密码","Enter your email and password"],
+  "m.need":["请输入手机号码（或电邮）和密码","Enter your phone number (or email) and password"],
+  "m.badid":["这个手机号码看起来不对。请这样输入：012 345 6789","That phone number doesn't look right. Type it like this: 012 345 6789"],
+  "m.phoneoff":["暂时还不能用手机号码注册，请先用电邮注册。","Signing up with a phone number isn't switched on yet. Please use your email for now."],
   "m.name":["请输入名字","Enter your name"],
   "m.short":["密码至少要 6 个字","Password must be at least 6 characters"],
   "m.car":["司机请填写车型和车牌","Drivers must enter a car model and plate number"],
@@ -1214,7 +1217,7 @@ function viewAuth(){
       h+='<label>'+t("f.plate")+'<input id="f_plate" type="text" maxlength="12" placeholder="'+esc(t("f.plate.ph"))+'" autocapitalize="characters"></label>';
     }
   }
-  h+='<label>'+t("f.email")+'<input id="f_email" type="email" autocomplete="email" inputmode="email" required></label>';
+  h+='<label>'+t("f.email")+'<input id="f_email" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="'+esc(t("f.email.ph"))+'" required></label>';
   h+='<label>'+t(up?"f.pass.new":"f.pass")+'<input id="f_pass" type="password" autocomplete="'+(up?"new-password":"current-password")+'" required></label>';
   h+=msgHtml();
   h+='<button class="btn" type="submit">'+t(up?"auth.up":"auth.in")+'</button></form>';
@@ -1538,6 +1541,28 @@ function loadList(){
   });
 }
 
+/* ---------- Logging in with a phone number ----------
+   No text message is sent, so a phone number works like a user name: the account is kept under an address made
+   from the number (tel.60123456789@caocaocarteam.com), which never receives mail. Anything with an @ in it is an
+   ordinary email address and works as before. Malaysian numbers can be typed the usual ways: 012-345 6789,
+   +60 12 345 6789, 60123456789. A number from abroad starts with + and its country code.
+   Returns {email, phone} (phone is null for an email address), or null when it is not a usable number. */
+var PHONE_MAIL="@caocaocarteam.com";
+function loginId(v){
+  v=(v||"").trim();
+  if(v.indexOf("@")>=0)return {email:v,phone:null};
+  var abroad=/^\s*(\+|00)/.test(v)&&!/^\s*(\+|00)\s*60/.test(v),d=v.replace(/[\s\-().+]/g,"");
+  if(!/^\d+$/.test(d))return null;
+  if(abroad){d=d.replace(/^00/,"");if(!/^[1-9]\d{7,14}$/.test(d))return null;}
+  else{
+    d=d.replace(/^0060/,"60");
+    if(/^0/.test(d))d="6"+d;                 /* 0123456789 -> 60123456789 */
+    else if(!/^60/.test(d))d="60"+d;         /* 123456789  -> 60123456789 */
+    if(!/^601\d{8,9}$/.test(d))return null;  /* Malaysian mobile numbers: 01x, then 7 or 8 more digits */
+  }
+  return {email:"tel."+d+PHONE_MAIL,phone:"+"+d};
+}
+
 /* ---------- Events ---------- */
 function fail(key){S.msg={k:key};S.msgOk=false;keepRender();}
 function failRaw(e){S.msg={e:(e&&e.message)||String(e||"")};S.msgOk=false;keepRender();}
@@ -1545,8 +1570,11 @@ sheet.addEventListener("submit",function(ev){
   if(ev.target.id!=="authForm")return;
   ev.preventDefault();
   if(S.busy)return;
-  var email=(document.getElementById("f_email").value||"").trim(),pass=document.getElementById("f_pass").value||"";
-  if(!email||!pass){fail("m.need");return;}
+  var typed=(document.getElementById("f_email").value||"").trim(),pass=document.getElementById("f_pass").value||"";
+  if(!typed||!pass){fail("m.need");return;}
+  var id=loginId(typed);
+  if(!id){fail("m.badid");return;}
+  var email=id.email;
   if(S.authMode==="login"){
     S.busy=true;
     sb.auth.signInWithPassword({email:email,password:pass}).then(function(res){
@@ -1557,6 +1585,7 @@ sheet.addEventListener("submit",function(ev){
     return;
   }
   var name=(document.getElementById("f_name").value||"").trim(),meta={full_name:name,role:S.role};
+  if(id.phone)meta.phone=id.phone;
   if(!name){fail("m.name");return;}
   if(pass.length<6){fail("m.short");return;}
   if(S.role==="driver"){
@@ -1569,6 +1598,8 @@ sheet.addEventListener("submit",function(ev){
     S.busy=false;
     if(res.error){failRaw(res.error);return;}
     if(res.data&&res.data.session){afterLogin(res.data.user);return;}
+    /* the database still wants an emailed confirmation, which a phone number cannot receive */
+    if(id.phone){fail("m.phoneoff");return;}
     S.authMode="login";S.msgOk=true;S.msg={k:"m.confirm"};keepRender();
   },function(e){S.busy=false;failRaw(e);});
 });
