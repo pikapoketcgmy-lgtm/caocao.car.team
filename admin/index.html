@@ -131,7 +131,7 @@ function viewLogin(){
 }
 function msgHtml(){return S.msg?'<p class="msg'+(S.msg.bad?" bad":" good")+'">'+esc(S.msg.text)+'</p>':"";}
 function tabs(){
-  var T=[["money","Money"],["rides","Rides"],["drivers","Drivers"],["users","Users"],["prices","Prices"]];
+  var T=[["money","Money"],["rides","Rides"],["drivers","Drivers"],["users","Passengers"],["prices","Prices"]];
   return '<div class="tabs" role="tablist">'+T.map(function(x){return '<button type="button" data-tab="'+x[0]+'" aria-pressed="'+(S.tab===x[0])+'">'+x[1]+'</button>';}).join("")+'</div>';
 }
 function chips(name,cur,list){
@@ -202,41 +202,46 @@ function sureBtn(key,label,again){
   return '<button class="btn danger'+(sure?" sure":"")+'" type="button" data-do="'+esc(key)+'"'+(S.busy?" disabled":"")+'>'+(sure?again:label)+'</button>';
 }
 var CLASS={std:"Standard",xl:"6-seater",lux:"Premium"};
+function found(u){
+  var q=S.q.trim().toLowerCase();
+  if(!q)return true;
+  return [u.full_name,u.phone,u.email,u.plate,u.car_model].join(" ").toLowerCase().indexOf(q)>=0||(u.phone||"").replace(/\D/g,"").indexOf(q.replace(/\D/g,"")||"x")>=0;
+}
+function searchBox(what){return '<label style="max-width:420px">Search '+what+'<input id="q" type="search" value="'+esc(S.q)+'" autocomplete="off"></label>';}
 function viewDrivers(){
-  var list=(S.users||[]).filter(function(u){return u.role==="driver";}),h="";
+  var all=(S.users||[]).filter(function(u){return u.role==="driver";}),list=all.filter(found),h=searchBox("name, phone, email or plate");
   var counts={};(S.rides||[]).forEach(function(r){if(r.status==="completed"&&r.driver_id)counts[r.driver_id]=(counts[r.driver_id]||0)+1;});
-  var on=list.filter(function(u){return u.is_online&&u.approved;}).length;
-  h+='<p class="muted">'+list.length+' drivers · '+on+' online now</p>';
-  if(!list.length)return h+'<p class="muted">No drivers yet.</p>';
+  var on=all.filter(function(u){return u.is_online&&u.approved;}).length;
+  var waiting=all.filter(function(u){return !u.approved;}).length;
+  h+='<p class="muted">'+all.length+' drivers · '+on+' online now'+(waiting?' · <b>'+waiting+' waiting for approval</b>':'')+(S.q.trim()?' · '+list.length+' found':'')+'</p>';
+  if(!list.length)return h+'<p class="muted">'+(all.length?"No driver matches.":"No drivers yet.")+'</p>';
+  list.sort(function(a,b){return (a.approved?1:0)-(b.approved?1:0);});   /* waiting ones first */
   h+='<div class="list">';
   list.forEach(function(u){
     h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+
-      (u.approved?(u.is_online?'<span class="tag good">online</span>':'<span class="tag">offline</span>'):'<span class="tag bad">blocked</span>')+'</div>'+
+      (u.approved?(u.is_online?'<span class="tag good">online</span>':'<span class="tag">offline</span>'):'<span class="tag bad">waiting for approval</span>')+'</div>'+
       '<div class="small">'+esc(u.car_model||"—")+' · <b>'+esc(u.plate||"—")+'</b> · '+esc(CLASS[u.car_class||"std"])+'</div>'+
       '<div class="chips">'+["std","xl","lux"].map(function(c){return '<button class="chip" type="button" data-cls="'+c+'" data-id="'+u.id+'" aria-pressed="'+((u.car_class||"std")===c)+'"'+(S.busy?" disabled":"")+'>'+CLASS[c]+'</button>';}).join("")+'</div>'+
       '<div class="muted small">'+esc(login(u))+' · '+(counts[u.id]||0)+' rides done · joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div></div>'+
-      '<div class="btns">'+(u.approved?sureBtn("block:"+u.id,"Block","Tap again to block"):'<button class="btn" type="button" data-do="approve:'+u.id+'"'+(S.busy?" disabled":"")+'>Approve</button>')+'</div></div>';
+      '<div class="btns">'+(u.approved?'':'<button class="btn" type="button" data-do="approve:'+u.id+'"'+(S.busy?" disabled":"")+'>Approve</button>')+
+      (u.is_admin||u.id===S.user.id?'':sureBtn("delete:"+u.id,"Delete driver","Tap again: delete for good"))+'</div></div>';
   });
   return h+'</div><p class="muted small">Car type: Standard drivers get Standard rides only. 6-seater and Premium drivers get their own kind of ride and Standard rides. Passengers can book 6-seater or Premium only while an approved driver has that kind of car.</p>'+
-    '<p class="muted small">A blocked driver goes offline at once and cannot take new rides until approved again.</p>';
+    '<p class="muted small">New drivers wait for your approval before they can take rides. Deleting a driver removes the login, name, phone or email, car and plate; their rides stay in the records as "Deleted account". This cannot be undone.</p>';
 }
 function viewUsers(){
-  var q=S.q.trim().toLowerCase(),list=(S.users||[]).filter(function(u){
-    if(!q)return true;
-    return [u.full_name,u.phone,u.email,u.plate].join(" ").toLowerCase().indexOf(q)>=0||(u.phone||"").replace(/\D/g,"").indexOf(q.replace(/\D/g,"")||"x")>=0;
-  }),h="";
-  h+='<label style="max-width:420px">Search name, phone, email or plate<input id="q" type="search" value="'+esc(S.q)+'" autocomplete="off"></label>';
-  var p=(S.users||[]).filter(function(u){return u.role==="passenger";}).length;
-  h+='<p class="muted">'+(S.users||[]).length+' accounts · '+p+' passengers · '+((S.users||[]).length-p)+' drivers'+(q?' · '+list.length+' found':'')+'</p>';
+  var all=(S.users||[]).filter(function(u){return u.role!=="driver";}),list=all.filter(found),h=searchBox("name, phone or email");
+  h+='<p class="muted">'+all.length+' passengers'+(S.q.trim()?' · '+list.length+' found':'')+'</p>';
+  if(!list.length)h+='<p class="muted">'+(all.length?"No passenger matches.":"No passengers yet.")+'</p>';
   h+='<div class="list">';
   list.slice(0,300).forEach(function(u){
-    h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+'<span class="tag">'+esc(u.role)+'</span>'+(u.is_admin?'<span class="tag acc">admin</span>':'')+'</div>'+
+    h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+(u.is_admin?'<span class="tag acc">admin</span>':'')+'</div>'+
       '<div class="small">'+esc(login(u))+'</div>'+
       '<div class="muted small">joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div></div>';
     if(!u.is_admin&&u.id!==S.user.id)h+='<div class="btns">'+sureBtn("delete:"+u.id,"Delete account","Tap again: delete for good")+'</div>';
     h+='</div>';
   });
-  return h+'</div><p class="muted small">Deleting removes the login, name, phone or email and driver details. Their rides stay in the records as "Deleted account". This cannot be undone.</p>';
+  return h+'</div><p class="muted small">Deleting removes the login, name and phone or email. Their rides stay in the records as "Deleted account". This cannot be undone.</p>';
 }
 var FIELDS=[["start_fare","Start fare (RM)"],["per_km","Per km (RM)"],["per_minute","Per minute (RM)"],["minimum_fare","Minimum fare (RM)"],["six_seater_times","6-seater × (times standard)"],["premium_times","Premium × (times standard)"],["company_percent","Company's share (%)"]];
 function viewPrices(){
@@ -272,13 +277,12 @@ function act(key){
   if(what!=="approve"&&S.sure!==key){S.sure=key;render();return;}   /* first tap only asks */
   S.sure=null;S.busy=true;S.msg=null;render();
   if(what==="cancel")call=sb.rpc("admin_cancel_ride",{p_id:id});
-  else if(what==="block")call=sb.rpc("admin_set_driver",{p_id:id,p_approved:false});
   else if(what==="approve")call=sb.rpc("admin_set_driver",{p_id:id,p_approved:true});
   else if(what==="delete")call=sb.rpc("admin_delete_user",{p_id:id});
   call.then(function(res){
     S.busy=false;
     if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
-    S.msg={text:what==="cancel"?"Ride cancelled.":what==="block"?"Driver blocked.":what==="approve"?"Driver approved.":"Account deleted."};
+    S.msg={text:what==="cancel"?"Ride cancelled.":what==="approve"?"Driver approved.":"Account deleted."};
     load();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
@@ -292,7 +296,7 @@ function setClass(id,cls){
 }
 app.addEventListener("click",function(ev){
   var b=ev.target.closest("button");if(!b||b.disabled)return;
-  if(b.dataset.tab){S.tab=b.dataset.tab;S.msg=null;S.sure=null;render();return;}
+  if(b.dataset.tab){if(S.tab!==b.dataset.tab)S.q="";S.tab=b.dataset.tab;S.msg=null;S.sure=null;render();return;}
   if(b.dataset.period){S.period=b.dataset.period;render();return;}
   if(b.dataset.rf){S.rideFilter=b.dataset.rf;S.sure=null;render();return;}
   if(b.dataset.do){act(b.dataset.do);return;}
