@@ -201,6 +201,7 @@ function sureBtn(key,label,again){
   var sure=S.sure===key;
   return '<button class="btn danger'+(sure?" sure":"")+'" type="button" data-do="'+esc(key)+'"'+(S.busy?" disabled":"")+'>'+(sure?again:label)+'</button>';
 }
+var CLASS={std:"Standard",xl:"6-seater",lux:"Premium"};
 function viewDrivers(){
   var list=(S.users||[]).filter(function(u){return u.role==="driver";}),h="";
   var counts={};(S.rides||[]).forEach(function(r){if(r.status==="completed"&&r.driver_id)counts[r.driver_id]=(counts[r.driver_id]||0)+1;});
@@ -211,11 +212,13 @@ function viewDrivers(){
   list.forEach(function(u){
     h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+
       (u.approved?(u.is_online?'<span class="tag good">online</span>':'<span class="tag">offline</span>'):'<span class="tag bad">blocked</span>')+'</div>'+
-      '<div class="small">'+esc(u.car_model||"—")+' · <b>'+esc(u.plate||"—")+'</b></div>'+
+      '<div class="small">'+esc(u.car_model||"—")+' · <b>'+esc(u.plate||"—")+'</b> · '+esc(CLASS[u.car_class||"std"])+'</div>'+
+      '<div class="chips">'+["std","xl","lux"].map(function(c){return '<button class="chip" type="button" data-cls="'+c+'" data-id="'+u.id+'" aria-pressed="'+((u.car_class||"std")===c)+'"'+(S.busy?" disabled":"")+'>'+CLASS[c]+'</button>';}).join("")+'</div>'+
       '<div class="muted small">'+esc(login(u))+' · '+(counts[u.id]||0)+' rides done · joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div></div>'+
       '<div class="btns">'+(u.approved?sureBtn("block:"+u.id,"Block","Tap again to block"):'<button class="btn" type="button" data-do="approve:'+u.id+'"'+(S.busy?" disabled":"")+'>Approve</button>')+'</div></div>';
   });
-  return h+'</div><p class="muted small">A blocked driver goes offline at once and cannot take new rides until approved again.</p>';
+  return h+'</div><p class="muted small">Car type: Standard drivers get Standard rides only. 6-seater and Premium drivers get their own kind of ride and Standard rides. Passengers can book 6-seater or Premium only while an approved driver has that kind of car.</p>'+
+    '<p class="muted small">A blocked driver goes offline at once and cannot take new rides until approved again.</p>';
 }
 function viewUsers(){
   var q=S.q.trim().toLowerCase(),list=(S.users||[]).filter(function(u){
@@ -279,12 +282,21 @@ function act(key){
     load();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
+function setClass(id,cls){
+  S.busy=true;S.msg=null;render();
+  sb.rpc("admin_set_driver_class",{p_id:id,p_class:cls}).then(function(res){
+    S.busy=false;
+    if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+    S.msg={text:"Car type set to "+CLASS[cls]+"."};load();
+  },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+}
 app.addEventListener("click",function(ev){
   var b=ev.target.closest("button");if(!b||b.disabled)return;
   if(b.dataset.tab){S.tab=b.dataset.tab;S.msg=null;S.sure=null;render();return;}
   if(b.dataset.period){S.period=b.dataset.period;render();return;}
   if(b.dataset.rf){S.rideFilter=b.dataset.rf;S.sure=null;render();return;}
   if(b.dataset.do){act(b.dataset.do);return;}
+  if(b.dataset.cls){setClass(b.dataset.id,b.dataset.cls);return;}
 });
 app.addEventListener("input",function(ev){if(ev.target.id==="q"){S.q=ev.target.value;S.sure=null;render();}});
 app.addEventListener("submit",function(ev){

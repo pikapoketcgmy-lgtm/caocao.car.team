@@ -504,6 +504,10 @@ function placeAt(lat,lng){
   for(var i=0;i<PLACES.length;i++)if(Math.abs(PLACES[i].lat-lat)<1e-4&&Math.abs(PLACES[i].lng-lng)<1e-4)return PLACES[i];
   return null;
 }
+/* Which kinds of car can be booked now: Standard always, 6-seater and Premium once an approved driver has one.
+   null until the database has said, and then everything is offered, as before. */
+var AVAIL=null;
+function canBook(id){return !AVAIL||id==="std"||AVAIL.indexOf(id)>=0;}
 function veh(id){for(var i=0;i<VEHS.length;i++)if(VEHS[i].id===id)return VEHS[i];return VEHS[0];}
 function r2(x){return Math.round(x*100)/100;}
 function rm(v){return "RM "+Number(v).toFixed(2);}
@@ -569,6 +573,13 @@ function loadFares(force){
   var now=Date.now();
   if(!sb||!S.user||(!force&&now-faresAt<60000))return;
   faresAt=now;
+  sb.rpc("vehicle_types_available").then(function(res){
+    var a=res&&!res.error&&Array.isArray(res.data)?res.data:null,before=String(AVAIL);
+    if(!a)return;
+    AVAIL=a;
+    if(!canBook(S.veh))S.veh="std";
+    if(String(AVAIL)!==before&&S.user&&S.view==="plan")keepRender();
+  },function(){});
   sb.from("fares").select("*").eq("id",1).maybeSingle().then(function(res){
     var f=res&&!res.error?res.data:null,n,k,changed=false;
     if(!f)return;
@@ -1242,7 +1253,9 @@ function viewPlan(){
   else if(q.km>=500)h+='<button class="btn" type="button" disabled>'+t("plan.far")+'</button>';
   else{
     h+='<p class="sub">'+t(q.real?"plan.real":"plan.est",q.km.toFixed(1),q.min)+'</p><div class="vehs">';
+    if(!canBook(S.veh))S.veh="std";
     VEHS.forEach(function(x){
+      if(!canBook(x.id))return;
       h+='<button class="veh" type="button" data-act="veh" data-v="'+x.id+'" aria-pressed="'+(S.veh===x.id)+'">'+CAR+'<span class="nm"><b>'+t("veh."+x.id)+'</b><small>'+t("veh."+x.id+".d")+'</small></span><span class="price">'+rm(estimate(q,x))+'</span></button>';
     });
     h+='</div><div class="row"><span class="sub grow">'+t("pay.h")+'</span><div class="seg">'+
