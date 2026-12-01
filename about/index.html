@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-lang="en" data-title-en="About us · Caocao Car Team" data-title-zh="关于我们 · 曹操车队">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0E0E10">
+<title>About us · Caocao Car Team</title>
+<script>
+/* The company's own address is only ever used over https: GPS and logins need it. */
+if(location.protocol==="http:"&&/(^|\.)caocaocarteam\.com$/i.test(location.hostname))location.replace("https:"+location.href.slice(5));
+</script>
+<link rel="icon" type="image/png" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<style>
+:root{--bg:#0E0E10;--surface:#17171A;--ink:#F3EEE2;--muted:#A09A8D;--line:#302D29;--accent:#D4AF5A;--accent-ink:#17120A;
+  --body:system-ui,-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--ink);font:16px/1.6 var(--body);-webkit-text-size-adjust:100%}
+body{margin:0}
+main{max-width:680px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom))}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.brand{font:800 17px/1 var(--body);background:var(--accent);color:var(--accent-ink);padding:10px 14px;border-radius:12px;text-decoration:none}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--surface)}
+.seg button{border:0;background:none;color:var(--muted);font:600 13px/1 var(--body);padding:8px 12px;border-radius:999px;cursor:pointer}
+html[data-lang="en"] .seg [data-lang="en"],html[data-lang="zh"] .seg [data-lang="zh"]{background:var(--accent);color:var(--accent-ink)}
+h1{font:800 28px/1.2 var(--body);margin:18px 0 6px}
+h2{font:700 19px/1.3 var(--body);margin:28px 0 6px}
+p,li{color:var(--ink)} ul{padding-left:22px} li{margin:4px 0}
+.muted{color:var(--muted);font-size:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:12px 0}
+a{color:var(--accent)}
+footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;display:flex;gap:16px;flex-wrap:wrap}
+html[data-lang="en"] [lang="zh"],html[data-lang="zh"] [lang="en"]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <a class="brand" href="../"><span lang="en">Caocao Car Team</span><span lang="zh">曹操车队</span></a>
+    <div class="seg" role="group" aria-label="语言 / Language">
+      <button type="button" data-lang="zh">中文</button>
+      <button type="button" data-lang="en">English</button>
+    </div>
+  </div>
+  <h1 lang="en">About us</h1>
+  <h1 lang="zh">关于我们</h1>
+  <p lang="en">Caocao Car Team (曹操车队) is a ride-hailing service in Malaysia, run by <b>Cao Cao Transport Sdn Bhd</b>.</p>
+  <p lang="zh">曹操车队（Caocao Car Team）是马来西亚的叫车服务，由 <b>Cao Cao Transport Sdn Bhd</b> 经营。</p>
+  <p lang="en">Passengers book a ride on this website or its app, see the fare before they book, and follow their driver on the map. Drivers use the Caocao Driver app to take rides and share their position during a ride.</p>
+  <p lang="zh">乘客在本网站或应用叫车，下单前就能看到车费，并在地图上看到司机的位置。司机使用曹操车队司机应用接单，并在行程中分享位置。</p>
+  <h2 lang="en">Contact</h2>
+  <h2 lang="zh">联系我们</h2>
+  <div class="card">
+  <p lang="en">Company: Cao Cao Transport Sdn Bhd<br>Email: <a href="mailto:support@caocaocarteam.com">support@caocaocarteam.com</a></p>
+  <p lang="zh">公司：Cao Cao Transport Sdn Bhd<br>电邮：<a href="mailto:support@caocaocarteam.com">support@caocaocarteam.com</a></p>
+  </div>
+  <p lang="en" class="muted">We reply to emails as soon as we can, usually within two working days.</p>
+  <p lang="zh" class="muted">我们会尽快回复电邮，一般在两个工作日内。</p>
+  <h2 lang="en">Your account</h2>
+  <h2 lang="zh">你的账号</h2>
+  <p lang="en">How we handle your information, and how to delete your account: see our <a href="../privacy/">privacy policy</a>.</p>
+  <p lang="zh">我们如何处理你的资料，以及如何删除账号，请看<a href="../privacy/">隐私政策</a>。</p>
+  <footer>
+    <a href="../"><span lang="en">Open the app</span><span lang="zh">打开应用</span></a>
+    <a href="../about/"><span lang="en">About us</span><span lang="zh">关于我们</span></a>
+    <a href="../privacy/"><span lang="en">Privacy policy</span><span lang="zh">隐私政策</span></a>
+    <span>© 2026 Cao Cao Transport Sdn Bhd</span>
+  </footer>
+</main>
+<script>
+(function(){
+  var v=null;
+  try{v=localStorage.getItem("caocao.lang");}catch(e){}
+  if(v!=="zh"&&v!=="en")v=/^zh/i.test(navigator.language||"")?"zh":"en";
+  function set(x){document.documentElement.setAttribute("data-lang",x);document.documentElement.lang=x==="zh"?"zh-Hans":"en";
+    document.title=document.documentElement.getAttribute("data-title-"+x)||document.title;
+    try{localStorage.setItem("caocao.lang",x);}catch(e){}}
+  set(v);
+  Array.prototype.forEach.call(document.querySelectorAll(".seg button"),function(b){
+    b.addEventListener("click",function(){set(b.getAttribute("data-lang"));});
+  });
+})();
+</script>
+</body>
+</html>

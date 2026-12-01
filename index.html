@@ -195,6 +195,7 @@ button{touch-action:manipulation}
 .lbl.up{bottom:16px}
 .lbl.down{top:16px}
 .lbl.down.far{top:23px}                   /* under one of the larger round icons */
+.legal{margin:14px 0 0;text-align:center;font-size:13px;opacity:.7}.legal a{color:inherit}
 </style>
 </head>
 <body>
@@ -285,6 +286,8 @@ var T={
   "f.plate":["车牌","Plate number"],
   "f.plate.ph":["例如 VAB 1234","e.g. VAB 1234"],
   "f.email":["手机号码或电邮","Phone number or email"],
+  "l.about":["关于我们","About us"],
+  "l.privacy":["隐私政策","Privacy policy"],
   "f.email.ph":["例如 012 345 6789","e.g. 012 345 6789"],
   "f.pass":["密码","Password"],
   "f.pass.new":["密码（至少 6 个字）","Password (at least 6 characters)"],
@@ -1221,6 +1224,7 @@ function viewAuth(){
   h+='<label>'+t(up?"f.pass.new":"f.pass")+'<input id="f_pass" type="password" autocomplete="'+(up?"new-password":"current-password")+'" required></label>';
   h+=msgHtml();
   h+='<button class="btn" type="submit">'+t(up?"auth.up":"auth.in")+'</button></form>';
+  h+='<p class="legal"><a href="about/">'+t("l.about")+'</a> · <a href="privacy/">'+t("l.privacy")+'</a></p>';
   return h;
 }
 
