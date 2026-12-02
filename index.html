@@ -196,6 +196,9 @@ button{touch-action:manipulation}
 .lbl.down{top:16px}
 .lbl.down.far{top:23px}                   /* under one of the larger round icons */
 .legal{margin:14px 0 0;text-align:center;font-size:13px;opacity:.7}.legal a{color:inherit}
+.contact{display:flex;gap:10px}
+.contact a{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;text-decoration:none}
+.contact a.wa{color:#7FCB9B;border-color:#2f5a3f}
 </style>
 </head>
 <body>
@@ -348,6 +351,10 @@ var T={
   "ride.fresh0":["刚刚更新","updated just now"],
   "ride.fresh":["{0}前更新","updated {0} ago"],
   "ride.pay":["付款","Payment"],
+  "c.call":["打电话","Call"],
+  "c.wa":["WhatsApp","WhatsApp"],
+  "c.none":["对方没有留下手机号码","No phone number on their account"],
+  "m.banned":["这个手机号码或电邮不能注册。如有疑问请联系 support@caocaocarteam.com","This phone number or email can't be used to sign up. Questions: support@caocaocarteam.com"],
   "ride.cancel":["取消行程","Cancel ride"],
   "w.driver":["司机","Driver"],
   "w.passenger":["乘客","Passenger"],
@@ -1319,6 +1326,23 @@ function awayText(){
   return (r.status==="accepted"?t("ride.away",t("u.km",km({lat:+r.driver_lat,lng:+r.driver_lng},pickOf(r)).toFixed(1))):t("ride.pos"))+
     " · "+(age<12000?t("ride.fresh0"):t("ride.fresh",ago(age)));   /* a waiting driver confirms every 5 seconds: allow for that, the next check and a slow network */
 }
+/* Call or WhatsApp the other person on the ride: the database gives the number only to the ride's passenger and
+   driver, and only while the ride is going on. Asked once per ride. */
+var CONTACT={id:null,phone:null,asked:false};
+function contactHtml(r){
+  if(DRIVING.indexOf(r.status)<0)return "";
+  if(CONTACT.id!==r.id){
+    CONTACT={id:r.id,phone:null,asked:false};
+    sb.rpc("ride_contact",{p_ride_id:r.id}).then(function(res){
+      if(CONTACT.id!==r.id)return;
+      CONTACT.asked=true;CONTACT.phone=res&&!res.error&&res.data?String(res.data):null;keepRender();
+    },function(){if(CONTACT.id===r.id){CONTACT.asked=true;keepRender();}});
+  }
+  if(!CONTACT.asked)return "";
+  var d=(CONTACT.phone||"").replace(/[^\d]/g,"");
+  if(!d)return '<p class="sub">'+t("c.none")+'</p>';
+  return '<div class="contact"><a href="tel:+'+d+'">📞 '+t("c.call")+'</a><a class="wa" href="https://wa.me/'+d+'" target="_blank" rel="noopener">💬 '+t("c.wa")+'</a></div>';
+}
 function viewPRide(){
   var r=S.ride,h="";
   if(r.status==="requested"){
@@ -1329,6 +1353,7 @@ function viewPRide(){
   h+='<div class="status"><div><span class="pill'+st[1]+'">'+t(st[0])+'</span></div><div class="big">'+rm(r.fare)+'</div></div>';
   h+='<p class="sub" id="away">'+esc(awayText())+'</p>';
   h+=driverCard(r);
+  h+=contactHtml(r);
   h+='<div><div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div><div class="kv"><span>'+t("ride.pay")+'</span><span>'+payName(r.payment_method)+'</span></div></div>';
   if(r.status!=="in_trip")h+='<button class="btn danger" type="button" data-act="cancel">'+t("ride.cancel")+'</button>';
   return h;
@@ -1383,6 +1408,7 @@ function viewDJob(){
   var sh=shareState();
   h+='<p id="share" class="'+(sh.warn?"warn":"sub")+'">'+esc(sh.text)+'</p>';
   h+='<div class="driver"><span class="avatar">'+esc((r.passenger_name||t("ini.p")).charAt(0))+'</span><span class="info"><b>'+esc(r.passenger_name||t("w.passenger"))+'</b><small>'+payName(r.payment_method)+' · '+vehName(r.vehicle_type)+'</small></span><span class="plate">'+rm(net(r))+'</span></div>';
+  h+=contactHtml(r);
   h+='<div><div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div></div>';
   if(r.status==="in_trip"&&r.payment_method==="cash")h+='<p class="sub">'+t("d.collect",'<b class="gold">'+rm(r.fare)+'</b>')+'</p>';
   h+='<button class="btn" type="button" data-act="advance">'+t(btn)+'</button>';
@@ -1613,7 +1639,11 @@ sheet.addEventListener("submit",function(ev){
   S.busy=true;
   sb.auth.signUp({email:email,password:pass,options:{data:meta}}).then(function(res){
     S.busy=false;
-    if(res.error){failRaw(res.error);return;}
+    if(res.error){
+      /* the database refuses a phone number or email that the company has not allowed back */
+      if(/BANNED_LOGIN|Database error saving new user/i.test(res.error.message||"")){fail("m.banned");return;}
+      failRaw(res.error);return;
+    }
     if(res.data&&res.data.session){afterLogin(res.data.user);return;}
     /* the database still wants an emailed confirmation, which a phone number cannot receive */
     if(id.phone){fail("m.phoneoff");return;}

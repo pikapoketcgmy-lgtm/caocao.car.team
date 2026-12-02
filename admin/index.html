@@ -111,11 +111,12 @@ function load(){
   return Promise.all([
     sb.rpc("admin_users"),
     sb.from("rides").select("*").order("created_at",{ascending:false}).limit(2000),
-    sb.from("fares").select("*").eq("id",1).maybeSingle()
+    sb.from("fares").select("*").eq("id",1).maybeSingle(),
+    sb.rpc("admin_banned")
   ]).then(function(res){
     S.busy=false;
     for(var i=0;i<3;i++)if(res[i].error){S.msg={bad:true,text:errText(res[i].error)};}
-    S.users=res[0].data||[];S.rides=res[1].data||[];S.fares=res[2].data||null;
+    S.users=res[0].data||[];S.rides=res[1].data||[];S.fares=res[2].data||null;S.banned=res[3].error?[]:(res[3].data||[]);
     render();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
@@ -197,6 +198,24 @@ function viewRides(){
   });
   return h+'</div>';
 }
+/* Delete: the first tap offers the two ways, the second does it */
+function delBtns(id,label){
+  if(S.sure!=="delete:"+id)return sureBtn("delete:"+id,label,"");
+  var dis=S.busy?" disabled":"";
+  return '<button class="btn danger sure" type="button" data-do="delete:'+id+'"'+dis+'>Delete</button>'+
+         '<button class="btn danger sure" type="button" data-do="ban:'+id+'"'+dis+'>Delete + don\'t allow this number again</button>'+
+         '<button class="btn ghost" type="button" data-do="keep:'+id+'"'+dis+'>Keep</button>';
+}
+function viewBanned(){
+  var list=S.banned||[],h='<h2>Not allowed to sign up again</h2>';
+  if(!list.length)return h+'<p class="muted small">Nobody. When you delete an account, you can choose "don\'t allow this number again".</p>';
+  h+='<div class="list">';
+  list.forEach(function(b){
+    h+='<div class="item"><div class="main"><div class="nm">'+esc(b.shown)+'</div><div class="muted small">'+esc(b.full_name||"")+(b.role?' · '+esc(b.role):'')+' · since '+when(b.created_at)+'</div></div>'+
+      '<div class="btns">'+sureBtn("unban:"+b.login,"Allow again","Tap again to allow")+'</div></div>';
+  });
+  return h+'</div><p class="muted small">These phone numbers and emails cannot make a new account, as a driver or a passenger.</p>';
+}
 function sureBtn(key,label,again){
   var sure=S.sure===key;
   return '<button class="btn danger'+(sure?" sure":"")+'" type="button" data-do="'+esc(key)+'"'+(S.busy?" disabled":"")+'>'+(sure?again:label)+'</button>';
@@ -224,7 +243,7 @@ function viewDrivers(){
       '<div class="chips">'+["std","xl","lux"].map(function(c){return '<button class="chip" type="button" data-cls="'+c+'" data-id="'+u.id+'" aria-pressed="'+((u.car_class||"std")===c)+'"'+(S.busy?" disabled":"")+'>'+CLASS[c]+'</button>';}).join("")+'</div>'+
       '<div class="muted small">'+esc(login(u))+' · '+(counts[u.id]||0)+' rides done · joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div></div>'+
       '<div class="btns">'+(u.approved?'':'<button class="btn" type="button" data-do="approve:'+u.id+'"'+(S.busy?" disabled":"")+'>Approve</button>')+
-      (u.is_admin||u.id===S.user.id?'':sureBtn("delete:"+u.id,"Delete driver","Tap again: delete for good"))+'</div></div>';
+      (u.is_admin||u.id===S.user.id?'':delBtns(u.id,"Delete driver"))+'</div></div>';
   });
   return h+'</div><p class="muted small">Car type: Standard drivers get Standard rides only. 6-seater and Premium drivers get their own kind of ride and Standard rides. Passengers can book 6-seater or Premium only while an approved driver has that kind of car.</p>'+
     '<p class="muted small">New drivers wait for your approval before they can take rides. Deleting a driver removes the login, name, phone or email, car and plate; their rides stay in the records as "Deleted account". This cannot be undone.</p>';
@@ -238,10 +257,11 @@ function viewUsers(){
     h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+(u.is_admin?'<span class="tag acc">admin</span>':'')+'</div>'+
       '<div class="small">'+esc(login(u))+'</div>'+
       '<div class="muted small">joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div></div>';
-    if(!u.is_admin&&u.id!==S.user.id)h+='<div class="btns">'+sureBtn("delete:"+u.id,"Delete account","Tap again: delete for good")+'</div>';
+    if(!u.is_admin&&u.id!==S.user.id)h+='<div class="btns">'+delBtns(u.id,"Delete account")+'</div>';
     h+='</div>';
   });
-  return h+'</div><p class="muted small">Deleting removes the login, name and phone or email. Their rides stay in the records as "Deleted account". This cannot be undone.</p>';
+  h+='</div><p class="muted small">Deleting removes the login, name and phone or email. Their rides stay in the records as "Deleted account". This cannot be undone.</p>';
+  return h+viewBanned();
 }
 var FIELDS=[["start_fare","Start fare (RM)"],["per_km","Per km (RM)"],["per_minute","Per minute (RM)"],["minimum_fare","Minimum fare (RM)"],["six_seater_times","6-seater × (times standard)"],["premium_times","Premium × (times standard)"],["company_percent","Company's share (%)"]];
 function viewPrices(){
@@ -274,15 +294,18 @@ function render(){
 /* ---------- actions ---------- */
 function act(key){
   var i=key.indexOf(":"),what=key.slice(0,i),id=key.slice(i+1),call;
-  if(what!=="approve"&&S.sure!==key){S.sure=key;render();return;}   /* first tap only asks */
+  if(what==="keep"){S.sure=null;render();return;}
+  if(what!=="approve"&&what!=="ban"&&S.sure!==key){S.sure=key;render();return;}   /* first tap only asks */
   S.sure=null;S.busy=true;S.msg=null;render();
   if(what==="cancel")call=sb.rpc("admin_cancel_ride",{p_id:id});
   else if(what==="approve")call=sb.rpc("admin_set_driver",{p_id:id,p_approved:true});
-  else if(what==="delete")call=sb.rpc("admin_delete_user",{p_id:id});
+  else if(what==="delete")call=sb.rpc("admin_delete_user",{p_id:id,p_ban:false});
+  else if(what==="ban")call=sb.rpc("admin_delete_user",{p_id:id,p_ban:true});
+  else if(what==="unban")call=sb.rpc("admin_unban",{p_login:id});
   call.then(function(res){
     S.busy=false;
     if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
-    S.msg={text:what==="cancel"?"Ride cancelled.":what==="approve"?"Driver approved.":"Account deleted."};
+    S.msg={text:what==="cancel"?"Ride cancelled.":what==="approve"?"Driver approved.":what==="ban"?"Account deleted. This number can't sign up again.":what==="unban"?"Allowed to sign up again.":"Account deleted."};
     load();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
