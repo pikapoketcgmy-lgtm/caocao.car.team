@@ -535,6 +535,7 @@ var T={
   "doc.app":["这个版本的应用不能选择照片，请先到 {0} 更新应用。","This version of the app can't choose photos. Update the app first at {0}."],
   "doc.ok":["审核通过，可以上线接单了","Approved. You can go online now."],
   "doc.carline":["登记的车辆：{0} · {1}","Your car on file: {0} · {1}"],
+  "t.elsewhere":["这里已登出：一个账号同一时间只能在一台设备登录。","Logged out here: an account can be logged in on one device at a time."],
   "t.accepted":["司机已接单","A driver accepted your ride"],
   "t.pcancel":["乘客取消了订单","The passenger cancelled the ride"],
   "t.dcancel":["司机取消了订单，请重新叫车","The driver cancelled. Please book again."],
@@ -1988,9 +1989,26 @@ function home(){
   render();mapSync(true);keepAwake();
 }
 
+/* ---------- One device per account ----------
+   Logging in ends the account's logins on other devices (the database does that). Each device asks now and then
+   whether its own login still stands, and goes back to the login screen when it does not. */
+var aliveAt=0;
+function aliveTick(){
+  if(Date.now()-aliveAt<10000)return;
+  aliveAt=Date.now();
+  sb.rpc("session_alive").then(function(res){
+    if(!res||res.error||res.data!==false||!S.user||S.leaving)return;
+    S.leaving=true;
+    function done(){S.leaving=false;toLogin();toast(t("t.elsewhere"));}
+    sb.auth.signOut({scope:"local"}).then(done,done);
+  },function(){});
+}
+
 /* ---------- Talking to the database ---------- */
-function afterLogin(user){
-  S.user=user;S.msg=null;
+function afterLogin(user,fresh){
+  S.user=user;S.msg=null;aliveAt=Date.now();
+  /* typed the password just now: this device takes over from any other */
+  if(fresh){try{sb.rpc("claim_device").then(function(){},function(){});}catch(e){}}
   return run(sb.from("profiles").select("*").eq("id",user.id).maybeSingle()).then(function(p){
     if(!p){
       S.msg={k:"m.noprofile"};S.msgOk=false;S.leaving=true;
@@ -2090,6 +2108,7 @@ function loadOpen(){
 /* Runs every few seconds and whenever the database announces a change. */
 function tick(){
   if(!sb||!S.user||!S.profile)return;
+  aliveTick();
   loadFares(false);
   if(S.ride){
     refreshRide();
@@ -2187,7 +2206,7 @@ sheet.addEventListener("submit",function(ev){
     sb.auth.signInWithPassword({email:email,password:pass}).then(function(res){
       S.busy=false;
       if(res.error){failRaw(res.error);return;}
-      afterLogin(res.data.user);
+      afterLogin(res.data.user,true);
     },function(e){S.busy=false;failRaw(e);});
     return;
   }
@@ -2208,7 +2227,7 @@ sheet.addEventListener("submit",function(ev){
       if(/BANNED_LOGIN|Database error saving new user/i.test(res.error.message||"")){fail("m.banned");return;}
       failRaw(res.error);return;
     }
-    if(res.data&&res.data.session){afterLogin(res.data.user);return;}
+    if(res.data&&res.data.session){afterLogin(res.data.user,true);return;}
     /* the database still wants an emailed confirmation, which a phone number cannot receive */
     if(id.phone){fail("m.phoneoff");return;}
     S.authMode="login";S.msgOk=true;S.msg={k:"m.confirm"};keepRender();
