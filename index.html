@@ -336,6 +336,7 @@ var T={
   "plan.same":["上车点和目的地太近了","Pickup and destination are too close together"],
   "pick.here":["用我现在的位置","Use my current location"],
   "pick.onmap":["在地图上选","Choose on the map"],
+  "pick.recent":["你最近去过的地方","Your recent destinations"],
   "pick.popular":["吉隆坡常用地点","Popular places in Kuala Lumpur"],
   "pick.ph":["筛选地点，例如 KLCC","Filter places, e.g. KLCC"],
   "pick.aria":["筛选常用地点","Filter popular places"],
@@ -612,7 +613,7 @@ var S={view:"loading",user:null,profile:null,driver:null,ride:null,last:null,
        me:null,gps:"idle",locWarned:false,
        gq:"",gres:null,gbusy:false,gerr:false,
        promo:null,later:false,whenVal:"",booked:[],feeOwed:0,sure:false,
-       docs:{},docUp:null,
+       docs:{},docUp:null,recent:[],
        stmt:null,chat:[],unread:0,chatSeen:0,chatHeard:0,chatRide:null,sos:false,rec:null};
 var SUPPORT="support@caocaocarteam.com",LEGAL="Cao Cao Transport Sdn Bhd";
 var lastView="",channel=null;
@@ -1666,6 +1667,11 @@ function viewPick(){
   h+='<div class="stack">';
   if(from)h+='<button class="btn ghost" type="button" data-act="here">'+t("pick.here")+'</button>';
   h+='<button class="btn ghost" type="button" data-act="onmap">'+t("pick.onmap")+'</button></div>';
+  /* the passenger's own recent destinations come first; the fixed list of well-known places is only for
+     someone with no rides yet, and for searching by name where Google's search is not available */
+  var rec=recentHtml();
+  if(rec)h+='<p class="sec">'+t("pick.recent")+'</p><div class="list">'+rec+'</div>';
+  if(rec&&G.places)return h;
   h+='<p class="sec">'+t("pick.popular")+'</p>';
   if(!G.places)h+='<input class="search" id="q" type="search" placeholder="'+esc(t("pick.ph"))+'" autocomplete="off" aria-label="'+esc(t("pick.aria"))+'">';
   h+='<div class="list" id="plist">'+placeList("")+'</div>';
@@ -1681,6 +1687,31 @@ function resultsHtml(){
   return S.gres.map(function(p,i){
     return '<button type="button" data-act="gpick" data-i="'+i+'"><span class="dot'+sq+'"></span><span><b>'+esc(words(p.mainText)||words(p.text))+'</b><small>'+esc(words(p.secondaryText))+'</small></span></button>';
   }).join("");
+}
+/* Where this passenger went on their latest rides, newest first, each place once. */
+function loadRecent(){
+  if(!sb||!S.user||isDriver())return;
+  sb.from("rides").select("*").eq("passenger_id",S.user.id).order("created_at",{ascending:false}).limit(30).then(function(res){
+    if(res.error||!res.data)return;
+    var seen={},list=[];
+    res.data.forEach(function(r){
+      if(r.dest_lat==null||r.dest_lng==null||list.length>=6)return;
+      var k=Number(r.dest_lat).toFixed(4)+","+Number(r.dest_lng).toFixed(4);
+      if(seen[k])return;
+      seen[k]=1;
+      list.push(placeAt(Number(r.dest_lat),Number(r.dest_lng))||{lat:Number(r.dest_lat),lng:Number(r.dest_lng),name:r.dest_name,label:destName(r)});
+    });
+    S.recent=list;
+    if(S.view==="pick")keepRender();
+  },function(){});
+}
+function recentHtml(){
+  var from=S.field==="from",o=from?S.to:S.from,h="";
+  S.recent.forEach(function(p,i){
+    var same=!!(o&&Math.abs(o.lat-p.lat)<1e-4&&Math.abs(o.lng-p.lng)<1e-4);
+    h+='<button type="button" data-act="recent" data-i="'+i+'"'+(same?" disabled":"")+'><span class="dot'+(from?"":" sq")+'"></span><span><b>'+esc(p.n?p.n[L]:(p.label||p.name))+'</b><small>'+(p.a?p.a[L]:"")+(same?(p.a?" · ":"")+t(from?"pick.isto":"pick.isfrom"):"")+'</small></span></button>';
+  });
+  return h;
 }
 function placeList(qs){
   var from=S.field==="from",o=from?S.to:S.from,other=o&&o.id?o.id:"",k=qs.trim().toLowerCase(),h="",n=0;
@@ -1977,7 +2008,7 @@ function afterLogin(user){
       /* a passenger's rides booked for later wait on the side until their time comes */
       if(p.role!=="driver"){S.booked=rows.filter(isBooked);rows=rows.filter(function(x){return !isBooked(x);});S.booked=S.booked.concat(rows.slice(1));}
       S.ride=rows.length?rows[0]:null;S.ready=true;
-      loadFares(true);loadFee();loadDocs();
+      loadFares(true);loadFee();loadDocs();loadRecent();
       listen();startGps();home();
       if(isDriver()&&S.driver&&S.driver.is_online&&!S.ride)loadOpen();
     });
@@ -1997,7 +2028,7 @@ function toLogin(){
   S.user=null;S.profile=null;S.driver=null;S.ride=null;S.ready=false;S.last=null;S.from=null;S.to=null;S.pin=null;
   S.open=[];S.openKey="";S.msg=null;S.authMode="login";S.view="auth";S.gq="";S.gres=null;S.gbusy=false;S.gerr=false;
   S.promo=null;S.later=false;S.whenVal="";S.booked=[];S.feeOwed=0;S.sure=false;S.stmt=null;S.chat=[];S.unread=0;S.sos=false;S.rec=null;
-  S.docs={};S.docUp=null;
+  S.docs={};S.docUp=null;S.recent=[];
   render();keepAwake();
 }
 /* Log out on this device only: the same account stays logged in on other phones. */
@@ -2190,6 +2221,10 @@ sheet.addEventListener("click",function(ev){
   if(act==="role"){S.role=el.getAttribute("data-r");keepRender();return;}
   if(act==="field"){S.field=el.getAttribute("data-f");S.gq="";S.gres=null;S.gbusy=false;S.gerr=false;S.view="pick";render();return;}
   if(act==="gpick"){pickResult(S.gres&&S.gres[+el.getAttribute("data-i")]);return;}
+  if(act==="recent"){
+    p=S.recent[+el.getAttribute("data-i")];if(!p)return;
+    S[S.field]=p.n?p:{lat:p.lat,lng:p.lng,name:p.name};S.view="plan";render();return;
+  }
   if(act==="choose"){S[S.field]=place(el.getAttribute("data-id"));S.view="plan";render();return;}
   if(act==="here"){
     if(!S.me){startGps();toast(t("gps.wait"));return;}
@@ -2249,7 +2284,7 @@ sheet.addEventListener("click",function(ev){
         if(S.promo){S.promo.fare=-1;S.promo.asking=null;keepRender();}
         return;
       }
-      S.promo=null;S.later=false;S.whenVal="";
+      S.promo=null;S.later=false;S.whenVal="";loadRecent();
       if(Number(r.fee_due)>0)S.feeOwed=0;
       if(isBooked(r)||S.ride){S.booked.push(r);S.to=null;render();toast(t("bk.done",when(r.scheduled_for)));return;}
       S.ride=r;home();
