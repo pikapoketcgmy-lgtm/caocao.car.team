@@ -55,6 +55,12 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 th{color:var(--muted);font-weight:600} td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px 8px}
+.sos{border:2px solid var(--bad);background:var(--surface);border-radius:14px;padding:12px 14px;margin:12px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.sos b{color:var(--bad)}
+select{font:16px var(--body);color:var(--ink);background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:12px 13px;width:100%}
+form.settle{display:flex;gap:6px;align-items:center} form.settle input{width:110px;padding:8px 10px}
+form.settle .btn{padding:9px 12px;font-size:14px}
+a.btn{text-decoration:none;display:inline-block}
 .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:1px}
 </style>
 </head>
@@ -112,11 +118,16 @@ function load(){
     sb.rpc("admin_users"),
     sb.from("rides").select("*").order("created_at",{ascending:false}).limit(2000),
     sb.from("fares").select("*").eq("id",1).maybeSingle(),
-    sb.rpc("admin_banned")
+    sb.rpc("admin_banned"),
+    sb.rpc("admin_driver_money"),
+    sb.rpc("admin_promos"),
+    sb.from("sos_alerts").select("*").is("handled_at",null).order("created_at",{ascending:false}).limit(20)
   ]).then(function(res){
     S.busy=false;
     for(var i=0;i<3;i++)if(res[i].error){S.msg={bad:true,text:errText(res[i].error)};}
     S.users=res[0].data||[];S.rides=res[1].data||[];S.fares=res[2].data||null;S.banned=res[3].error?[]:(res[3].data||[]);
+    S.owed=res[4].error?[]:(res[4].data||[]);S.promos=res[5].error?[]:(res[5].data||[]);
+    gotSos(res[6].error?[]:(res[6].data||[]));
     render();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
@@ -132,7 +143,7 @@ function viewLogin(){
 }
 function msgHtml(){return S.msg?'<p class="msg'+(S.msg.bad?" bad":" good")+'">'+esc(S.msg.text)+'</p>':"";}
 function tabs(){
-  var T=[["money","Money"],["rides","Rides"],["drivers","Drivers"],["users","Passengers"],["prices","Prices"]];
+  var T=[["money","Money"],["rides","Rides"],["drivers","Drivers"],["users","Passengers"],["promos","Promo codes"],["prices","Prices"]];
   return '<div class="tabs" role="tablist">'+T.map(function(x){return '<button type="button" data-tab="'+x[0]+'" aria-pressed="'+(S.tab===x[0])+'">'+x[1]+'</button>';}).join("")+'</div>';
 }
 function chips(name,cur,list){
@@ -148,8 +159,9 @@ function viewMoney(){
     if(from&&t<from)return;
     if(r.status==="completed")done.push(r);else if(r.status==="cancelled")cancelled++;
   });
-  var fares=0,tips=0,company=0,drivers=0,by={};
+  var fares=0,tips=0,company=0,drivers=0,by={},disc=0;
   done.forEach(function(r){
+    disc+=Number(r.discount||0);
     fares+=Number(r.fare);tips+=Number(r.tip||0);company+=companyCut(r);drivers+=driverGets(r);
     var k=r.driver_id||"gone",b=by[k]||(by[k]={name:r.driver_name||userName(r.driver_id)||"Deleted account",rides:0,fares:0,tips:0,company:0,gets:0,stars:0,rated:0});
     b.rides++;b.fares+=Number(r.fare);b.tips+=Number(r.tip||0);b.company+=companyCut(r);b.gets+=driverGets(r);
@@ -158,8 +170,9 @@ function viewMoney(){
   h+=chips("period",S.period,[["today","Today"],["week","Last 7 days"],["month","This month"],["all","All time"]]);
   h+='<div class="cards">'+
     card("Completed rides",done.length)+card("Fares",rm(fares))+card("Company's share",rm(company))+
-    card("Tips (to drivers)",rm(tips))+card("Drivers earn",rm(drivers))+card("Cancelled",cancelled)+'</div>';
-  h+='<p class="muted small">Company\'s share = fare × the company percent at the time of booking. Drivers earn the rest of the fare plus all tips. Counted by the day a ride finished.</p>';
+    card("Tips (to drivers)",rm(tips))+card("Drivers earn",rm(drivers))+card("Promo discounts",rm(disc))+card("Cancelled",cancelled)+'</div>';
+  h+='<p class="muted small">Company\'s share = fare × the company percent at the time of booking. Drivers earn the rest of the fare plus all tips. Promo discounts are paid by the company, out of its share. Counted by the day a ride finished.</p>';
+  h+=viewOwed();
   h+='<h2>Per driver</h2>';
   var rows=Object.keys(by).map(function(k){return by[k];}).sort(function(a,b){return b.fares-a.fares;});
   if(!rows.length)h+='<p class="muted">No completed rides in this period.</p>';
@@ -171,6 +184,74 @@ function viewMoney(){
     h+='</table></div>';
   }
   return h;
+}
+/* What each driver owes the company right now (all time, not just the period above), and recording a payment. */
+function viewOwed(){
+  var list=S.owed||[],h='<h2>Commission owed by drivers</h2>';
+  if(!list.length)return h+'<p class="muted">No drivers yet.</p>';
+  h+='<div class="scroll"><table><tr><th>Driver</th><th class="n">Rides</th><th class="n">Paid so far</th><th class="n">Owes now</th><th>Record a payment (RM)</th></tr>';
+  list.forEach(function(d){
+    var o=r2(Number(d.owed));
+    h+='<tr><td>'+esc(d.full_name||"(no name)")+'<div class="muted small">'+esc(d.plate||"")+(d.last_paid?' · last paid '+when(d.last_paid):'')+'</div></td><td class="n">'+d.rides+'</td><td class="n">'+rm(d.paid)+'</td>'+
+      '<td class="n"><b>'+(o<0?'Company owes '+rm(-o):rm(o))+'</b></td>'+
+      '<td><form class="settle" data-id="'+d.driver_id+'"><input name="amt" type="number" inputmode="decimal" step="0.01" value="'+(o>0?o.toFixed(2):"")+'" aria-label="Amount paid by '+esc(d.full_name)+'"><button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Paid</button></form></td></tr>';
+  });
+  return h+'</table></div><p class="muted small">Drivers collect the fare in cash, so they owe the company its share. When a driver pays you, type the amount and tap Paid. The driver sees the same numbers in the app. A promo discount lowers what the driver collects, so it lowers what they owe. To correct a mistake, record a minus amount.</p>';
+}
+/* ---------- SOS ---------- */
+var sosSeen=null;
+function gotSos(list){
+  var fresh=false;
+  list.forEach(function(a){if(sosSeen&&!sosSeen[a.id])fresh=true;});
+  sosSeen={};list.forEach(function(a){sosSeen[a.id]=1;});
+  S.sos=list;
+  if(fresh)alarm();
+  document.title=(list.length?"SOS ("+list.length+") · ":"")+"Admin · Caocao Car Team";
+}
+function alarm(){
+  try{
+    var C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+    var a=alarm.ctx||(alarm.ctx=new C()),t0=a.currentTime+0.05,i;
+    for(i=0;i<8;i++){var o=a.createOscillator(),g=a.createGain();o.frequency.value=i%2?660:990;g.gain.value=0.4;o.connect(g);g.connect(a.destination);o.start(t0+i*0.25);o.stop(t0+i*0.25+0.22);}
+  }catch(e){}
+}
+function viewSos(){
+  var h="";
+  (S.sos||[]).forEach(function(a){
+    var r=(S.rides||[]).filter(function(x){return x.id===a.ride_id;})[0];
+    var lat=a.lat!=null?a.lat:(r&&r.driver_lat),lng=a.lng!=null?a.lng:(r&&r.driver_lng);
+    h+='<div class="sos"><div class="grow" style="min-width:220px"><b>SOS</b> from '+esc(a.user_name||"someone")+' ('+esc(a.role||"")+') · '+when(a.created_at)+
+      (r?'<div class="small">'+esc(r.pickup_name)+' → '+esc(r.dest_name)+'</div><div class="small">Passenger: '+esc(r.passenger_name||"—")+' · Driver: '+esc(r.driver_name||"—")+(r.driver_plate?' ('+esc(r.driver_plate)+')':'')+(r.driver_car?' '+esc(r.driver_car):'')+'</div>':'')+
+      '<div class="muted small">They were shown the button to call 999. Call them, and call 999 yourself if you cannot reach them.</div></div><div class="btns">'+
+      (lat!=null&&lng!=null?'<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps?q='+Number(lat)+','+Number(lng)+'">Open map</a>':'')+
+      sureBtn("sosdone:"+a.id,"Mark handled","Tap again: handled")+'</div></div>';
+  });
+  return h;
+}
+/* ---------- Promo codes ---------- */
+function promoWorth(p){return p.kind==="percent"?Number(p.value)+"% off"+(p.max_discount?" (at most "+rm(p.max_discount)+")":""):rm(p.value)+" off";}
+function viewPromos(){
+  var list=S.promos||[],h='<form class="f" id="promo"><h2>New promo code</h2><div class="grid2">'+
+    '<label>Code<input name="code" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="CAOCAO5" required></label>'+
+    '<label>Type<select name="kind"><option value="amount">RM off</option><option value="percent">% off</option></select></label>'+
+    '<label>Value<input name="value" type="number" inputmode="decimal" step="0.01" min="0.01" required></label>'+
+    '<label>At most (RM, for % codes)<input name="max_discount" type="number" inputmode="decimal" step="0.01" min="0.01"></label>'+
+    '<label>Total uses (blank = no limit)<input name="max_uses" type="number" inputmode="numeric" step="1" min="1"></label>'+
+    '<label>Uses per passenger<input name="per_user" type="number" inputmode="numeric" step="1" min="1" value="1"></label>'+
+    '<label>Last day (blank = no end)<input name="expires" type="date"></label></div>'+msgHtml()+
+    '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save code</button>'+
+    '<p class="muted small">Letters and numbers only, 3 to 20. Saving a code that exists changes it. The company pays for the discount: the driver still earns the same.</p></form><h2>Codes</h2>';
+  if(!list.length)return h+'<p class="muted">No promo codes yet.</p>';
+  h+='<div class="list">';
+  list.forEach(function(p){
+    var over=p.expires_at&&new Date(p.expires_at)<new Date(),full=p.max_uses&&Number(p.uses)>=p.max_uses;
+    h+='<div class="item"><div class="main"><div class="nm">'+esc(p.code)+(!p.active?'<span class="tag">off</span>':over?'<span class="tag bad">ended</span>':full?'<span class="tag bad">used up</span>':'<span class="tag good">on</span>')+'</div>'+
+      '<div class="small">'+esc(promoWorth(p))+' · '+p.per_user+' per passenger'+(p.max_uses?' · '+p.max_uses+' in total':'')+(p.expires_at?' · until '+when(p.expires_at):'')+'</div>'+
+      '<div class="muted small">Used '+p.uses+' times · '+rm(p.given)+' given on finished rides</div></div>'+
+      '<div class="btns"><button class="btn ghost" type="button" data-do="promo'+(p.active?"off":"on")+':'+esc(p.code)+'"'+(S.busy?" disabled":"")+'>'+(p.active?"Turn off":"Turn on")+'</button>'+
+      sureBtn("promodel:"+p.code,"Delete","Tap again to delete")+'</div></div>';
+  });
+  return h+'</div>';
 }
 function card(k,v){return '<div class="card"><span class="muted small">'+esc(k)+'</span><b>'+esc(v)+'</b></div>';}
 
@@ -190,9 +271,9 @@ function viewRides(){
   list.forEach(function(r){
     var st=STATUS[r.status]||[r.status,""];
     h+='<div class="item"><div class="main"><div class="nm">'+esc(r.pickup_name)+' → '+esc(r.dest_name)+'<span class="tag '+st[1]+'">'+esc(st[0])+'</span></div>'+
-      '<div class="muted small">'+when(r.created_at)+' · '+esc(r.vehicle_type==="xl"?"6-seater":r.vehicle_type==="lux"?"Premium":"Standard")+' · '+Number(r.distance_km).toFixed(1)+' km · '+esc(r.payment_method)+'</div>'+
+      '<div class="muted small">'+when(r.created_at)+' · '+esc(r.vehicle_type==="xl"?"6-seater":r.vehicle_type==="lux"?"Premium":"Standard")+' · '+Number(r.distance_km).toFixed(1)+' km · '+esc(r.payment_method)+(r.scheduled_for?' · <b>booked for '+when(r.scheduled_for)+'</b>':'')+'</div>'+
       '<div class="small">Passenger: '+esc(r.passenger_name||"—")+' · Driver: '+esc(r.driver_name||"—")+(r.driver_plate?' ('+esc(r.driver_plate)+')':'')+'</div>'+
-      '<div class="small">Fare <b>'+rm(r.fare)+'</b>'+(Number(r.tip)?' · tip '+rm(r.tip):'')+' · company '+rm(companyCut(r))+(r.rating?' · '+r.rating+' ★':'')+'</div></div>';
+      '<div class="small">Fare <b>'+rm(r.fare)+'</b>'+(Number(r.discount)?' · promo '+esc(r.promo_code||"")+' −'+rm(r.discount):'')+(Number(r.fee_due)?' · + earlier cancel fee '+rm(r.fee_due):'')+(Number(r.cancel_fee)?' · cancel fee '+rm(r.cancel_fee)+(r.fee_settled?' (paid)':' (not paid yet)'):'')+(r.cancelled_by?' · cancelled by '+esc(r.cancelled_by):'')+(Number(r.tip)?' · tip '+rm(r.tip):'')+' · company '+rm(companyCut(r))+(r.rating?' · '+r.rating+' ★':'')+'</div></div>';
     if(ACTIVE[r.status])h+='<div class="btns">'+sureBtn("cancel:"+r.id,"Cancel ride","Tap again to cancel")+'</div>';
     h+='</div>';
   });
@@ -243,7 +324,7 @@ function viewDrivers(){
       '<div class="chips">'+["std","xl","lux"].map(function(c){return '<button class="chip" type="button" data-cls="'+c+'" data-id="'+u.id+'" aria-pressed="'+((u.car_class||"std")===c)+'"'+(S.busy?" disabled":"")+'>'+CLASS[c]+'</button>';}).join("")+'</div>'+
       '<div class="muted small">'+esc(login(u))+' · '+(counts[u.id]||0)+' rides done · joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div></div>'+
       '<div class="btns">'+(u.approved?'':'<button class="btn" type="button" data-do="approve:'+u.id+'"'+(S.busy?" disabled":"")+'>Approve</button>')+
-      (u.is_admin||u.id===S.user.id?'':delBtns(u.id,"Delete driver"))+'</div></div>';
+      (u.is_admin||u.id===S.user.id?'':sureBtn("reset:"+u.id,"Reset password","Tap again to reset")+delBtns(u.id,"Delete driver"))+'</div></div>';
   });
   return h+'</div><p class="muted small">Car type: Standard drivers get Standard rides only. 6-seater and Premium drivers get their own kind of ride and Standard rides. Passengers can book 6-seater or Premium only while an approved driver has that kind of car.</p>'+
     '<p class="muted small">New drivers wait for your approval before they can take rides. Deleting a driver removes the login, name, phone or email, car and plate; their rides stay in the records as "Deleted account". This cannot be undone.</p>';
@@ -257,10 +338,11 @@ function viewUsers(){
     h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+(u.is_admin?'<span class="tag acc">admin</span>':'')+'</div>'+
       '<div class="small">'+esc(login(u))+'</div>'+
       '<div class="muted small">joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div></div>';
-    if(!u.is_admin&&u.id!==S.user.id)h+='<div class="btns">'+delBtns(u.id,"Delete account")+'</div>';
+    if(!u.is_admin&&u.id!==S.user.id)h+='<div class="btns">'+sureBtn("reset:"+u.id,"Reset password","Tap again to reset")+delBtns(u.id,"Delete account")+'</div>';
     h+='</div>';
   });
-  h+='</div><p class="muted small">Deleting removes the login, name and phone or email. Their rides stay in the records as "Deleted account". This cannot be undone.</p>';
+  h+='</div><p class="muted small">Deleting removes the login, name and phone or email. Their rides stay in the records as "Deleted account". This cannot be undone.</p>'+
+    '<p class="muted small">Forgot password: tap Reset password. You get a new 8-digit password to tell them. They are logged out everywhere and can change it in the app under My rides.</p>';
   return h+viewBanned();
 }
 var FIELDS=[["start_fare","Start fare (RM)"],["per_km","Per km (RM)"],["per_minute","Per minute (RM)"],["minimum_fare","Minimum fare (RM)"],["six_seater_times","6-seater × (times standard)"],["premium_times","Premium × (times standard)"],["company_percent","Company's share (%)"]];
@@ -271,6 +353,11 @@ function viewPrices(){
   h+='<p class="muted small">New bookings use the new prices at once. Rides already booked keep their price. Last changed '+when(f.updated_at)+'.</p>';
   var ex=example(f);
   if(ex)h+='<p class="muted small">Example: a 10 km, 20 minute ride costs '+ex+'.</p>';
+  h+='</form><form class="f" id="cancelfee"><h2>Cancellation fee</h2><div class="grid2">'+
+    '<label>Fee (RM)<input name="fee" type="number" inputmode="decimal" step="0.01" min="0" max="100" value="'+esc(f.cancel_fee!=null?Number(f.cancel_fee):"")+'"></label>'+
+    '<label>Free for the first (minutes)<input name="mins" type="number" inputmode="numeric" step="1" min="0" max="60" value="'+esc(f.cancel_free_min!=null?Number(f.cancel_free_min):"")+'"></label></div>'+
+    '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save fee</button>'+
+    '<p class="muted small">A passenger who cancels after a driver accepted pays this fee, unless they cancel within the free minutes. Once the driver has arrived, the fee always applies. It is added to their next ride, and goes to the driver who was cancelled on once it has been paid. Set the fee to 0 to switch it off.</p>';
   return h+'</form>';
 }
 function example(f){
@@ -286,8 +373,8 @@ function render(){
   if(!S.user){app.innerHTML=viewLogin();return;}
   if(S.notAdmin){app.innerHTML='<h1>Not an admin</h1><p class="msg bad">This account is not an admin of Caocao Car Team. Log out and log in with the company\'s admin account.</p>';return;}
   if(!S.users){app.innerHTML=tabs()+'<p class="muted">Loading…</p>';return;}
-  var body=S.tab==="money"?viewMoney():S.tab==="rides"?viewRides():S.tab==="drivers"?viewDrivers():S.tab==="users"?viewUsers():viewPrices();
-  app.innerHTML=tabs()+(S.tab!=="prices"&&S.msg?msgHtml():"")+body;
+  var body=S.tab==="money"?viewMoney():S.tab==="rides"?viewRides():S.tab==="drivers"?viewDrivers():S.tab==="users"?viewUsers():S.tab==="promos"?viewPromos():viewPrices();
+  app.innerHTML=tabs()+viewSos()+(S.tab!=="prices"&&S.tab!=="promos"&&S.msg?msgHtml():"")+body;
   if(keep){var q=document.getElementById("q");if(q){q.focus();try{q.setSelectionRange(keep.s,keep.s);}catch(e){}}}
 }
 
@@ -295,17 +382,29 @@ function render(){
 function act(key){
   var i=key.indexOf(":"),what=key.slice(0,i),id=key.slice(i+1),call;
   if(what==="keep"){S.sure=null;render();return;}
-  if(what!=="approve"&&what!=="ban"&&S.sure!==key){S.sure=key;render();return;}   /* first tap only asks */
+  if(what!=="approve"&&what!=="ban"&&what!=="promoon"&&what!=="promooff"&&S.sure!==key){S.sure=key;render();return;}   /* first tap only asks */
   S.sure=null;S.busy=true;S.msg=null;render();
   if(what==="cancel")call=sb.rpc("admin_cancel_ride",{p_id:id});
   else if(what==="approve")call=sb.rpc("admin_set_driver",{p_id:id,p_approved:true});
   else if(what==="delete")call=sb.rpc("admin_delete_user",{p_id:id,p_ban:false});
   else if(what==="ban")call=sb.rpc("admin_delete_user",{p_id:id,p_ban:true});
   else if(what==="unban")call=sb.rpc("admin_unban",{p_login:id});
+  else if(what==="reset")call=sb.rpc("admin_reset_password",{p_id:id});
+  else if(what==="sosdone")call=sb.rpc("admin_sos_done",{p_id:Number(id)});
+  else if(what==="promodel")call=sb.rpc("admin_delete_promo",{p_code:id});
+  else if(what==="promoon"||what==="promooff"){
+    var pr=(S.promos||[]).filter(function(x){return x.code===id;})[0];
+    call=sb.rpc("admin_save_promo",{p_code:pr.code,p_kind:pr.kind,p_value:pr.value,p_max_discount:pr.max_discount,p_max_uses:pr.max_uses,p_per_user:pr.per_user,p_expires_at:pr.expires_at,p_active:what==="promoon"});
+  }
   call.then(function(res){
     S.busy=false;
     if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
-    S.msg={text:what==="cancel"?"Ride cancelled.":what==="approve"?"Driver approved.":what==="ban"?"Account deleted. This number can't sign up again.":what==="unban"?"Allowed to sign up again.":"Account deleted."};
+    if(what==="reset"){
+      var ru=(S.users||[]).filter(function(x){return x.id===id;})[0];
+      S.msg={text:"New password for "+((ru&&(ru.full_name||login(ru)))||"this account")+": "+res.data+" — tell them now; it is not shown again. They are logged out everywhere and can change it in the app under My rides."};
+      load();return;
+    }
+    S.msg={text:what==="sosdone"?"Marked as handled.":what==="promodel"?"Code deleted.":what==="promoon"?"Code turned on.":what==="promooff"?"Code turned off.":what==="cancel"?"Ride cancelled.":what==="approve"?"Driver approved.":what==="ban"?"Account deleted. This number can't sign up again.":what==="unban"?"Allowed to sign up again.":"Account deleted."};
     load();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
@@ -337,6 +436,42 @@ app.addEventListener("submit",function(ev){
     },function(e){S.msg={bad:true,text:errText(e)};render();});
     return;
   }
+  if(ev.target.classList.contains("settle")){
+    var amt=Number(ev.target.elements.amt.value),drv=ev.target.getAttribute("data-id");
+    if(ev.target.elements.amt.value===""||!isFinite(amt)||amt===0){S.msg={bad:true,text:"Type the amount the driver paid."};render();return;}
+    S.busy=true;S.msg=null;render();
+    sb.rpc("admin_settle",{p_driver:drv,p_amount:amt,p_note:null}).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      S.msg={text:"Recorded "+rm(amt)+". "+(Number(res.data)>0?"Still owes "+rm(res.data)+".":Number(res.data)<0?"The company now owes this driver "+rm(-Number(res.data))+".":"Nothing owed now.")};load();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+    return;
+  }
+  if(ev.target.id==="cancelfee"){
+    var fee=Number(ev.target.elements.fee.value),mins=Number(ev.target.elements.mins.value);
+    if(ev.target.elements.fee.value===""||ev.target.elements.mins.value===""||!isFinite(fee)||fee<0||fee>100||!isFinite(mins)||mins<0||mins>60||mins!==Math.floor(mins)){S.msg={bad:true,text:"Fee: RM 0 to 100. Free minutes: 0 to 60."};render();return;}
+    S.busy=true;S.msg=null;render();
+    sb.rpc("admin_set_cancel_fee",{p_fee:fee,p_free_min:mins}).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      S.fares=res.data;S.msg={text:"Cancellation fee saved."};render();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+    return;
+  }
+  if(ev.target.id==="promo"){
+    var el=ev.target.elements,code=el.code.value.trim().toUpperCase(),val=Number(el.value.value),kind=el.kind.value;
+    function opt(v){return v===""?null:Number(v);}
+    if(!/^[A-Z0-9]{3,20}$/.test(code)){S.msg={bad:true,text:"Code: letters and numbers only, 3 to 20."};render();return;}
+    if(!isFinite(val)||val<=0||(kind==="percent"&&val>100)){S.msg={bad:true,text:kind==="percent"?"Percent must be 1 to 100.":"Type how many RM off."};render();return;}
+    S.busy=true;S.msg=null;render();
+    sb.rpc("admin_save_promo",{p_code:code,p_kind:kind,p_value:val,p_max_discount:opt(el.max_discount.value),p_max_uses:opt(el.max_uses.value),p_per_user:opt(el.per_user.value)||1,
+      p_expires_at:el.expires.value?new Date(el.expires.value+"T23:59:59+08:00").toISOString():null,p_active:true}).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      S.msg={text:"Code "+code+" saved."};load();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+    return;
+  }
   if(ev.target.id==="prices"){
     var args={},bad=null;
     FIELDS.forEach(function(x){var v=Number(ev.target.elements[x[0]].value);if(ev.target.elements[x[0]].value===""||!isFinite(v)||v<0)bad=x[1];args["p_"+x[0]]=v;});
@@ -362,7 +497,16 @@ function start(user){
     if(res.error||!res.data){S.notAdmin=true;render();return;}
     load();
     if(!channel)channel=sb.channel("admin-rides").on("postgres_changes",{event:"*",schema:"public",table:"rides"},reloadSoon).subscribe();
+    sb.channel("admin-sos").on("postgres_changes",{event:"*",schema:"public",table:"sos_alerts"},reloadSoon).subscribe();
     setInterval(function(){if(!document.hidden)load();},60000);
+    /* an SOS must not wait a minute: look for new ones every 15 seconds, also with the page in the background */
+    setInterval(function(){
+      sb.from("sos_alerts").select("*").is("handled_at",null).order("created_at",{ascending:false}).limit(20).then(function(res){
+        if(res.error||!res.data)return;
+        var was=(S.sos||[]).map(function(a){return a.id;}).join();gotSos(res.data);
+        if(was!==res.data.map(function(a){return a.id;}).join())render();
+      },function(){});
+    },15000);
   },function(e){S.msg={bad:true,text:errText(e)};render();});
 }
 

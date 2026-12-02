@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0E0E10">
+<meta name="robots" content="noindex">
+<title>Follow a trip · Caocao Car Team</title>
+<script>
+/* The company's own address is only ever used over https. */
+if(location.protocol==="http:"&&/(^|\.)caocaocarteam\.com$/i.test(location.hostname))location.replace("https:"+location.href.slice(5));
+</script>
+<link rel="icon" type="image/png" href="../icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<style>
+:root{--bg:#0E0E10;--surface:#17171A;--ink:#F3EEE2;--muted:#A09A8D;--line:#302D29;--accent:#D4AF5A;--accent-ink:#17120A;--good:#7BC48A;--bad:#E8806C;
+  --body:system-ui,-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--body)}
+body{display:flex;flex-direction:column}
+#map{flex:1;min-height:45vh;background:#1b1b1f}
+#card{background:var(--surface);border-top:1px solid var(--line);padding:14px 16px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+.top{display:flex;align-items:center;gap:10px}
+.brand{font:800 14px/1 var(--body);background:var(--accent);color:var(--accent-ink);padding:7px 10px;border-radius:10px;text-decoration:none}
+.pill{font:700 13px/1 var(--body);padding:6px 10px;border-radius:999px;border:1px solid var(--accent);color:var(--accent)}
+.pill.good{border-color:var(--good);color:var(--good)} .pill.bad{border-color:var(--bad);color:var(--bad)}
+h1{font:800 19px/1.3 var(--body);margin:2px 0 0}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:5px 0;border-bottom:1px solid var(--line)}
+.kv:last-child{border-bottom:0}
+.kv span:first-child{color:var(--muted);flex:none}
+.kv span:last-child{text-align:right}
+.muted{color:var(--muted);font-size:13px;margin:0}
+.dot{width:18px;height:18px;border-radius:50%;border:3px solid #0E0E10;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+.dot.a{background:#F3EEE2} .dot.b{background:#F3EEE2;border-radius:4px}
+.car{width:34px;height:34px;border-radius:50%;background:#D4AF5A;display:flex;align-items:center;justify-content:center;border:3px solid #0E0E10}
+.car svg{width:20px;height:20px;fill:#17120A}
+.car.old{opacity:.5}
+</style>
+</head>
+<body>
+<div id="map" role="img" aria-label="Map"></div>
+<div id="card">
+  <div class="top"><a class="brand" href="../" id="brand">Caocao Car Team</a><span id="pill" class="pill"></span></div>
+  <h1 id="head"></h1>
+  <div id="rows"></div>
+  <p class="muted" id="foot"></p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script>
+(function(){
+"use strict";
+var SB_URL="https://wxdvzqgewrtotnxkjwkx.supabase.co",SB_KEY="sb_publishable_cfkopJTYzWNrPkUXplfdcQ_WxSgBgwy";
+var ZH=/^zh/i.test(navigator.language||""),L=ZH?0:1;
+var T={
+  brand:["曹操车队","Caocao Car Team"],
+  title:["跟踪行程 · 曹操车队","Follow a trip · Caocao Car Team"],
+  requested:["正在寻找司机","Looking for a driver"],
+  accepted:["司机正在前往上车点","Driver is on the way to pickup"],
+  arrived:["司机已到上车点","Driver is at the pickup point"],
+  in_trip:["行程进行中","On the trip"],
+  completed:["已到达目的地","Arrived at the destination"],
+  cancelled:["行程已取消","This ride was cancelled"],
+  ended:["这个行程已结束","This trip has ended"],
+  none:["找不到这个行程链接","This trip link was not found"],
+  net:["暂时连不上，正在重试…","Can't connect right now. Trying again…"],
+  who:["{0} 的行程","{0}'s trip"],
+  trip:["行程","Trip"],
+  driver:["司机","Driver"],car:["车辆","Car"],plate:["车牌","Plate"],pickup:["上车点","Pickup"],dest:["目的地","Destination"],
+  fresh:["车辆位置 {0} 秒前更新","Car position updated {0} s ago"],
+  freshMin:["车辆位置 {0} 分钟前更新","Car position updated {0} min ago"],
+  nopos:["还没有车辆位置","No car position yet"],
+  foot:["这个页面每 5 秒自动更新。遇到紧急情况请拨打 999。","This page updates by itself every 5 seconds. In an emergency call 999."]
+};
+function t(k,a){return T[k][L].replace("{0}",a==null?"":a);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+/* place names saved as "GPS lat, lng" are shown as a map point */
+function place(n){var m=/^GPS (-?\d+\.\d+), (-?\d+\.\d+)$/.exec(n||"");return m?(ZH?"地图位置 ":"Map point ")+(+m[1]).toFixed(4)+", "+(+m[2]).toFixed(4):(n||"");}
+document.documentElement.lang=ZH?"zh-Hans":"en";
+document.title=t("title");
+document.getElementById("brand").textContent=t("brand");
+var token=(/[?&]t=([0-9a-fA-F-]{36})(?:&|$)/.exec(location.search)||[])[1]||null;
+var pill=document.getElementById("pill"),head=document.getElementById("head"),rows=document.getElementById("rows"),foot=document.getElementById("foot");
+var map=null,MK={},fitted="",timer=0,over=false;
+
+function startMap(){
+  if(map||!window.maplibregl)return;
+  try{
+    map=new maplibregl.Map({container:"map",style:"https://tiles.openfreemap.org/styles/dark",center:[101.6869,3.139],zoom:11,attributionControl:false,dragRotate:false,pitchWithRotate:false,touchPitch:false});
+    map.addControl(new maplibregl.AttributionControl({compact:true}),"bottom-left");
+  }catch(e){map=null;}
+}
+function mark(id,lat,lng,html){
+  if(!map)return;
+  if(lat==null||lng==null){if(MK[id]){MK[id].remove();delete MK[id];}return;}
+  if(!MK[id]){
+    var el=document.createElement("div");el.innerHTML=html;
+    MK[id]=new maplibregl.Marker({element:el.firstChild}).setLngLat([lng,lat]).addTo(map);
+  }else MK[id].setLngLat([lng,lat]);
+}
+var CAR='<div class="car"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M7.9 5.5h8.2c.75 0 1.4.47 1.64 1.18L19 10.4c.9.2 1.5.95 1.5 1.85V16c0 .5-.36.9-.84.98v1.52c0 .55-.45 1-1 1h-1.3c-.55 0-1-.45-1-1V17H7.64v1.5c0 .55-.45 1-1 1h-1.3c-.55 0-1-.45-1-1v-1.52A1 1 0 0 1 3.5 16v-3.75c0-.9.6-1.65 1.5-1.85l1.26-3.72C6.5 5.97 7.15 5.5 7.9 5.5zM8.3 7.2h7.4l1.02 3.1H7.28zM5.55 13.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0zM15.95 13.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0z"/></svg></div>';
+function show(d){
+  var st=d.status,done=st==="none"||st==="ended"||st==="cancelled",h="";
+  pill.textContent=t(T[st]?st:"ended");
+  pill.className="pill"+(st==="in_trip"||st==="arrived"||st==="completed"?" good":done?" bad":"");
+  head.textContent=d.passenger?t("who",d.passenger):t("trip");
+  function kv(k,v){if(v)h+='<div class="kv"><span>'+t(k)+'</span><span>'+esc(v)+'</span></div>';}
+  kv("driver",d.driver);kv("car",d.car);kv("plate",d.plate);kv("pickup",place(d.pickup));kv("dest",place(d.dest));
+  rows.innerHTML=h;
+  if(done){over=true;foot.textContent="";mark("car",null,null);return;}
+  var age=d.at?Math.max(0,Math.round((new Date(d.now||Date.now())-new Date(d.at))/1000)):null;
+  foot.textContent=(st==="completed"?"":(d.lat==null?t("nopos"):age<90?t("fresh",age):t("freshMin",Math.round(age/60)))+" · ")+t("foot");
+  if(st==="completed")over=true;
+  mark("a",d.pickup_lat,d.pickup_lng,'<div class="dot a"></div>');
+  mark("b",d.dest_lat,d.dest_lng,'<div class="dot b"></div>');
+  mark("car",d.lat,d.lng,CAR);
+  if(MK.car)MK.car.getElement().classList.toggle("old",age!=null&&age>60);
+  if(!map)return;
+  /* aim the map: at the car and where it is heading; again whenever the ride moves on a step */
+  var pts=[],key=st+(d.lat!=null?"c":"");
+  if(d.lat!=null)pts.push([d.lng,d.lat]);
+  if(st==="in_trip"||st==="completed"){if(d.dest_lat!=null)pts.push([d.dest_lng,d.dest_lat]);}
+  else if(d.pickup_lat!=null)pts.push([d.pickup_lng,d.pickup_lat]);
+  if(pts.length<2&&d.dest_lat!=null&&d.pickup_lat!=null){pts=[[d.pickup_lng,d.pickup_lat],[d.dest_lng,d.dest_lat]];}
+  if(key!==fitted&&pts.length){
+    fitted=key;
+    try{
+      if(pts.length===1)map.jumpTo({center:pts[0],zoom:14});
+      else{var b=new maplibregl.LngLatBounds(pts[0],pts[0]);pts.forEach(function(p){b.extend(p);});map.fitBounds(b,{padding:60,maxZoom:15,duration:0});}
+    }catch(e){}
+  }else if(d.lat!=null&&map.getBounds&&!map.getBounds().contains([d.lng,d.lat])){try{map.panTo([d.lng,d.lat]);}catch(e2){}}
+}
+function ask(){
+  if(over)return;
+  fetch(SB_URL+"/rest/v1/rpc/trip_view",{method:"POST",headers:{"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({p_token:token})})
+    .then(function(r){if(!r.ok)throw new Error("status "+r.status);return r.json();})
+    .then(function(d){show(d&&d.status?d:{status:"none"});},function(){if(!head.textContent){pill.textContent=t("net");pill.className="pill bad";}});
+}
+window.caocaoTrip={show:show};      /* for the automatic test */
+if(!token){show({status:"none"});return;}
+startMap();
+ask();
+timer=setInterval(function(){if(!document.hidden)ask();},5000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden)ask();});
+})();
+</script>
+</body>
+</html>
