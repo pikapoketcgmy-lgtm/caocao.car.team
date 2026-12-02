@@ -61,6 +61,10 @@ select{font:16px var(--body);color:var(--ink);background:var(--raise);border:1px
 form.settle{display:flex;gap:6px;align-items:center} form.settle input{width:110px;padding:8px 10px}
 form.settle .btn{padding:9px 12px;font-size:14px}
 a.btn{text-decoration:none;display:inline-block}
+.photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0;width:100%}
+.photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:var(--raise);display:block}
+form.reject{display:flex;gap:6px;flex-wrap:wrap;width:100%;margin-top:6px} form.reject input{flex:1;min-width:160px;padding:9px 10px}
+form.reject .btn{padding:9px 12px;font-size:14px}
 .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:1px}
 </style>
 </head>
@@ -121,13 +125,20 @@ function load(){
     sb.rpc("admin_banned"),
     sb.rpc("admin_driver_money"),
     sb.rpc("admin_promos"),
-    sb.from("sos_alerts").select("*").is("handled_at",null).order("created_at",{ascending:false}).limit(20)
+    sb.from("sos_alerts").select("*").is("handled_at",null).order("created_at",{ascending:false}).limit(20),
+    sb.from("drivers").select("*").limit(1000),
+    sb.from("driver_docs").select("*").limit(5000)
   ]).then(function(res){
     S.busy=false;
     for(var i=0;i<3;i++)if(res[i].error){S.msg={bad:true,text:errText(res[i].error)};}
     S.users=res[0].data||[];S.rides=res[1].data||[];S.fares=res[2].data||null;S.banned=res[3].error?[]:(res[3].data||[]);
     S.owed=res[4].error?[]:(res[4].data||[]);S.promos=res[5].error?[]:(res[5].data||[]);
     gotSos(res[6].error?[]:(res[6].data||[]));
+    /* each driver's photos and where the checking of them stands */
+    var dmap={},docs={};
+    (res[7].error?[]:(res[7].data||[])).forEach(function(d){dmap[d.id]=d;});
+    (res[8].error?[]:(res[8].data||[])).forEach(function(x){(docs[x.driver_id]=docs[x.driver_id]||{})[x.kind]=x.path;});
+    S.users.forEach(function(u){var d=dmap[u.id];u.docs_status=d?d.docs_status:null;u.docs_note=d?d.docs_note:null;u.docs=docs[u.id]||{};});
     render();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
@@ -197,6 +208,42 @@ function viewOwed(){
       '<td><form class="settle" data-id="'+d.driver_id+'"><input name="amt" type="number" inputmode="decimal" step="0.01" value="'+(o>0?o.toFixed(2):"")+'" aria-label="Amount paid by '+esc(d.full_name)+'"><button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Paid</button></form></td></tr>';
   });
   return h+'</table></div><p class="muted small">Drivers collect the fare in cash, so they owe the company its share. When a driver pays you, type the amount and tap Paid. The driver sees the same numbers in the app. A promo discount lowers what the driver collects, so it lowers what they owe. To correct a mistake, record a minus amount.</p>';
+}
+/* ---------- Drivers' photos ---------- */
+var DOCS=[["ic","IC"],["licence","Driving licence"],["car","Car"]];
+function docTag(u){
+  var n=Object.keys(u.docs||{}).length,st=u.docs_status;
+  if(st==="ok")return '<span class="tag good">photos checked</span>';
+  if(st==="pending")return '<span class="tag bad">photos to check</span>';
+  if(st==="rejected")return '<span class="tag">photos rejected, waiting for new ones</span>';
+  return '<span class="tag">'+(n?n+' of 3 photos':'no photos yet')+'</span>';
+}
+function docsHtml(u){
+  var have=u.docs||{},n=Object.keys(have).length,h="",open=S.photos&&S.photos.id===u.id;
+  if(!n)return "";
+  h+='<div class="btns"><button class="btn ghost" type="button" data-do="photos:'+u.id+'">'+(open?"Hide photos":"View photos ("+n+")")+'</button></div>';
+  if(open){
+    h+='<div class="photos">';
+    DOCS.forEach(function(k){
+      var url=S.photos.urls[k[0]];
+      h+='<div><div class="small muted">'+k[1]+'</div>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener"><img alt="'+k[1]+' of '+esc(u.full_name||"driver")+'" src="'+esc(url)+'"></a>':'<div class="small">'+(have[k[0]]?"could not load":"not uploaded")+'</div>')+'</div>';
+    });
+    h+='</div><p class="muted small">Tap a photo to see it full size. Check the name matches, the licence is valid, and the plate matches '+esc(u.plate||"the one typed")+'.</p>';
+  }
+  if(!u.approved&&u.docs_status!=="rejected")h+='<form class="reject" data-id="'+u.id+'"><input name="why" maxlength="120" placeholder="Why not? (the driver sees this)" aria-label="Reason for rejecting"><button class="btn danger" type="submit"'+(S.busy?" disabled":"")+'>Reject photos</button></form>';
+  return h;
+}
+function showPhotos(u){
+  if(S.photos&&S.photos.id===u.id){S.photos=null;render();return;}
+  var paths=[],kinds=[];
+  DOCS.forEach(function(k){if(u.docs[k[0]]){paths.push(u.docs[k[0]]);kinds.push(k[0]);}});
+  S.photos={id:u.id,urls:{}};render();
+  sb.storage.from("driver-docs").createSignedUrls(paths,600).then(function(res){
+    if(!S.photos||S.photos.id!==u.id)return;
+    if(res.error||!res.data){S.msg={bad:true,text:errText(res.error)};render();return;}
+    res.data.forEach(function(x,i){if(x&&x.signedUrl)S.photos.urls[kinds[i]]=x.signedUrl;});
+    render();
+  },function(e){S.msg={bad:true,text:errText(e)};render();});
 }
 /* ---------- SOS ---------- */
 var sosSeen=null;
@@ -319,15 +366,16 @@ function viewDrivers(){
   h+='<div class="list">';
   list.forEach(function(u){
     h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+
-      (u.approved?(u.is_online?'<span class="tag good">online</span>':'<span class="tag">offline</span>'):'<span class="tag bad">waiting for approval</span>')+'</div>'+
+      (u.approved?(u.is_online?'<span class="tag good">online</span>':'<span class="tag">offline</span>'):'<span class="tag bad">waiting for approval</span>')+docTag(u)+'</div>'+
       '<div class="small">'+esc(u.car_model||"—")+' · <b>'+esc(u.plate||"—")+'</b> · '+esc(CLASS[u.car_class||"std"])+'</div>'+
       '<div class="chips">'+["std","xl","lux"].map(function(c){return '<button class="chip" type="button" data-cls="'+c+'" data-id="'+u.id+'" aria-pressed="'+((u.car_class||"std")===c)+'"'+(S.busy?" disabled":"")+'>'+CLASS[c]+'</button>';}).join("")+'</div>'+
-      '<div class="muted small">'+esc(login(u))+' · '+(counts[u.id]||0)+' rides done · joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div></div>'+
+      '<div class="muted small">'+esc(login(u))+' · '+(counts[u.id]||0)+' rides done · joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div>'+
+      (u.docs_status==="rejected"&&u.docs_note?'<div class="muted small">Rejected: '+esc(u.docs_note)+'</div>':'')+docsHtml(u)+'</div>'+
       '<div class="btns">'+(u.approved?'':'<button class="btn" type="button" data-do="approve:'+u.id+'"'+(S.busy?" disabled":"")+'>Approve</button>')+
       (u.is_admin||u.id===S.user.id?'':sureBtn("reset:"+u.id,"Reset password","Tap again to reset")+delBtns(u.id,"Delete driver"))+'</div></div>';
   });
   return h+'</div><p class="muted small">Car type: Standard drivers get Standard rides only. 6-seater and Premium drivers get their own kind of ride and Standard rides. Passengers can book 6-seater or Premium only while an approved driver has that kind of car.</p>'+
-    '<p class="muted small">New drivers wait for your approval before they can take rides. Deleting a driver removes the login, name, phone or email, car and plate; their rides stay in the records as "Deleted account". This cannot be undone.</p>';
+    '<p class="muted small">New drivers upload three photos in the app (IC, driving licence, car with plate) and wait for your approval before they can take rides. Tap View photos, check them, then Approve, or type a reason and tap Reject photos so the driver uploads again. Only admins can see the photos. Deleting a driver also deletes their photos. Deleting a driver removes the login, name, phone or email, car and plate; their rides stay in the records as "Deleted account". This cannot be undone.</p>';
 }
 function viewUsers(){
   var all=(S.users||[]).filter(function(u){return u.role!=="driver";}),list=all.filter(found),h=searchBox("name, phone or email");
@@ -382,12 +430,19 @@ function render(){
 function act(key){
   var i=key.indexOf(":"),what=key.slice(0,i),id=key.slice(i+1),call;
   if(what==="keep"){S.sure=null;render();return;}
+  if(what==="photos"){var pu=(S.users||[]).filter(function(x){return x.id===id;})[0];if(pu)showPhotos(pu);return;}
   if(what!=="approve"&&what!=="ban"&&what!=="promoon"&&what!=="promooff"&&S.sure!==key){S.sure=key;render();return;}   /* first tap only asks */
   S.sure=null;S.busy=true;S.msg=null;render();
   if(what==="cancel")call=sb.rpc("admin_cancel_ride",{p_id:id});
   else if(what==="approve")call=sb.rpc("admin_set_driver",{p_id:id,p_approved:true});
-  else if(what==="delete")call=sb.rpc("admin_delete_user",{p_id:id,p_ban:false});
-  else if(what==="ban")call=sb.rpc("admin_delete_user",{p_id:id,p_ban:true});
+  else if(what==="delete"||what==="ban"){
+    /* a driver's photos go first: the account's own files are not removed with it */
+    var du=(S.users||[]).filter(function(x){return x.id===id;})[0],files=du&&du.docs?Object.keys(du.docs).map(function(k){return du.docs[k];}):[];
+    call=(files.length?sb.storage.from("driver-docs").remove(files):Promise.resolve({error:null})).then(function(r0){
+      if(r0&&r0.error)return r0;
+      return sb.rpc("admin_delete_user",{p_id:id,p_ban:what==="ban"});
+    });
+  }
   else if(what==="unban")call=sb.rpc("admin_unban",{p_login:id});
   else if(what==="reset")call=sb.rpc("admin_reset_password",{p_id:id});
   else if(what==="sosdone")call=sb.rpc("admin_sos_done",{p_id:Number(id)});
@@ -434,6 +489,17 @@ app.addEventListener("submit",function(ev){
       if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
       S.msg=null;start(res.data.user);
     },function(e){S.msg={bad:true,text:errText(e)};render();});
+    return;
+  }
+  if(ev.target.classList.contains("reject")){
+    var rid=ev.target.getAttribute("data-id"),why=ev.target.elements.why.value.trim();
+    if(!why){S.msg={bad:true,text:"Type why, so the driver knows what to fix."};render();return;}
+    S.busy=true;S.msg=null;render();
+    sb.rpc("admin_reject_docs",{p_id:rid,p_note:why}).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      S.photos=null;S.msg={text:"Photos rejected. The driver is asked to upload again."};load();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
     return;
   }
   if(ev.target.classList.contains("settle")){

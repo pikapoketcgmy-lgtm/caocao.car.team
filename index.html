@@ -516,6 +516,24 @@ var T={
   "rc.tip":["小费","Tip"],
   "rc.total":["合计","Total"],
   "rc.tap":["点一下已完成的行程可以看收据。","Tap a finished ride to see its receipt."],
+  "doc.h":["上传证件","Upload your documents"],
+  "doc.p":["通过审核后才可以接单。请上传这 3 张照片：","You can take rides after we check these 3 photos:"],
+  "doc.ic":["身份证（正面）","IC (front)"],
+  "doc.licence":["驾驶执照","Driving licence"],
+  "doc.car":["车辆照片（要看得到车牌）","Car photo (plate visible)"],
+  "doc.pick":["选择照片","Choose photo"],
+  "doc.again":["重新上传","Replace"],
+  "doc.done":["已上传","Uploaded"],
+  "doc.up":["上传中…","Uploading…"],
+  "doc.pending":["照片已收到，等待公司审核。通过后这里会自动更新。","Photos received. We are checking them. This screen updates by itself once you are approved."],
+  "doc.rejected":["审核没有通过：{0}。请重新上传。","Not approved: {0}. Please upload again."],
+  "doc.noreason":["照片不清楚","the photos were not clear"],
+  "doc.off":["你的司机账号已被暂停，请联系 {0}。","Your driver account is paused. Please contact {0}."],
+  "doc.bad":["这个文件不是照片，请选择照片。","That file is not a photo. Please choose a photo."],
+  "doc.fail":["上传失败，请再试一次。","Upload failed. Please try again."],
+  "doc.app":["这个版本的应用不能选择照片，请先到 {0} 更新应用。","This version of the app can't choose photos. Update the app first at {0}."],
+  "doc.ok":["审核通过，可以上线接单了","Approved. You can go online now."],
+  "doc.carline":["登记的车辆：{0} · {1}","Your car on file: {0} · {1}"],
   "t.accepted":["司机已接单","A driver accepted your ride"],
   "t.pcancel":["乘客取消了订单","The passenger cancelled the ride"],
   "t.dcancel":["司机取消了订单，请重新叫车","The driver cancelled. Please book again."],
@@ -594,6 +612,7 @@ var S={view:"loading",user:null,profile:null,driver:null,ride:null,last:null,
        me:null,gps:"idle",locWarned:false,
        gq:"",gres:null,gbusy:false,gerr:false,
        promo:null,later:false,whenVal:"",booked:[],feeOwed:0,sure:false,
+       docs:{},docUp:null,
        stmt:null,chat:[],unread:0,chatSeen:0,chatHeard:0,chatRide:null,sos:false,rec:null};
 var SUPPORT="support@caocaocarteam.com",LEGAL="Cao Cao Transport Sdn Bhd";
 var lastView="",channel=null;
@@ -1769,7 +1788,85 @@ function dHomeBody(){
   });
   return h;
 }
-function viewDHome(){return dHomeBody()+appNote()+outBtn();}
+function viewDHome(){return (needsDocs()?docsHtml():dHomeBody())+appNote()+outBtn();}
+/* ---------- A new driver's photos: IC, driving licence, car. The company approves the driver after checking them. ---------- */
+var DOCS=["ic","licence","car"],DOCNAME={ic:"doc.ic",licence:"doc.licence",car:"doc.car"},docsAt=0;
+function needsDocs(){return !!(S.driver&&S.driver.approved===false);}
+/* The Android app could not open the phone's photo chooser before version 1.3. */
+function oldAppNoPhotos(){try{return NATIVE_OS==="android"&&NATIVE.version()<3;}catch(e){return false;}}
+function docsHtml(){
+  var d=S.driver,st=d.docs_status||"none",mail='<a href="mailto:'+SUPPORT+'">'+SUPPORT+'</a>',h='<h2>'+t("doc.h")+'</h2>';
+  if(st==="ok")return h+'<p class="warn">'+t("doc.off",mail)+'</p>';
+  if(st==="pending")h+='<p class="sub">'+t("doc.pending")+'</p>';
+  else if(st==="rejected")h+='<p class="warn">'+t("doc.rejected",esc(d.docs_note||t("doc.noreason")))+'</p>';
+  else h+='<p class="sub">'+t("doc.p")+'</p>';
+  h+='<p class="sub">'+t("doc.carline",esc(d.car_model||"—"),esc(d.plate||"—"))+'</p>';
+  if(oldAppNoPhotos())h+='<p class="warn">'+t("doc.app",'<a href="driver/">caocaocarteam.com/driver</a>')+'</p>';
+  DOCS.forEach(function(k){
+    var have=!!S.docs[k],busy=S.docUp===k;
+    h+='<div class="trip"><span><b>'+t(DOCNAME[k])+'</b><small>'+(busy?t("doc.up"):have?'✓ '+t("doc.done"):'')+'</small></span>'+
+       '<label class="chip'+(have?'':' gold')+'">'+t(have?"doc.again":"doc.pick")+'<input type="file" accept="image/*" data-doc="'+k+'"'+(S.docUp?' disabled':'')+' hidden></label></div>';
+  });
+  return h;
+}
+function loadDocs(){
+  if(!sb||!S.user||!needsDocs())return;
+  sb.from("driver_docs").select("*").eq("driver_id",S.user.id).limit(10).then(function(res){
+    if(res.error||!res.data)return;
+    var m={};res.data.forEach(function(x){m[x.kind]=true;});
+    S.docs=m;if(S.view==="dhome")render();
+  },function(){});
+}
+/* While waiting to be approved, look now and then whether the company has decided. */
+function docsTick(){
+  if(!needsDocs()||S.docUp||Date.now()-docsAt<10000)return;
+  docsAt=Date.now();
+  sb.from("drivers").select("*").eq("id",S.user.id).maybeSingle().then(function(res){
+    if(res.error||!res.data||!S.driver||S.docUp)return;
+    var was=S.driver,d=res.data;
+    if(d.approved===was.approved&&d.docs_status===was.docs_status&&d.docs_note===was.docs_note)return;
+    S.driver=d;
+    if(d.approved&&!was.approved){toast(t("doc.ok"));ping("accepted");}
+    if(S.view==="dhome")render();
+  },function(){});
+}
+/* Make a photo small enough to send: at most 1600 pixels on its long side, as a JPEG. */
+function shrink(file){
+  return new Promise(function(done,no){
+    function plain(){if(file.type==="image/jpeg"&&file.size<=4*1024*1024)done(file);else no(new Error("not a photo"));}
+    var url,img;
+    try{url=URL.createObjectURL(file);}catch(e){plain();return;}
+    img=new Image();
+    img.onload=function(){
+      try{
+        var w=img.naturalWidth,h=img.naturalHeight,k=Math.min(1,1600/Math.max(w,h)),c=document.createElement("canvas");
+        c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
+        c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function(b){if(b)done(b);else plain();},"image/jpeg",0.82);
+      }catch(e){plain();}
+    };
+    img.onerror=function(){try{URL.revokeObjectURL(url);}catch(e){}no(new Error("not a photo"));};
+    img.src=url;
+  });
+}
+function uploadDoc(kind,file){
+  if(!file||S.docUp||DOCS.indexOf(kind)<0||!S.user)return;
+  if(file.type&&file.type.indexOf("image/")!==0){toast(t("doc.bad"));return;}
+  S.docUp=kind;render();
+  function end(msg){S.docUp=null;if(msg)toast(msg);if(S.view==="dhome")render();}
+  shrink(file).then(function(blob){
+    return sb.storage.from("driver-docs").upload(S.user.id+"/"+kind+".jpg",blob,{upsert:true,contentType:"image/jpeg",cacheControl:"0"}).then(function(res){
+      if(res&&res.error)throw res.error;
+      return sb.rpc("driver_doc_saved",{p_kind:kind});
+    }).then(function(res){
+      if(res&&res.error)throw res.error;
+      S.docs[kind]=true;
+      if(res&&res.data&&res.data.id)S.driver=res.data;
+      end(null);
+    }).then(null,function(){end(t("doc.fail"));});
+  },function(){end(t("doc.bad"));});
+}
 function viewDJob(){
   var r=S.ride,st,btn,h="";
   if(r.status==="accepted"){st=["d.to",""];btn="d.to.btn";}
@@ -1880,7 +1977,7 @@ function afterLogin(user){
       /* a passenger's rides booked for later wait on the side until their time comes */
       if(p.role!=="driver"){S.booked=rows.filter(isBooked);rows=rows.filter(function(x){return !isBooked(x);});S.booked=S.booked.concat(rows.slice(1));}
       S.ride=rows.length?rows[0]:null;S.ready=true;
-      loadFares(true);loadFee();
+      loadFares(true);loadFee();loadDocs();
       listen();startGps();home();
       if(isDriver()&&S.driver&&S.driver.is_online&&!S.ride)loadOpen();
     });
@@ -1900,6 +1997,7 @@ function toLogin(){
   S.user=null;S.profile=null;S.driver=null;S.ride=null;S.ready=false;S.last=null;S.from=null;S.to=null;S.pin=null;
   S.open=[];S.openKey="";S.msg=null;S.authMode="login";S.view="auth";S.gq="";S.gres=null;S.gbusy=false;S.gerr=false;
   S.promo=null;S.later=false;S.whenVal="";S.booked=[];S.feeOwed=0;S.sure=false;S.stmt=null;S.chat=[];S.unread=0;S.sos=false;S.rec=null;
+  S.docs={};S.docUp=null;
   render();keepAwake();
 }
 /* Log out on this device only: the same account stays logged in on other phones. */
@@ -1969,7 +2067,7 @@ function tick(){
     liveText();loadChat(false);
   }
   else if(isDriver()&&S.driver&&S.driver.is_online&&S.view==="dhome")loadOpen();
-  bookedTick();
+  bookedTick();docsTick();
   nativeSync();nativeWatch();
 }
 function loadList(){
@@ -2012,6 +2110,8 @@ sheet.addEventListener("input",function(ev){
   if(ev.target.id==="f_when"){S.whenVal=ev.target.value;keepRender();}
 });
 sheet.addEventListener("change",function(ev){
+  var kind=ev.target.getAttribute&&ev.target.getAttribute("data-doc");
+  if(kind){uploadDoc(kind,ev.target.files&&ev.target.files[0]);return;}
   if(ev.target.id==="f_when"&&S.whenVal!==ev.target.value){S.whenVal=ev.target.value;keepRender();}
 });
 sheet.addEventListener("keydown",function(ev){
