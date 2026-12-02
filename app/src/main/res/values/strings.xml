@@ -4,6 +4,10 @@
     <string name="share_channel">Sharing your position</string>
     <string name="note_title">Caocao Car Team</string>
     <string name="note_text">Sharing your position with the passenger</string>
+    <string name="watch_channel">Staying online</string>
+    <string name="watch_text">Watching for news while the app is closed</string>
+    <string name="ring_channel">New ride requests</string>
+    <string name="news_channel">Ride updates</string>
     <string name="offline_title">Can\'t reach Caocao Car Team</string>
     <string name="offline_text">Check your internet connection, then try again.</string>
     <string name="offline_retry">Try again</string>

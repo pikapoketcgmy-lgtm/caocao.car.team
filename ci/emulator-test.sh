@@ -4,6 +4,7 @@
 #   2. Android asks the driver for location, and the page's own GPS works once allowed,
 #   3. the page can reach the app's helper (CaocaoNative),
 #   4. sharing keeps reading GPS and calling the database with the app in the background and the screen off,
+#   4b. watching for new ride requests keeps going in the background, and the ringing notification shows,
 #   5. the app file published on the website is signed with the company's key, installs and opens.
 # It also reports whether Google accepts the website's map key on the address the website is at.
 # It has no real driver login, so the database answers "not allowed" (401). That still proves the whole path.
@@ -134,6 +135,34 @@ sleep 3
 st=$(js 'CaocaoNative.status()'); echo "status after stop: $st"
 echo "$st" | grep -q '"running":false' || bad "sharing did not stop"
 adb exec-out screencap -p > shot-5-after.png
+
+say "7a. watching for new ride requests with the app out of sight"
+echo "notifications allowed: $(js 'String(CaocaoNative.canNotify())'), helper version: $(js 'String(CaocaoNative.version())')"
+before=$(js 'String(window.__asked)')
+js "CaocaoNative.startWatch(JSON.stringify({mode:'wait',token:'not-a-real-login',key:'$KEY',title:'Test',text:'Waiting test',texts:{new:['New ride request','Tap to open']}})); 'asked'"
+sleep 4
+st=$(js 'CaocaoNative.watchStatus()'); echo "watching in front: $st"
+echo "$st" | grep -q '"running":true' || bad "watching did not start"
+adb shell input keyevent KEYCODE_HOME
+sleep 14
+adb shell dumpsys activity services $PKG | grep -E "ServiceRecord|isForeground=|types=" | head -6
+adb shell dumpsys activity services $PKG | grep -q "WatchService" || bad "the watching service is not running in the background"
+after=$(js 'String(window.__asked)'); echo "times the app asked the page for a login: $before -> $after"
+[ "${after:-0}" -gt "${before:-0}" ] 2>/dev/null || bad "watching did not call the database in the background"
+echo "test ring: $(js 'String(CaocaoNative.testAlert())')"
+sleep 2
+adb shell dumpsys notification --noredact > notes.txt
+grep -E "NotificationRecord.*pkg=$PKG" notes.txt | head -5
+grep -q "channel=requests" notes.txt || grep -q "pkg=$PKG.* id=10 " notes.txt || bad "the ringing notification for a new request did not show"
+adb exec-out screencap -p > shot-6-ring.png
+adb shell am start -W -n $PKG/.MainActivity >/dev/null
+sleep 3
+adb shell dumpsys notification --noredact > notes.txt
+if grep -q "pkg=$PKG.* id=10 " notes.txt; then bad "the ringing did not stop when the app was opened"; fi
+js 'CaocaoNative.stopWatch(); "asked to stop"'
+sleep 2
+st=$(js 'CaocaoNative.watchStatus()'); echo "watching after stop: $st"
+echo "$st" | grep -q '"running":false' || bad "watching did not stop"
 
 say "7b. does Google accept the website's map key on this address? (for the owner to know; not an app fault)"
 js 'location.href = new URL("driver/", location.href).href; "opening the page for drivers, which has no map of its own"'

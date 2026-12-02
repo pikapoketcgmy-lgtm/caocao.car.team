@@ -4,6 +4,10 @@
     <string name="share_channel">位置分享</string>
     <string name="note_title">曹操车队</string>
     <string name="note_text">正在与乘客分享你的位置</string>
+    <string name="watch_channel">保持在线</string>
+    <string name="watch_text">应用关闭时继续为你留意</string>
+    <string name="ring_channel">新订单</string>
+    <string name="news_channel">行程消息</string>
     <string name="offline_title">连不上曹操车队</string>
     <string name="offline_text">请检查网络连接，然后再试一次。</string>
     <string name="offline_retry">再试一次</string>

@@ -26,12 +26,6 @@ import android.util.Log;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
@@ -44,8 +38,6 @@ import java.util.Locale;
  */
 public class ShareService extends Service {
     private static final String TAG = MainActivity.TAG;
-    /** Positions only ever go to the company's own database. */
-    private static final String DATABASE = "https://wxdvzqgewrtotnxkjwkx.supabase.co";
     private static final String CHANNEL = "share";
     private static final int NOTE = 1;
     private static final long LONGEST = 6 * 60 * 60 * 1000L;        // no ride lasts longer: stop by then whatever happens
@@ -55,6 +47,7 @@ public class ShareService extends Service {
 
     private volatile String token, key, ride;
     private String title, text;
+    private volatile String goneTitle, goneText;     // what to tell the driver if the passenger cancels
     private HandlerThread thread;
     private Handler worker;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -99,6 +92,8 @@ public class ShareService extends Service {
         String newKey = intent == null ? null : intent.getStringExtra("key");
         title = textOr(intent, "title", getString(R.string.note_title));
         text = textOr(intent, "text", getString(R.string.note_text));
+        goneTitle = intent == null ? null : intent.getStringExtra("goneTitle");
+        goneText = intent == null ? null : intent.getStringExtra("goneText");
         // Android insists on the notification straight away, whatever happens next
         boolean shown = goForeground();
         if (!shown || newRide == null || newToken == null || newKey == null) {
@@ -245,7 +240,7 @@ public class ShareService extends Service {
                 return;
             }
             send();
-            if (now - checkedAt > 60000) {
+            if (now - checkedAt > 15000) {
                 checkedAt = now;
                 if (!rideStillOn()) {
                     finish("the ride is over");
@@ -301,6 +296,8 @@ public class ShareService extends Service {
         }
         if (code != 200) return true;
         String s = answer.toString();
+        // the passenger cancelled while the driver was not looking at the app: say so out loud
+        if (s.contains("\"cancelled\"") && goneTitle != null && !MainActivity.visible) Alerts.show(this, false, goneTitle, goneText == null ? "" : goneText);
         return s.contains("\"accepted\"") || s.contains("\"arrived\"") || s.contains("\"in_trip\"");
     }
 
@@ -310,44 +307,8 @@ public class ShareService extends Service {
         MainActivity.wakePage();
     }
 
-    /** One request to the database. Returns the HTTP status, or 0 when the network failed. */
     private int call(String method, String path, String body, StringBuilder answer) {
-        HttpURLConnection c = null;
-        try {
-            c = (HttpURLConnection) new URL(DATABASE + path).openConnection();
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(8000);
-            c.setRequestMethod(method);
-            c.setRequestProperty("apikey", key);
-            c.setRequestProperty("Authorization", "Bearer " + token);
-            c.setRequestProperty("Accept", "application/json");
-            if (body != null) {
-                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-                c.setDoOutput(true);
-                c.setRequestProperty("Content-Type", "application/json");
-                c.setFixedLengthStreamingMode(bytes.length);
-                try (OutputStream os = c.getOutputStream()) {
-                    os.write(bytes);
-                }
-            }
-            int code = c.getResponseCode();
-            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-            if (in != null) {
-                try (InputStream stream = in) {
-                    byte[] buf = new byte[2048];
-                    int n, total = 0;
-                    while (total < 16384 && (n = stream.read(buf)) > 0) {
-                        if (answer != null) answer.append(new String(buf, 0, n, StandardCharsets.UTF_8));
-                        total += n;
-                    }
-                }
-            }
-            return code;
-        } catch (IOException | RuntimeException e) {
-            return 0;
-        } finally {
-            if (c != null) c.disconnect();
-        }
+        return Db.call(key, token, method, path, body, answer);
     }
 
     private void finish(final String why) {
@@ -381,6 +342,8 @@ public class ShareService extends Service {
         if (s == null || r == null || !r.equals(s.ride) || !s.listening) return false;
         s.token = share.getStringExtra("token");
         s.key = share.getStringExtra("key");
+        s.goneTitle = share.getStringExtra("goneTitle");
+        s.goneText = share.getStringExtra("goneText");
         return true;
     }
 

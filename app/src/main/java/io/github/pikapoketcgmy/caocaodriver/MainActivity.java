@@ -44,6 +44,8 @@ public class MainActivity extends Activity {
     private static final int ASK_NOTIFY = 2;
 
     private static volatile MainActivity current;
+    /** True while the app is on screen. Then the page makes the alert sounds itself and the watching service stays quiet. */
+    static volatile boolean visible;
 
     private WebView web;
     private boolean pageGone;
@@ -74,6 +76,7 @@ public class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);            // the website keeps the login here
         settings.setGeolocationEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);      // the page may ring for a new request without a tap first
         settings.setSupportMultipleWindows(false);
         settings.setUserAgentString(settings.getUserAgentString() + " CaocaoDriver/1");
         // keep the page alive while the app is in the background, so it can renew the login for the sharing service
@@ -83,6 +86,20 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new Prompts());
 
         if (saved == null || web.restoreState(saved) == null) web.loadUrl(SITE);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+        Alerts.clear(this, Alerts.NEW_RIDE);        // the driver is looking: stop ringing
+        Alerts.clear(this, Alerts.RIDE_NEWS);
+    }
+
+    @Override
+    protected void onStop() {
+        visible = false;
+        super.onStop();
     }
 
     @Override
@@ -235,6 +252,7 @@ public class MainActivity extends Activity {
             answerLocation(hasLocation());
         } else if (code == ASK_NOTIFY) {
             ShareService.showAgain();       // the notification was put up before the driver allowed notifications
+            WatchService.showAgain();
         }
     }
 
@@ -277,7 +295,47 @@ public class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface
         public int version() {
-            return 1;
+            return 2;
+        }
+
+        /** Watch for new ride requests (a waiting driver) or for news of one ride (a passenger) while the app is out of sight. Asked again every few seconds with a fresh login. */
+        @JavascriptInterface
+        public void startWatch(final String json) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    onStartWatch(json);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stopWatch() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    WatchService.stop(MainActivity.this);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String watchStatus() {
+            return WatchService.status();
+        }
+
+        /** Test builds only: ring as for a new request, so the automatic test can check that it shows. */
+        @JavascriptInterface
+        public boolean testAlert() {
+            if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return false;
+            Alerts.show(MainActivity.this, true, "Test request", "Test only");
+            return true;
+        }
+
+        /** False when the phone's settings have notifications switched off for this app. */
+        @JavascriptInterface
+        public boolean canNotify() {
+            return Alerts.allowed(MainActivity.this);
         }
 
         /** Share the driver's position for this ride, also while the phone is locked. Asked again every few seconds with a fresh login. */
@@ -325,7 +383,10 @@ public class MainActivity extends Activity {
             JSONObject o = new JSONObject(json);
             String token = o.optString("token"), key = o.optString("key"), ride = o.optString("ride");
             if (token.isEmpty() || key.isEmpty() || !ride.matches("[0-9a-fA-F-]{36}")) return;
+            org.json.JSONArray gone = o.optJSONArray("gone");
             Intent share = new Intent(this, ShareService.class)
+                    .putExtra("goneTitle", gone == null ? null : gone.optString(0))
+                    .putExtra("goneText", gone == null ? null : gone.optString(1))
                     .putExtra("token", token)
                     .putExtra("key", key)
                     .putExtra("ride", ride)
@@ -343,12 +404,35 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void onStartWatch(String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            String token = o.optString("token"), key = o.optString("key"), mode = o.optString("mode"), ride = o.optString("ride");
+            boolean wait = "wait".equals(mode), one = "ride".equals(mode) && ride.matches("[0-9a-fA-F-]{36}");
+            if (token.isEmpty() || key.isEmpty() || !(wait || one)) return;
+            JSONObject texts = o.optJSONObject("texts");
+            Intent watch = new Intent(this, WatchService.class)
+                    .putExtra("token", token)
+                    .putExtra("key", key)
+                    .putExtra("mode", mode)
+                    .putExtra("title", o.optString("title", getString(R.string.note_title)))
+                    .putExtra("text", o.optString("text", getString(R.string.watch_text)))
+                    .putExtra("texts", texts == null ? "{}" : texts.toString());
+            if (one) watch.putExtra("ride", ride).putExtra("status", o.optString("status"));
+            if (WatchService.refresh(watch)) return;        // watching this already: it only needed the fresh login
+            if (!visible || !hasLocation()) return;         // Android only lets it begin with the app on screen and location allowed; the page asks again
+            startShare(watch);
+        } catch (Exception e) {
+            Log.w(TAG, "could not read what to watch from the page: " + e);
+        }
+    }
+
     private void startShare(Intent share) {
         try {
             startForegroundService(share);
         } catch (RuntimeException e) {
-            // Android does not let sharing begin while the app is in the background; the page asks again when it is back
-            Log.w(TAG, "sharing could not start now: " + e);
+            // Android does not let this begin while the app is in the background; the page asks again when it is back
+            Log.w(TAG, "the background service could not start now: " + e);
             return;
         }
         if (Build.VERSION.SDK_INT >= 33 && !askedNotify && !asking
