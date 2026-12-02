@@ -66,7 +66,7 @@ echo "user agent: $(js 'navigator.userAgent')"
 say "2. the page can reach the app; nothing is allowed yet"
 bridge=$(js 'typeof CaocaoNative + " version " + CaocaoNative.version() + " " + CaocaoNative.status()')
 echo "bridge: $bridge"
-echo "$bridge" | grep -q 'object version 1 {"running":false,"perm":false}' || bad "the helper is missing or gave an unexpected answer"
+echo "$bridge" | grep -q 'object version 2 {"running":false,"perm":false}' || bad "the helper is missing or gave an unexpected answer"
 mark=$(js 'document.documentElement.getAttribute("data-app") + " " + typeof window.caocaoNativeWake + " " + typeof CaocaoNative.startRide + " " + typeof CaocaoNative.status + " " + typeof CaocaoNative.keepScreenOn')
 echo "the website inside the app: $mark"
 [ "$mark" = "android function function function function" ] || bad "the website did not recognise that it is inside the app"

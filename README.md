@@ -86,3 +86,11 @@ Not published yet. Apple only lets members of its developer program hand apps to
 Once the company is a member: register the app's name (bundle ID `io.github.pikapoketcgmy.caocaodriver`) in
 App Store Connect, sign and upload a build, and invite the drivers through TestFlight.
 No Apple certificate, key or password belongs in this repository.
+
+## Alerts (Android, from version 1.2)
+
+`WatchService.java` keeps watch while the app is out of sight. The page asks for it with `CaocaoNative.startWatch`:
+for a driver who is online with no ride (rings like a call when a new request appears), and for a passenger with a
+ride going (driver accepted, arrived, cancelled). `Alerts.java` holds the notifications. With the app on screen the
+page makes the sounds itself and the service stays quiet. It needs location allowed (Android's rule for this kind of
+background service) and notifications allowed for the app.
