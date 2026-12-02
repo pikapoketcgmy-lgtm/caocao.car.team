@@ -15,7 +15,10 @@ import android.text.TextUtils;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.content.ContentValues;
+import android.provider.MediaStore;
 import android.webkit.GeolocationPermissions;
+import android.webkit.ValueCallback;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
@@ -287,6 +290,78 @@ public class MainActivity extends Activity {
         public void onGeolocationPermissionsHidePrompt() {
             geoCallback = null;
         }
+
+        /** The page asks for a photo (a driver's IC, licence, car): offer the phone's own photo chooser, and its camera. */
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            if (fileCallback != null) fileCallback.onReceiveValue(null);
+            fileCallback = callback;
+            cameraShot = null;
+            Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+            Intent chooser = Intent.createChooser(pick, getString(R.string.photo_title));
+            // Taking a new photo: on Android 10 and newer the camera can save into the phone's gallery with no extra permission
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Images.Media.DISPLAY_NAME, "caocao-" + System.currentTimeMillis() + ".jpg");
+                    v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                    cameraShot = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                    if (cameraShot != null) {
+                        Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, cameraShot)
+                                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
+                    }
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "no camera choice: " + e);
+                    cameraShot = null;
+                }
+            }
+            try {
+                startActivityForResult(chooser, PICK_PHOTO);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "could not open the photo chooser: " + e);
+                dropCameraShot();
+                fileCallback = null;
+                return false;
+            }
+            return true;
+        }
+    }
+
+    private static final int PICK_PHOTO = 3;
+    private ValueCallback<Uri[]> fileCallback;
+    private Uri cameraShot;
+
+    /** Remove the empty gallery entry made for a camera photo that was never taken. */
+    private void dropCameraShot() {
+        if (cameraShot == null) return;
+        try {
+            getContentResolver().delete(cameraShot, null, null);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "could not remove the unused photo entry: " + e);
+        }
+        cameraShot = null;
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_PHOTO) return;
+        ValueCallback<Uri[]> callback = fileCallback;
+        fileCallback = null;
+        Uri[] chosen = null;
+        if (result == RESULT_OK) {
+            if (data != null && data.getData() != null) {
+                chosen = new Uri[]{data.getData()};          // picked from the gallery or files
+                dropCameraShot();
+            } else if (cameraShot != null) {
+                chosen = new Uri[]{cameraShot};              // taken with the camera just now
+                cameraShot = null;
+            }
+        } else {
+            dropCameraShot();
+        }
+        if (callback != null) callback.onReceiveValue(chosen);
     }
 
     // ---------- What the website can ask of this app ----------
@@ -295,7 +370,7 @@ public class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface
         public int version() {
-            return 2;
+            return 3;
         }
 
         /** Watch for new ride requests (a waiting driver) or for news of one ride (a passenger) while the app is out of sight. Asked again every few seconds with a fresh login. */

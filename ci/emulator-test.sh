@@ -66,7 +66,7 @@ echo "user agent: $(js 'navigator.userAgent')"
 say "2. the page can reach the app; nothing is allowed yet"
 bridge=$(js 'typeof CaocaoNative + " version " + CaocaoNative.version() + " " + CaocaoNative.status()')
 echo "bridge: $bridge"
-echo "$bridge" | grep -q 'object version 2 {"running":false,"perm":false}' || bad "the helper is missing or gave an unexpected answer"
+echo "$bridge" | grep -q 'object version 3 {"running":false,"perm":false}' || bad "the helper is missing or gave an unexpected answer"
 mark=$(js 'document.documentElement.getAttribute("data-app") + " " + typeof window.caocaoNativeWake + " " + typeof CaocaoNative.startRide + " " + typeof CaocaoNative.status + " " + typeof CaocaoNative.keepScreenOn')
 echo "the website inside the app: $mark"
 [ "$mark" = "android function function function function" ] || bad "the website did not recognise that it is inside the app"
@@ -163,6 +163,20 @@ js 'CaocaoNative.stopWatch(); "asked to stop"'
 sleep 2
 st=$(js 'CaocaoNative.watchStatus()'); echo "watching after stop: $st"
 echo "$st" | grep -q '"running":false' || bad "watching did not stop"
+
+say "7c. choosing a photo (a driver's IC, licence, car)"
+js "var i=document.createElement('input');i.type='file';i.accept='image/*';i.id='ciPhoto';i.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483647;opacity:.01';document.body.appendChild(i);'added'"
+size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); adb shell input tap $(( ${size%x*} / 2 )) $(( ${size#*x} / 2 ))
+sleep 4
+top=$(adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -1); echo "on top after tapping the photo box: $top"
+adb exec-out screencap -p > shot-7-photo.png
+echo "$top" | grep -q "$PKG/.MainActivity" && bad "tapping a photo box did not open the phone's photo chooser"
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+top=$(adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -1)
+echo "$top" | grep -q "$PKG/.MainActivity" || { adb shell input keyevent KEYCODE_BACK; sleep 2; }
+adb shell pidof $PKG >/dev/null || bad "the app died after the photo chooser was closed"
+echo "page after closing the chooser without a photo: $(js "var i=document.getElementById('ciPhoto'),n=i.files.length;i.remove();'files chosen: '+n")"
 
 say "7b. does Google accept the website's map key on this address? (for the owner to know; not an app fault)"
 js 'location.href = new URL("driver/", location.href).href; "opening the page for drivers, which has no map of its own"'
