@@ -427,6 +427,16 @@ var T={
   "veh.lux":["豪华车","Premium"],
   "veh.lux.d":["4 座 · 更舒适","4 seats · more comfort"],
 
+  "n.new":["有新订单","New ride request"],
+  "n.new.p":["点开查看并接单","Tap to open and accept"],
+  "n.accepted":["司机已接单，正在过来","Your driver is on the way"],
+  "n.arrived":["司机已到上车点","Your driver has arrived"],
+  "n.cancelled":["行程已取消","The ride was cancelled"],
+  "n.open":["点开查看","Tap to open"],
+  "n.wait":["在线中，有新订单会响铃","Online. New rides will ring."],
+  "n.watch":["正在留意你的行程","Watching your ride for you"],
+  "n.off":["这个应用的通知被关掉了，手机锁屏时新订单不会响铃。请到手机设置打开通知。","Notifications are turned off for this app, so new rides won't ring while the phone is locked. Turn them on in your phone's settings."],
+  "t.arrived":["司机已到上车点","Your driver has arrived"],
   "t.accepted":["司机已接单","A driver accepted your ride"],
   "t.pcancel":["乘客取消了订单","The passenger cancelled the ride"],
   "t.dcancel":["司机取消了订单，请重新叫车","The driver cancelled. Please book again."],
@@ -1067,11 +1077,80 @@ function nativeSync(){
     return s&&s.access_token?longLogin(s):null;
   }).then(function(s){
     if(!s||!s.access_token||nativeRide!==id)return;
-    try{NATIVE.startRide(JSON.stringify({token:s.access_token,key:SB_KEY,ride:id,title:t("brand.name"),text:t("d.note")}));}catch(e){}
+    try{NATIVE.startRide(JSON.stringify({token:s.access_token,key:SB_KEY,ride:id,title:t("brand.name"),text:t("d.note"),gone:[t("t.pcancel"),t("n.open")]}));}catch(e){}
   },function(){});
 }
 /* The app calls this when its login has run out or soon will. */
-window.caocaoNativeWake=function(){return nativeSync();};
+window.caocaoNativeWake=function(){nativeWatch();return nativeSync();};
+/* ---------- Alerts ----------
+   A sound and a buzz for the moments that must not be missed: a new request for a driver, and for a passenger the
+   driver accepting, arriving or cancelling. With the page on screen it makes them itself. Inside the Android app, the
+   app takes over once the page is out of sight (phone locked, another app in front) and shows a notification that rings. */
+var audio=null,heard={},heardAny=false;
+function audioCtx(){
+  if(audio)return audio;
+  try{var C=window.AudioContext||window.webkitAudioContext;audio=C?new C():null;}catch(e){audio=null;}
+  return audio;
+}
+/* Phones only let a page make sound after the first tap: wake the sound on it. */
+function wakeAudio(){var a=audioCtx();if(a&&a.state==="suspended"&&a.resume){try{a.resume();}catch(e){}}}
+function beep(a,at,hz,len){
+  var o=a.createOscillator(),g=a.createGain();
+  o.type="sine";o.frequency.value=hz;
+  g.gain.setValueAtTime(0.0001,at);g.gain.exponentialRampToValueAtTime(0.5,at+0.02);g.gain.exponentialRampToValueAtTime(0.0001,at+len);
+  o.connect(g);g.connect(a.destination);o.start(at);o.stop(at+len+0.02);
+}
+function appWatches(){return !!(NATIVE&&typeof NATIVE.startWatch==="function");}
+/* kind: "new" (a request for a driver) rings longest; the others are a short double tone. */
+function ping(kind){
+  var a,t0,i,tones;
+  window.caocaoPings=(window.caocaoPings||[]).concat(kind).slice(-20);      /* for the automatic tests */
+  if(document.hidden&&appWatches())return;                                  /* the app is doing it */
+  try{if(navigator.vibrate)navigator.vibrate(kind==="new"?[300,150,300,150,300,150,600]:[250,120,250]);}catch(e){}
+  a=audioCtx();
+  if(!a)return;
+  wakeAudio();
+  try{
+    t0=a.currentTime+0.05;
+    tones=kind==="new"?[660,880,1100,660,880,1100,660,880,1100]:kind==="cancelled"?[660,440]:[880,1100];
+    for(i=0;i<tones.length;i++)beep(a,t0+i*0.22+(kind==="new"?Math.floor(i/3)*0.35:0),tones[i],0.18);
+  }catch(e){}
+}
+/* The driver's list of open requests has been read: ring for any that were not there before. */
+function hearOpen(rows){
+  var now={},fresh=false;
+  rows.forEach(function(r){now[r.id]=1;if(!heard[r.id])fresh=true;});
+  heard=now;
+  if(fresh)ping("new");
+}
+/* Have the Android app watch while the page is out of sight: for new requests while a driver waits, and for
+   what happens to a passenger's ride. Called often, like nativeSync: each call hands the app a fresh login. */
+var watchKey="";
+function nativeWatch(){
+  if(!appWatches())return null;
+  var want=null,key;
+  if(sb&&S.user&&S.profile&&S.ready){
+    if(isDriver()){if(!S.ride&&S.driver&&S.driver.is_online)want={mode:"wait",text:t("n.wait")};}
+    else if(S.ride&&ACTIVE.indexOf(S.ride.status)>=0)want={mode:"ride",ride:S.ride.id,status:S.ride.status,text:t("n.watch")};
+  }
+  if(!want){
+    if(!(S.view==="auth"||(S.user&&S.profile&&S.ready)))return null;
+    if(watchKey!=="-"){watchKey="-";try{NATIVE.stopWatch();}catch(e){}}
+    return null;
+  }
+  key=want.mode+(want.ride||"");watchKey=key;
+  return sb.auth.getSession().then(function(res){
+    var s=res&&res.data&&res.data.session;
+    if(!s||!s.access_token||watchKey!==key)return;
+    want.token=s.access_token;want.key=SB_KEY;want.title=t("brand.name");
+    want.texts={"new":[t("n.new"),t("n.new.p")],accepted:[t("n.accepted"),t("n.open")],arrived:[t("n.arrived"),t("n.open")],cancelled:[t("n.cancelled"),t("n.open")]};
+    try{NATIVE.startWatch(JSON.stringify(want));}catch(e){}
+  },function(){});
+}
+/* True only when the app says notifications are switched off for it. */
+function alertsOff(){
+  try{return appWatches()&&typeof NATIVE.canNotify==="function"&&NATIVE.canNotify()===false;}catch(e){return false;}
+}
 /* Android drivers using a browser are pointed to the driver app. */
 function appNote(){
   if(NATIVE||!/Android/i.test(navigator.userAgent||""))return "";
@@ -1389,6 +1468,7 @@ function dHomeBody(){
   }
   h+='<div class="row"><h2 class="grow"><span class="on-dot"></span>'+t("d.wait")+'</h2><button class="chip" type="button" data-act="offline">'+t("d.off")+'</button></div>';
   h+=gpsNote();
+  if(alertsOff())h+='<p class="sub warn">'+t("n.off")+'</p>';
   if(!S.open.length)return h+'<div class="center"><div class="pulse"></div><p class="sub">'+t("d.none")+'</p></div>';
   S.open.forEach(function(r){
     var away=S.me?' · '+t("d.fromyou",t("u.km",km(S.me,pickOf(r)).toFixed(1))):'';
@@ -1454,7 +1534,7 @@ function render(){
   loc.hidden=!(E&&S.user&&S.profile);
   for(i=0;i<lbs.length;i++)lbs[i].setAttribute("aria-pressed",String((lbs[i].getAttribute("data-lang")==="en")===(L===1)));
   mapSync(changed);
-  nativeSync();
+  nativeSync();nativeWatch();
 }
 /* Redraw the screen without losing what the person has typed. */
 function keepRender(){
@@ -1541,14 +1621,17 @@ function refreshRide(){
     }
     S.ride=r;
     if(r.status==="cancelled"){
-      toast(t(isDriver()?"t.pcancel":"t.dcancel"));
+      toast(t(isDriver()?"t.pcancel":"t.dcancel"));ping("cancelled");
       S.ride=null;home();if(isDriver())loadOpen();
     }else if(r.status==="completed"){
       S.last=r;S.ride=null;S.rating=0;S.tip=0;
       S.view=isDriver()?"ddone":"pdone";
       render();keepAwake();
     }else{
-      if(r.status==="accepted"&&!isDriver())toast(t("t.accepted"));
+      if(!isDriver()){
+        if(r.status==="accepted"){toast(t("t.accepted"));ping("accepted");}
+        else if(r.status==="arrived"){toast(t("t.arrived"));ping("arrived");}
+      }
       home();
     }
   });
@@ -1559,6 +1642,7 @@ function loadOpen(){
     var rows=res.data,me=S.me;
     if(me)rows.sort(function(x,y){return gap(me,pickOf(x))-gap(me,pickOf(y));});   /* nearest pickup first */
     var key=rows.map(function(r){return r.id;}).join(",")+"|"+(me?me.lat.toFixed(3)+","+me.lng.toFixed(3):"");
+    hearOpen(rows);
     if(key===S.openKey&&S.view==="dhome")return;
     S.open=rows;S.openKey=key;
     if(S.view==="dhome")render();
@@ -1575,7 +1659,7 @@ function tick(){
     liveText();
   }
   else if(isDriver()&&S.driver&&S.driver.is_online&&S.view==="dhome")loadOpen();
-  nativeSync();
+  nativeSync();nativeWatch();
 }
 function loadList(){
   var col=isDriver()?"driver_id":"passenger_id";
@@ -1754,6 +1838,8 @@ document.getElementById("locBtn").addEventListener("click",function(){
   if(S.me&&E)E.fit([S.me]);
   else{clearWatch();startGps();toast(t("gps.wait"));}
 });
+document.addEventListener("pointerdown",wakeAudio,true);
+document.addEventListener("keydown",wakeAudio,true);
 document.addEventListener("visibilitychange",function(){
   if(document.visibilityState==="visible"){keepAwake();tick();}
 });
