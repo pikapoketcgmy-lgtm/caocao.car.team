@@ -306,12 +306,12 @@ var T={
   "l.privacy":["隐私政策","Privacy policy"],
   "f.email.ph":["例如 012 345 6789","e.g. 012 345 6789"],
   "f.pass":["密码","Password"],
-  "f.pass.new":["密码（至少 6 个字）","Password (at least 6 characters)"],
+  "f.pass.new":["密码（至少 8 位，要有字母和数字）","Password (8 or more, with a letter and a number)"],
   "m.need":["请输入手机号码（或电邮）和密码","Enter your phone number (or email) and password"],
   "m.badid":["这个手机号码看起来不对。请这样输入：012 345 6789","That phone number doesn't look right. Type it like this: 012 345 6789"],
   "m.phoneoff":["暂时还不能用手机号码注册，请先用电邮注册。","Signing up with a phone number isn't switched on yet. Please use your email for now."],
   "m.name":["请输入名字","Enter your name"],
-  "m.short":["密码至少要 6 个字","Password must be at least 6 characters"],
+  "m.short":["密码至少要 8 位，并且要有字母和数字","Password needs at least 8 characters, with a letter and a number"],
   "m.car":["司机请填写车型和车牌","Drivers must enter a car model and plate number"],
   "m.confirm":["注册成功。请到电邮信箱点确认链接，然后回来这里登录。","Account created. Open the confirmation link in your email, then come back here and log in."],
   "m.noprofile":["找不到你的账号资料，请重新注册或联系客服","We couldn't find your account details. Sign up again or contact support."],
@@ -453,7 +453,7 @@ var T={
   "t.arrived":["司机已到上车点","Your driver has arrived"],
   "auth.forgot":["忘记密码？请发电邮到 {0}，我们会帮你重设。","Forgot your password? Email {0} and we'll reset it for you."],
   "pw.h":["更改密码","Change password"],
-  "pw.new":["新密码（至少 6 位）","New password (at least 6 characters)"],
+  "pw.new":["新密码（至少 8 位，要有字母和数字）","New password (8 or more, with a letter and a number)"],
   "pw.again":["再输入一次","Type it again"],
   "pw.save":["保存新密码","Save new password"],
   "pw.diff":["两次输入的密码不一样。","The two passwords are not the same."],
@@ -2138,6 +2138,8 @@ function loadList(){
    +60 12 345 6789, 60123456789. A number from abroad starts with + and its country code.
    Returns {email, phone} (phone is null for an email address), or null when it is not a usable number. */
 var PHONE_MAIL="@caocaocarteam.com";
+/* A new password needs 8 or more characters with a letter and a number in it. (Passwords made before this rule still log in.) */
+function weakPass(p){return p.length<8||!/[A-Za-z\u00C0-\uFFFF]/.test(p)||!/\d/.test(p);}
 function loginId(v){
   v=(v||"").trim();
   if(v.indexOf("@")>=0)return {email:v,phone:null};
@@ -2183,7 +2185,7 @@ sheet.addEventListener("submit",function(ev){
     ev.preventDefault();
     if(S.busy)return;
     var p1=document.getElementById("f_p1").value||"",p2=document.getElementById("f_p2").value||"";
-    if(p1.length<6){fail("m.short");return;}
+    if(weakPass(p1)){fail("m.short");return;}
     if(p1!==p2){fail("pw.diff");return;}
     S.busy=true;
     sb.auth.updateUser({password:p1}).then(function(res){
@@ -2213,7 +2215,7 @@ sheet.addEventListener("submit",function(ev){
   var name=(document.getElementById("f_name").value||"").trim(),meta={full_name:name,role:S.role};
   if(id.phone)meta.phone=id.phone;
   if(!name){fail("m.name");return;}
-  if(pass.length<6){fail("m.short");return;}
+  if(weakPass(pass)){fail("m.short");return;}
   if(S.role==="driver"){
     meta.car_model=(document.getElementById("f_car").value||"").trim();
     meta.plate=(document.getElementById("f_plate").value||"").trim().toUpperCase();
