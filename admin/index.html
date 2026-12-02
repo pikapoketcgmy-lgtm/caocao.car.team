@@ -65,6 +65,8 @@ a.btn{text-decoration:none;display:inline-block}
 .photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:var(--raise);display:block}
 form.reject{display:flex;gap:6px;flex-wrap:wrap;width:100%;margin-top:6px} form.reject input{flex:1;min-width:160px;padding:9px 10px}
 form.reject .btn{padding:9px 12px;font-size:14px}
+#human{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);z-index:2147483000}
+#human:empty{display:none}
 .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:1px}
 </style>
 </head>
@@ -77,6 +79,7 @@ form.reject .btn{padding:9px 12px;font-size:14px}
     <button id="out" class="chip" type="button" hidden>Log out</button>
   </div>
   <div id="app"><p class="muted">Loading…</p></div>
+  <div id="human"></div>
 </main>
 <script>
 (function(){
@@ -90,7 +93,46 @@ function rm(n){n=Number(n)||0;return "RM "+n.toFixed(2);}
 function r2(n){return Math.round(n*100)/100;}
 function when(t){if(!t)return "—";var d=new Date(t);return d.toLocaleDateString("en-MY",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-MY",{hour:"2-digit",minute:"2-digit"});}
 function ago(t){if(!t)return "never";var s=(Date.now()-new Date(t))/1000;if(s<90)return "just now";if(s<5400)return Math.round(s/60)+" min ago";if(s<129600)return Math.round(s/3600)+" h ago";return Math.round(s/86400)+" days ago";}
-function errText(e){return (e&&(e.message||e.error_description))||String(e||"Something went wrong");}
+function errText(e){
+  var m=(e&&(e.message||e.error_description))||String(e||"Something went wrong");
+  return /captcha/i.test(m)?"Could not confirm you are not a robot. Check your connection and try again.":m;
+}
+/* ---------- Not a robot ----------
+   Before a login or a sign-up, Cloudflare Turnstile confirms a person is there and hands back a token, which the
+   database checks. Mostly nothing shows; now and then a small box asks for a tap. If the check cannot load at all
+   the login is tried without a token, and the database decides. */
+var TS_KEY="0x4AAAAAAGcfYHdKXQGwk_a8",tsId=null,tsDone=null,tsScript=null;
+function tsLoad(){
+  if(tsScript)return tsScript;
+  tsScript=new Promise(function(done){
+    if(window.turnstile){done(true);return;}
+    var s=document.createElement("script"),over=false;
+    function end(ok){if(over)return;over=true;if(!ok)tsScript=null;done(ok);}
+    s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";s.async=true;
+    s.onload=function(){end(!!window.turnstile);};s.onerror=function(){end(false);};
+    setTimeout(function(){end(!!window.turnstile);},8000);
+    document.head.appendChild(s);
+  });
+  return tsScript;
+}
+function humanToken(){
+  if(!TS_KEY)return Promise.resolve(null);
+  return tsLoad().then(function(ok){
+    if(!ok)return null;
+    return new Promise(function(done){
+      var over=false,timer=setTimeout(function(){end(null);},90000);
+      function end(v){if(over)return;over=true;clearTimeout(timer);tsDone=null;done(v||null);}
+      tsDone=end;
+      try{
+        if(tsId===null)tsId=window.turnstile.render("#human",{sitekey:TS_KEY,theme:"dark",execution:"execute",appearance:"interaction-only",
+          callback:function(tok){if(tsDone)tsDone(tok);},"error-callback":function(){if(tsDone)tsDone(null);return true;}});
+        else window.turnstile.reset(tsId);
+        window.turnstile.execute("#human");
+      }catch(e){end(null);}
+    });
+  });
+}
+
 
 /* the same login as the app: a phone number works like a user name (see the app's loginId) */
 function loginId(v){
@@ -485,7 +527,11 @@ app.addEventListener("submit",function(ev){
   if(ev.target.id==="login"){
     var id=loginId(document.getElementById("l_id").value),pw=document.getElementById("l_pw").value;
     if(!id||!pw){S.msg={bad:true,text:"Enter your phone number (or email) and password."};render();return;}
-    sb.auth.signInWithPassword({email:id,password:pw}).then(function(res){
+    humanToken().then(function(tok){
+      var cred={email:id,password:pw};
+      if(tok)cred.options={captchaToken:tok};
+      return sb.auth.signInWithPassword(cred);
+    }).then(function(res){
       if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
       S.msg=null;start(res.data.user);
     },function(e){S.msg={bad:true,text:errText(e)};render();});

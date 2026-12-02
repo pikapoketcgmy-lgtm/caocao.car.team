@@ -167,6 +167,8 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 .owe{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--accent);border-radius:14px;padding:12px 14px}
 .owe b{font-family:var(--display);font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .trip[data-act]{cursor:pointer}
+#human{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);z-index:2147483000}
+#human:empty{display:none}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tile{border:1px solid var(--line);background:var(--raise);border-radius:14px;padding:10px 12px;min-width:0}
 .tile small{display:block;color:var(--muted);font-size:12px}
@@ -237,6 +239,7 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
     <div class="toast" id="toast" role="status"></div>
   </div>
   <section class="sheet" id="sheet" aria-live="polite"></section>
+  <div id="human"></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -536,6 +539,7 @@ var T={
   "doc.ok":["审核通过，可以上线接单了","Approved. You can go online now."],
   "doc.carline":["登记的车辆：{0} · {1}","Your car on file: {0} · {1}"],
   "t.elsewhere":["这里已登出：一个账号同一时间只能在一台设备登录。","Logged out here: an account can be logged in on one device at a time."],
+  "m.human":["无法确认你不是机器人。请检查网络后再试一次。","Could not confirm you are not a robot. Check your connection and try again."],
   "t.accepted":["司机已接单","A driver accepted your ride"],
   "t.pcancel":["乘客取消了订单","The passenger cancelled the ride"],
   "t.dcancel":["司机取消了订单，请重新叫车","The driver cancelled. Please book again."],
@@ -754,6 +758,7 @@ function errText(e){
   if(/email/i.test(m)&&/not authorized/i.test(m))return t("e.mail");
   if(/email rate limit/i.test(m))return t("e.mailrate");
   if(/fetch|network|load failed/i.test(m))return t("e.net");
+  if(/captcha/i.test(m))return t("m.human");
   if(/password/i.test(m)&&/6|short|least/i.test(m))return t("m.short");
   return m||t("e.any");   /* anything unexpected is shown as the server wrote it */
 }
@@ -2155,6 +2160,42 @@ function loginId(v){
   return {email:"tel."+d+PHONE_MAIL,phone:"+"+d};
 }
 
+/* ---------- Not a robot ----------
+   Before a login or a sign-up, Cloudflare Turnstile confirms a person is there and hands back a token, which the
+   database checks. Mostly nothing shows; now and then a small box asks for a tap. If the check cannot load at all
+   the login is tried without a token, and the database decides. */
+var TS_KEY="0x4AAAAAAGcfYHdKXQGwk_a8",tsId=null,tsDone=null,tsScript=null;
+function tsLoad(){
+  if(tsScript)return tsScript;
+  tsScript=new Promise(function(done){
+    if(window.turnstile){done(true);return;}
+    var s=document.createElement("script"),over=false;
+    function end(ok){if(over)return;over=true;if(!ok)tsScript=null;done(ok);}
+    s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";s.async=true;
+    s.onload=function(){end(!!window.turnstile);};s.onerror=function(){end(false);};
+    setTimeout(function(){end(!!window.turnstile);},8000);
+    document.head.appendChild(s);
+  });
+  return tsScript;
+}
+function humanToken(){
+  if(!TS_KEY)return Promise.resolve(null);
+  return tsLoad().then(function(ok){
+    if(!ok)return null;
+    return new Promise(function(done){
+      var over=false,timer=setTimeout(function(){end(null);},90000);
+      function end(v){if(over)return;over=true;clearTimeout(timer);tsDone=null;done(v||null);}
+      tsDone=end;
+      try{
+        if(tsId===null)tsId=window.turnstile.render("#human",{sitekey:TS_KEY,theme:"dark",execution:"execute",appearance:"interaction-only",
+          callback:function(tok){if(tsDone)tsDone(tok);},"error-callback":function(){if(tsDone)tsDone(null);return true;}});
+        else window.turnstile.reset(tsId);
+        window.turnstile.execute("#human");
+      }catch(e){end(null);}
+    });
+  });
+}
+
 /* ---------- Events ---------- */
 function fail(key){S.msg={k:key};S.msgOk=false;keepRender();}
 function failRaw(e){S.msg={e:(e&&e.message)||String(e||"")};S.msgOk=false;keepRender();}
@@ -2205,7 +2246,11 @@ sheet.addEventListener("submit",function(ev){
   var email=id.email;
   if(S.authMode==="login"){
     S.busy=true;
-    sb.auth.signInWithPassword({email:email,password:pass}).then(function(res){
+    humanToken().then(function(tok){
+      var cred={email:email,password:pass};
+      if(tok)cred.options={captchaToken:tok};
+      return sb.auth.signInWithPassword(cred);
+    }).then(function(res){
       S.busy=false;
       if(res.error){failRaw(res.error);return;}
       afterLogin(res.data.user,true);
@@ -2222,7 +2267,11 @@ sheet.addEventListener("submit",function(ev){
     if(!meta.car_model||!meta.plate){fail("m.car");return;}
   }
   S.busy=true;
-  sb.auth.signUp({email:email,password:pass,options:{data:meta}}).then(function(res){
+  humanToken().then(function(tok){
+    var o={data:meta};
+    if(tok)o.captchaToken=tok;
+    return sb.auth.signUp({email:email,password:pass,options:o});
+  }).then(function(res){
     S.busy=false;
     if(res.error){
       /* the database refuses a phone number or email that the company has not allowed back */
