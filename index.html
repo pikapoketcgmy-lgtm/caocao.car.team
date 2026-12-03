@@ -170,6 +170,23 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 .trip[data-act]{cursor:pointer}
 #human{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);z-index:2147483000}
 #human:empty{display:none}
+/* the passenger's home screen */
+.where{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--raise);border:2px solid var(--accent);border-radius:16px;padding:16px 16px;color:var(--ink)}
+.where svg{flex:none;width:22px;height:22px;color:var(--accent)}
+.where b{font-family:var(--display);font-size:20px;font-weight:700}
+.fromline{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;padding:2px 4px;color:var(--muted);font-size:13px}
+.fromline span.grow{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fromline small{flex:none;color:var(--accent);font-weight:700;font-size:12px}
+.svcs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.svc{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;min-width:0;background:var(--raise);border:1px solid var(--line);border-radius:14px;padding:12px 4px 10px;color:var(--ink)}
+.svc svg{width:40px;height:22px;color:var(--accent)}
+.svc b{font-size:12px;font-weight:700;line-height:1.2;text-align:center;overflow-wrap:anywhere}
+.wallet,.promobox{border:1px solid var(--line);background:var(--raise);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.wallet{border-color:var(--accent);background:var(--tint);flex-direction:row;align-items:center;flex-wrap:wrap}
+.wallet .grow{flex:1;min-width:120px}
+.wallet small{display:block;color:var(--muted);font-size:12px}
+.wallet b{font-family:var(--display);font-size:24px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+.promobox>b{font-size:14px}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tile{border:1px solid var(--line);background:var(--raise);border-radius:14px;padding:10px 12px;min-width:0}
 .tile small{display:block;color:var(--muted);font-size:12px}
@@ -456,6 +473,16 @@ var T={
   "n.off":["这个应用的通知被关掉了，手机锁屏时新订单不会响铃。请到手机设置打开通知。","Notifications are turned off for this app, so new rides won't ring while the phone is locked. Turn them on in your phone's settings."],
   "t.arrived":["司机已到上车点","Your driver has arrived"],
   "auth.forgot":["忘记密码？请发电邮到 {0}，我们会帮你重设。","Forgot your password? Email {0} and we'll reset it for you."],
+  "hm.hi":["您好","Hello"],
+  "hm.hi.name":["您好，{0}","Hi, {0}"],
+  "hm.credit":["乘车余额","Ride credit"],
+  "hm.where":["去哪里？","Where to?"],
+  "hm.change":["更改","Change"],
+  "hm.pick":["上车点：{0}","Pickup: {0}"],
+  "hm.recent":["最近去过","Recent places"],
+  "hm.promo":["有优惠码吗？","Have a promo code?"],
+  "hm.promo.on":["优惠码 {0} 会用在下一趟行程。","Promo {0} will be used on your next ride."],
+  "hm.home":["← 首页","← Home"],
   "set.h":["设置","Settings"],
   "set.btn":["⚙ 设置","⚙ Settings"],
   "set.name":["姓名","Name"],
@@ -1533,9 +1560,43 @@ function viewAuth(){
 }
 
 /* ---------- Views: passenger ---------- */
+/* ---------- The passenger's home screen: where to, kinds of ride, ride credit, recent places, promo code ----------
+   It shows until a destination is chosen; from then on the booking screen below takes over. */
+var LOOK='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500" fill="none" stroke="currentColor" stroke-width="2.500"/><path d="M15.500 15.500L21 21" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/></svg>';
+var CLOCK='<svg viewBox="0 0 48 24" aria-hidden="true"><circle cx="24" cy="12" r="9.500" fill="none" stroke="currentColor" stroke-width="2.500"/><path d="M24 6.500V12l4 2.500" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function viewHomeP(){
+  var a=S.from,nm=S.profile.full_name,h="",n=0;
+  h+='<div class="row"><h2 class="grow">'+(nm?t("hm.hi.name",esc(nm)):t("hm.hi"))+'</h2><button class="chip" type="button" data-act="settings">'+t("set.btn")+'</button></div>';
+  h+=gpsNote();
+  h+='<button class="where" type="button" data-act="field" data-f="to">'+LOOK+'<b>'+t("hm.where")+'</b></button>';
+  h+='<button class="fromline" type="button" data-act="field" data-f="from"><span class="dot"></span><span class="grow">'+t("hm.pick",a?esc(pName(a)):t(S.gps==="wait"?"plan.locating":"pick.from"))+'</span><small>'+t("hm.change")+'</small></button>';
+  h+='<div class="svcs">';
+  VEHS.forEach(function(x){
+    if(!canBook(x.id))return;
+    h+='<button class="svc" type="button" data-act="svc" data-v="'+x.id+'">'+CAR+'<b>'+t("veh."+x.id)+'</b></button>';
+  });
+  h+='<button class="svc" type="button" data-act="svc" data-v="later">'+CLOCK+'<b>'+t("when.later")+'</b></button></div>';
+  h+='<div class="wallet"><span class="grow"><small>'+t("hm.credit")+'</small><b>'+rm(S.credit)+'</b></span><button class="chip gold" type="button" data-act="topup">'+t("dk.top")+'</button><button class="chip" type="button" data-act="mytrips">'+t("nav.rides")+'</button></div>';
+  if(S.recent.length){
+    h+='<p class="sec">'+t("hm.recent")+'</p><div class="list">';
+    S.recent.forEach(function(p,i){
+      if(n>=3||(a&&Math.abs(a.lat-p.lat)<1e-4&&Math.abs(a.lng-p.lng)<1e-4))return;
+      n++;
+      h+='<button type="button" data-act="goto" data-i="'+i+'"><span class="dot sq"></span><span><b>'+esc(p.n?p.n[L]:(p.label||p.name))+'</b><small>'+(p.a?p.a[L]:"")+'</small></span></button>';
+    });
+    h+='</div>';
+  }
+  h+='<div class="promobox"><b>'+t("hm.promo")+'</b>';
+  if(S.promo)h+='<div class="row"><span class="sub grow">'+t("hm.promo.on",esc(S.promo.code))+'</span><button class="chip" type="button" data-act="promox">'+t("promo.x")+'</button></div>';
+  else h+='<div class="row"><input class="inl" id="f_promo" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="'+esc(t("promo.ph"))+'"><button class="chip" type="button" data-act="promo">'+t("promo.use")+'</button></div>';
+  h+='</div>';
+  if(S.feeOwed>0)h+='<p class="sub">'+t("fee.next",rm(S.feeOwed))+'</p>';
+  return h+bookedHtml()+outBtn();
+}
 function viewPlan(){
+  if(!S.to&&!S.desk)return viewHomeP();
   var a=S.from,b=S.to,q=quote(),nm=S.profile.full_name,h="";
-  h+='<div class="row"><h2 class="grow">'+(nm?t("plan.h.name",esc(nm)):t("plan.h"))+'</h2><button class="chip" type="button" data-act="settings">'+t("set.btn")+'</button></div>';
+  h+='<div class="row"><h2 class="grow">'+(nm?t("plan.h.name",esc(nm)):t("plan.h"))+'</h2><button class="chip" type="button" data-act="'+(S.desk?"settings":"clearto")+'">'+t(S.desk?"set.btn":"hm.home")+'</button></div>';
   h+=gpsNote();
   h+=creditRow();
   h+='<div class="places">';
@@ -1961,7 +2022,7 @@ function loadRecent(){
       list.push(placeAt(Number(r.dest_lat),Number(r.dest_lng))||{lat:Number(r.dest_lat),lng:Number(r.dest_lng),name:r.dest_name,label:destName(r)});
     });
     S.recent=list;
-    if(S.view==="pick")keepRender();
+    if(S.view==="pick"||(S.view==="plan"&&!S.to))keepRender();
   },function(){});
 }
 function recentHtml(){
@@ -2665,6 +2726,19 @@ sheet.addEventListener("click",function(ev){
   }
   if(act==="gps"){clearWatch();startGps();keepRender();return;}
   if(act==="veh"){S.veh=el.getAttribute("data-v");keepRender();return;}
+  /* a tile on the home screen: remember the kind of ride (or "later"), then ask where to */
+  if(act==="svc"){
+    a=el.getAttribute("data-v");
+    if(a==="later"){S.later=true;if(!S.whenVal)S.whenVal=localStamp(Date.now()+60*60000);}
+    else{S.veh=a;S.later=false;}
+    S.field="to";S.gq="";S.gres=null;S.gbusy=false;S.gerr=false;S.view="pick";render();return;
+  }
+  if(act==="goto"){
+    p=S.recent[+el.getAttribute("data-i")];if(!p)return;
+    S.to=p.n?p:{lat:p.lat,lng:p.lng,name:p.name};S.view="plan";render();return;
+  }
+  if(act==="clearto"){S.to=null;S.later=false;S.view="plan";render();return;}
+  if(act==="mytrips"){if(!S.busy)loadList();return;}
   if(act==="when"){S.later=el.getAttribute("data-w")==="later";if(S.later&&!S.whenVal)S.whenVal=localStamp(Date.now()+60*60000);keepRender();return;}
   if(act==="promo"){
     a=(document.getElementById("f_promo").value||"").trim().toUpperCase();
