@@ -672,7 +672,8 @@ var VEHS=[{id:"std",mult:1},{id:"xl",mult:1.5},{id:"lux",mult:2.1}];
 var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 var ACTIVE=["unpaid","requested","accepted","arrived","in_trip"];
 /* ways to pay online (through LinkPay); the names are the gateway's own */
-var PAYTYPES=[["tng","pay.tng"],["grabpay","pay.grabpay"],["boost","pay.boost"],["duitnow_qr","pay.duitnow"],["fpx","pay.fpx"]];
+/* GrabPay and Boost are switched off for now at the owner's wish; their texts stay for the day they come back. */
+var PAYTYPES=[["tng","pay.tng"],["duitnow_qr","pay.duitnow"],["fpx","pay.fpx"]],PAYOFF=["pay.grabpay","pay.boost"];
 var FPX_MIN=30;      /* the payment company takes no online-banking payment under RM 30 */
 var DRIVING=["accepted","arrived","in_trip"];
 
