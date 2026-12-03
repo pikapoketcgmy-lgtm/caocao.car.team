@@ -41,7 +41,7 @@ jobs:
         run: |
           flyctl ips list --app "$APP" || true
           if flyctl ips list --app "$APP" --json | grep -qi egress; then echo "already has a fixed outgoing address"; else
-            flyctl ips allocate-egress --app "$APP" -r sin --yes || flyctl ips allocate-egress --app "$APP" -r sin
+            flyctl ips allocate-egress --app "$APP" -r sin --yes
           fi
           echo "=== ADDRESSES ==="; flyctl ips list --app "$APP"
           flyctl machine list --app "$APP" || true
