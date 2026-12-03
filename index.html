@@ -687,7 +687,7 @@ var S={view:"loading",user:null,profile:null,driver:null,ride:null,last:null,
        gq:"",gres:null,gbusy:false,gerr:false,
        promo:null,later:false,whenVal:"",booked:[],feeOwed:0,sure:false,
        docs:{},docUp:null,recent:[],rate:null,offerSecs:20,
-       banks:null,bank:"",
+       banks:null,bank:"",payPicked:false,
        desk:false,gname:"",gphone:"",topAmt:100,topWait:0,
        credit:0,payType:"tng",paying:false,payUrl:null,payFor:null,
        stmt:null,chat:[],unread:0,chatSeen:0,chatHeard:0,chatRide:null,sos:false,rec:null};
@@ -1549,6 +1549,8 @@ function viewPlan(){
   else{
     h+='<p class="sub">'+t(q.real?"plan.real":"plan.est",q.km.toFixed(1),q.min)+'</p><div class="vehs">';
     if(!canBook(S.veh))S.veh="std";
+    /* paying online comes first and is the choice to begin with, wherever the company has it switched on */
+    if(!S.payPicked)S.pay=FARE.online&&!S.desk?"online":"cash";
     if(S.pay==="online"&&!FARE.online)S.pay="cash";
     VEHS.forEach(function(x){
       if(!canBook(x.id))return;
@@ -1556,9 +1558,9 @@ function viewPlan(){
     });
     h+='</div>';
     if(!S.desk)h+='<div class="row"><span class="sub grow">'+t("pay.h")+'</span><div class="seg">'+
+       (FARE.online?'<button type="button" data-act="pay" data-p="online" aria-pressed="'+(S.pay==="online")+'">'+t("pay.online")+'</button>':'')+
        '<button type="button" data-act="pay" data-p="cash" aria-pressed="'+(S.pay==="cash")+'">'+t("pay.cash")+'</button>'+
-       (FARE.online?'<button type="button" data-act="pay" data-p="online" aria-pressed="'+(S.pay==="online")+'">'+t("pay.online")+'</button>'
-                   :'<button type="button" data-act="pay" data-p="wallet" aria-pressed="'+(S.pay==="wallet")+'">'+t("pay.wallet")+'</button>')+'</div></div>';
+       (FARE.online?'':'<button type="button" data-act="pay" data-p="wallet" aria-pressed="'+(S.pay==="wallet")+'">'+t("pay.wallet")+'</button>')+'</div></div>';
     var est=estimate(q,veh(S.veh)),off=promoOff(est),before=Math.max(0,r2(est-off+S.feeOwed)),tot=Math.max(0,r2(before-Math.min(S.credit,before))),wt=whenTime();
     var online=!S.desk&&S.pay==="online"&&FARE.online,low=online&&tot>0&&tot<FARE.onlineMin;
     var fpx=online&&S.payType==="fpx"&&tot>0,fpxLow=fpx&&!low&&tot<FPX_MIN;
@@ -2325,7 +2327,7 @@ function toLogin(){
   S.open=[];S.openKey="";S.msg=null;S.authMode="login";S.view="auth";S.gq="";S.gres=null;S.gbusy=false;S.gerr=false;
   S.promo=null;S.later=false;S.whenVal="";S.booked=[];S.feeOwed=0;S.sure=false;S.stmt=null;S.chat=[];S.unread=0;S.sos=false;S.rec=null;
   S.docs={};S.docUp=null;S.recent=[];S.rate=null;S.credit=0;S.paying=false;S.payUrl=null;S.payFor=null;
-  S.desk=false;S.gname="";S.gphone="";S.topWait=0;
+  S.desk=false;S.gname="";S.gphone="";S.topWait=0;S.payPicked=false;
   render();keepAwake();
 }
 /* Log out on this device only: the same account stays logged in on other phones. */
@@ -2681,7 +2683,7 @@ sheet.addEventListener("click",function(ev){
   if(act==="tolist"){S.view="plist";render();return;}
   if(act==="rcshare"){if(S.rec)shareOut(receiptText(S.rec));return;}
   if(act==="pw"){S.msg=null;S.view="pw";render();return;}
-  if(act==="pay"){S.pay=el.getAttribute("data-p");keepRender();return;}
+  if(act==="pay"){S.pay=el.getAttribute("data-p");S.payPicked=true;keepRender();return;}
   if(act==="paytype"){S.payType=el.getAttribute("data-p");keepRender();return;}
   if(act==="topup"){if(isDriver())return;S.view="topup";render();return;}
   if(act==="settings"){if(isDriver())return;S.msg=null;S.view="settings";render();return;}
