@@ -252,7 +252,7 @@ var SB_URL="https://wxdvzqgewrtotnxkjwkx.supabase.co";
 var SB_KEY="sb_publishable_cfkopJTYzWNrPkUXplfdcQ_WxSgBgwy";   /* publishable key: safe inside the app */
 /* Prices, in RM. The owner sets them in the database (table "fares"); the app reads them after login.
    These built-in numbers are used until then, and when the database has none. */
-var FARE={start:2.5,km:0.95,min:0.25,least:5,xl:1.5,lux:2.1,company:15,cancelFee:3,cancelFree:3};
+var FARE={start:2.5,km:0.95,min:0.25,least:5,xl:1.5,lux:2.1,company:15,cancelFee:3,cancelFree:3,online:false,onlineMin:10};
 
 /* ---------- Maps ----------
    GMAPS_KEY: the Google Maps key. While it is empty, or if Google refuses it, the app uses the free
@@ -545,6 +545,29 @@ var T={
   "o.rule":["订单一次只发给一位司机，请在 {0} 秒内回应。错过或拒绝太多订单会被暂停接单。","Requests come to one driver at a time. Answer within {0} seconds. Missing or declining too many gives you a time-out."],
   "o.rate":["最近 {1} 个订单你接了 {0} 个","You accepted {0} of your last {1} requests"],
   "o.paused":["暂停接单至 {0}：你错过或拒绝了太多订单。","Time-out until {0}: you missed or declined too many requests."],
+  "pay.online":["网上付款","Pay online"],
+  "pay.tng":["Touch 'n Go","Touch 'n Go"],
+  "pay.grabpay":["GrabPay","GrabPay"],
+  "pay.boost":["Boost","Boost"],
+  "pay.duitnow":["DuitNow 二维码","DuitNow QR"],
+  "op.paid":["已网上付款","Paid online"],
+  "op.h":["付款后开始找司机","Pay to start your ride"],
+  "op.p":["收到付款后，我们马上为你寻找司机。付款页面会另外打开，付款完成后请回到这里。","We start looking for a driver as soon as your payment arrives. The payment page opens separately; come back here when you have paid."],
+  "op.now":["现在付款 {0}","Pay {0} now"],
+  "op.wait":["正在打开付款页面…","Opening the payment page…"],
+  "op.cancel":["取消预订","Cancel booking"],
+  "op.got":["已收到付款，正在为你寻找司机","Payment received. Finding you a driver."],
+  "op.fail":["暂时无法网上付款。请取消预订，改用现金。","Online payment isn't available right now. Please cancel and choose cash."],
+  "op.min":["网上付款最少要 {0}，这趟请用现金。","Online payment needs at least {0}. Please use cash for this ride."],
+  "op.book":["付款 {0} 并叫车","Pay {0} and book"],
+  "op.late":["付款时间已过，预订已取消。","Time to pay ran out, so the booking was cancelled."],
+  "op.nocash":["乘客已网上付款，不用收现金。","Paid online. Do not collect cash."],
+  "op.free":["已用乘车余额付清，不用收现金。","Paid with ride credit. Nothing to collect."],
+  "cr.have":["你有乘车余额 {0}，会自动使用。","You have {0} ride credit. It is used automatically."],
+  "cr.line":["乘车余额","Ride credit"],
+  "cr.back":["{0} 已退回为乘车余额，下次乘车自动使用。","{0} is back as ride credit, used on your next ride."],
+  "e.online.off":["现在不能网上付款，请用现金。","Online payment is off right now. Please use cash."],
+  "e.online.min":["这趟车资太低，不能网上付款，请用现金。","This fare is too low for online payment. Please use cash."],
   "t.accepted":["司机已接单","A driver accepted your ride"],
   "t.pcancel":["乘客取消了订单","The passenger cancelled the ride"],
   "t.dcancel":["司机取消了订单，请重新叫车","The driver cancelled. Please book again."],
@@ -611,7 +634,9 @@ var PLACES=[
 /*P-END*/
 var VEHS=[{id:"std",mult:1},{id:"xl",mult:1.5},{id:"lux",mult:2.1}];
 var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-var ACTIVE=["requested","accepted","arrived","in_trip"];
+var ACTIVE=["unpaid","requested","accepted","arrived","in_trip"];
+/* ways to pay online (through LinkPay); the names are the gateway's own */
+var PAYTYPES=[["tng","pay.tng"],["grabpay","pay.grabpay"],["boost","pay.boost"],["duitnow_qr","pay.duitnow"]];
 var DRIVING=["accepted","arrived","in_trip"];
 
 /* ---------- State ----------
@@ -624,6 +649,7 @@ var S={view:"loading",user:null,profile:null,driver:null,ride:null,last:null,
        gq:"",gres:null,gbusy:false,gerr:false,
        promo:null,later:false,whenVal:"",booked:[],feeOwed:0,sure:false,
        docs:{},docUp:null,recent:[],rate:null,offerSecs:20,
+       credit:0,payType:"tng",paying:false,payUrl:null,payFor:null,
        stmt:null,chat:[],unread:0,chatSeen:0,chatHeard:0,chatRide:null,sos:false,rec:null};
 var SUPPORT="support@caocaocarteam.com",LEGAL="Cao Cao Transport Sdn Bhd";
 var lastView="",channel=null;
@@ -652,7 +678,7 @@ function when(ts){
 }
 function vehName(id){return t("veh."+veh(id).id);}
 /* What the passenger pays for a ride, before any tip: the fare, less a promo discount, plus cancellation fees carried over. */
-function due(r){return Math.max(0,r2(Number(r.fare)-Number(r.discount||0)+Number(r.fee_due||0)));}
+function due(r){return Math.max(0,r2(Number(r.fare)-Number(r.discount||0)+Number(r.fee_due||0)-Number(r.credit_used||0)));}
 /* A ride booked for later that is not being offered to drivers yet (that starts 15 minutes before its time). */
 function isBooked(r){return !!(r&&r.status==="requested"&&r.scheduled_for&&new Date(r.scheduled_for).getTime()-Date.now()>15*60000);}
 /* The fee a passenger would pay for cancelling this ride right now; 0 when cancelling is free. */
@@ -667,7 +693,7 @@ function shareOut(text,url){
   try{if(navigator.share){navigator.share(url?{title:t("brand.name"),text:text,url:url}:{title:t("brand.name"),text:text}).then(function(){},function(){});return;}}catch(e){}
   try{window.open("https://wa.me/?text="+encodeURIComponent(all),"_blank");}catch(e2){}
 }
-function payName(p){return t(p==="cash"?"pay.cash":"pay.wallet");}
+function payName(p){return t(p==="cash"?"pay.cash":p==="online"?"op.paid":"pay.wallet");}
 
 /* Names. A spot without a known name is saved as "GPS lat, lng" and shown in the reader's language. */
 function gpsName(p){return "GPS "+p.lat.toFixed(5)+", "+p.lng.toFixed(5);}
@@ -729,7 +755,8 @@ function loadFares(force){
     var f=res&&!res.error?res.data:null,n,k,changed=false;
     if(!f)return;
     n={start:+f.start_fare,km:+f.per_km,min:+f.per_minute,least:+f.minimum_fare,xl:+f.six_seater_times,lux:+f.premium_times,company:+f.company_percent,
-       cancelFee:f.cancel_fee!=null?+f.cancel_fee:FARE.cancelFee,cancelFree:f.cancel_free_min!=null?+f.cancel_free_min:FARE.cancelFree};
+       cancelFee:f.cancel_fee!=null?+f.cancel_fee:FARE.cancelFee,cancelFree:f.cancel_free_min!=null?+f.cancel_free_min:FARE.cancelFree,
+       online:f.online_pay===true,onlineMin:f.online_min!=null?+f.online_min:10};
     for(k in n){if(!isFinite(n[k])||n[k]<0)return;if(n[k]!==FARE[k])changed=true;}
     if(!changed||n.xl<=0||n.lux<=0)return;
     FARE=n;VEHS[1].mult=n.xl;VEHS[2].mult=n.lux;
@@ -755,7 +782,9 @@ var ERR={
   "PROMO_EXPIRED":"e.promo.old",
   "PROMO_USED_UP":"e.promo.full",
   "PROMO_ALREADY_USED":"e.promo.used",
-  "SCHEDULE_RANGE":"e.sched"
+  "SCHEDULE_RANGE":"e.sched",
+  "ONLINE_OFF":"e.online.off",
+  "ONLINE_MIN":"e.online.min"
 };
 function errText(e){
   var m=(e&&e.message)||String(e||"");
@@ -1476,14 +1505,24 @@ function viewPlan(){
   else{
     h+='<p class="sub">'+t(q.real?"plan.real":"plan.est",q.km.toFixed(1),q.min)+'</p><div class="vehs">';
     if(!canBook(S.veh))S.veh="std";
+    if(S.pay==="online"&&!FARE.online)S.pay="cash";
     VEHS.forEach(function(x){
       if(!canBook(x.id))return;
       h+='<button class="veh" type="button" data-act="veh" data-v="'+x.id+'" aria-pressed="'+(S.veh===x.id)+'">'+CAR+'<span class="nm"><b>'+t("veh."+x.id)+'</b><small>'+t("veh."+x.id+".d")+'</small></span><span class="price">'+rm(estimate(q,x))+'</span></button>';
     });
     h+='</div><div class="row"><span class="sub grow">'+t("pay.h")+'</span><div class="seg">'+
        '<button type="button" data-act="pay" data-p="cash" aria-pressed="'+(S.pay==="cash")+'">'+t("pay.cash")+'</button>'+
-       '<button type="button" data-act="pay" data-p="wallet" aria-pressed="'+(S.pay==="wallet")+'">'+t("pay.wallet")+'</button></div></div>';
-    var est=estimate(q,veh(S.veh)),off=promoOff(est),tot=Math.max(0,r2(est-off+S.feeOwed)),wt=whenTime();
+       (FARE.online?'<button type="button" data-act="pay" data-p="online" aria-pressed="'+(S.pay==="online")+'">'+t("pay.online")+'</button>'
+                   :'<button type="button" data-act="pay" data-p="wallet" aria-pressed="'+(S.pay==="wallet")+'">'+t("pay.wallet")+'</button>')+'</div></div>';
+    var est=estimate(q,veh(S.veh)),off=promoOff(est),before=Math.max(0,r2(est-off+S.feeOwed)),tot=Math.max(0,r2(before-Math.min(S.credit,before))),wt=whenTime();
+    var online=S.pay==="online"&&FARE.online,low=online&&tot>0&&tot<FARE.onlineMin;
+    if(online){
+      h+='<div class="tools">';
+      PAYTYPES.forEach(function(x){h+='<button class="chip'+(S.payType===x[0]?' gold':'')+'" type="button" data-act="paytype" data-p="'+x[0]+'" aria-pressed="'+(S.payType===x[0])+'">'+t(x[1])+'</button>';});
+      h+='</div>';
+      if(low)h+='<p class="warn">'+t("op.min",rm(FARE.onlineMin))+'</p>';
+    }
+    if(S.credit>0)h+='<p class="sub">'+t("cr.have",rm(S.credit))+'</p>';
     h+='<div class="row"><span class="sub grow">'+t("when.h")+'</span><div class="seg">'+
        '<button type="button" data-act="when" data-w="now" aria-pressed="'+(!S.later)+'">'+t("when.now")+'</button>'+
        '<button type="button" data-act="when" data-w="later" aria-pressed="'+S.later+'">'+t("when.later")+'</button></div></div>';
@@ -1491,8 +1530,8 @@ function viewPlan(){
     if(S.promo)h+='<div class="row"><span class="sub grow">'+t("promo.on",esc(S.promo.code),S.promo.off==null?"…":rm(off))+'</span><button class="chip" type="button" data-act="promox">'+t("promo.x")+'</button></div>';
     else h+='<div class="row"><input class="inl" id="f_promo" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="'+esc(t("promo.ph"))+'"><button class="chip" type="button" data-act="promo">'+t("promo.use")+'</button></div>';
     if(S.feeOwed>0)h+='<p class="sub">'+t("fee.next",rm(S.feeOwed))+'</p>';
-    if(S.later)h+='<button class="btn" type="button" data-act="book"'+(wt&&S.booked.length<3?"":" disabled")+'>'+(wt?t("when.book",when(wt),rm(tot)):t("when.pick"))+'</button>';
-    else h+='<button class="btn" type="button" data-act="book">'+t("plan.book",rm(tot))+'</button>';
+    if(S.later)h+='<button class="btn" type="button" data-act="book"'+(wt&&S.booked.length<3&&!low?"":" disabled")+'>'+(wt?t("when.book",when(wt),rm(tot)):t("when.pick"))+'</button>';
+    else h+='<button class="btn" type="button" data-act="book"'+(low?" disabled":"")+'>'+t(online&&tot>0?"op.book":"plan.book",rm(tot))+'</button>';
   }
   return h+bookedHtml()+outBtn();
 }
@@ -1630,7 +1669,56 @@ function priceLines(r,extra){
   var h="";
   if(Number(r.discount)>0)h+='<div class="kv off"><span>'+t("promo.line",esc(r.promo_code||""))+(extra||"")+'</span><span>− '+rm(r.discount)+'</span></div>';
   if(Number(r.fee_due)>0)h+='<div class="kv"><span>'+t("fee.line")+'</span><span>+ '+rm(r.fee_due)+'</span></div>';
+  if(Number(r.credit_used)>0)h+='<div class="kv"><span>'+t("cr.line")+'</span><span>− '+rm(r.credit_used)+'</span></div>';
   return h;
+}
+/* ---------- Paying online, before the ride ----------
+   A ride booked with online payment waits as "unpaid" and goes out to drivers only when the money has arrived.
+   The payment itself happens on the payment company's page; this screen starts it and waits for the result. */
+var payAt=0;
+function payCall(body){
+  return sb.auth.getSession().then(function(res){
+    var s=res&&res.data&&res.data.session;
+    if(!s||!s.access_token)throw new Error("login");
+    return fetch(SB_URL+"/functions/v1/pay",{method:"POST",headers:{"Authorization":"Bearer "+s.access_token,"apikey":SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  }).then(function(r){return r.json();});
+}
+function goOut(url){
+  if(typeof window.caocaoOpen==="function"){window.caocaoOpen(url);return;}      /* for the automatic tests */
+  location.href=url;      /* in the Android and iPhone apps this opens the phone's browser and the app stays where it is */
+}
+function startPay(){
+  var r=S.ride;
+  if(!r||r.status!=="unpaid"||S.paying)return;
+  if(S.payUrl&&S.payFor===r.id+S.payType){goOut(S.payUrl);return;}      /* the page made a moment ago, for the same way of paying */
+  S.paying=true;render();
+  payCall({action:"start",ride_id:r.id,payment_type:S.payType}).then(function(d){
+    S.paying=false;
+    if(d&&d.url&&/^https:\/\//.test(d.url)){S.payUrl=d.url;S.payFor=r.id+S.payType;render();goOut(d.url);return;}
+    toast(t("op.fail"));render();
+  },function(){S.paying=false;toast(t("op.fail"));render();});
+}
+/* While a ride waits for its money: have the server look whether it has arrived, and give up after 15 minutes. */
+function payTick(){
+  var r=S.ride,id;
+  if(!r||r.status!=="unpaid"||isDriver()||S.busy)return;
+  id=r.id;
+  if(Date.now()-new Date(r.created_at).getTime()>15*60000){
+    S.busy=true;
+    sb.rpc("cancel_ride",{p_ride_id:id}).then(function(){S.busy=false;if(S.ride&&S.ride.id===id){S.ride=null;S.payUrl=null;toast(t("op.late"));home();loadCredit();}},function(){S.busy=false;});
+    return;
+  }
+  if(Date.now()-payAt<6000)return;
+  payAt=Date.now();
+  payCall({action:"check",ride_id:id}).then(function(){},function(){});
+}
+function loadCredit(){
+  if(!sb||!S.user||isDriver())return;
+  sb.rpc("my_credit").then(function(res){
+    if(!res||res.error||res.data==null)return;
+    var c=r2(Number(res.data)||0);
+    if(c!==S.credit){S.credit=c;if(S.view==="plan")keepRender();}
+  },function(){});
 }
 
 /* ---------- Receipt ---------- */
@@ -1771,6 +1859,13 @@ function contactHtml(r){
 }
 function viewPRide(){
   var r=S.ride,h="";
+  if(r.status==="unpaid"){
+    h='<div class="center"><h2>'+t("op.h")+'</h2><div class="fare">'+rm(due(r))+'</div><p class="sub">'+esc(pickName(r))+' → '+esc(destName(r))+'</p></div><div class="tools">';
+    PAYTYPES.forEach(function(x){h+='<button class="chip'+(S.payType===x[0]?' gold':'')+'" type="button" data-act="paytype" data-p="'+x[0]+'" aria-pressed="'+(S.payType===x[0])+'"'+(S.paying?" disabled":"")+'>'+t(x[1])+'</button>';});
+    return h+'</div><p class="sub">'+t("op.p")+'</p>'+
+      '<button class="btn" type="button" data-act="paynow"'+(S.paying?" disabled":"")+'>'+(S.paying?t("op.wait"):t("op.now",rm(due(r))))+'</button>'+
+      '<button class="btn danger" type="button" data-act="cancel"'+(S.paying?" disabled":"")+'>'+t("op.cancel")+'</button>';
+  }
   if(r.status==="requested"){
     return '<div class="center"><div class="pulse"></div><h2>'+t("ride.search")+'</h2><p class="sub">'+esc(pickName(r))+' → '+esc(destName(r))+' · '+rm(due(r))+'</p></div>'+
            '<button class="btn danger" type="button" data-act="cancel">'+t("ride.cancelreq")+'</button>';
@@ -1789,7 +1884,7 @@ function viewPRide(){
   return h;
 }
 function viewPDone(){
-  var r=S.last,h='<div class="center"><p class="sub">'+t("done.at",esc(destName(r)))+'</p><div class="fare">'+rm(due(r)+S.tip)+'</div><p class="sub">'+t(r.payment_method==="cash"?"done.cash":"done.wallet")+'</p></div>';
+  var r=S.last,h='<div class="center"><p class="sub">'+t("done.at",esc(destName(r)))+'</p><div class="fare">'+rm(due(r)+S.tip)+'</div><p class="sub">'+t(r.payment_method==="cash"?"done.cash":r.payment_method==="online"?"op.paid":"done.wallet")+'</p></div>';
   h+='<div><div class="kv"><span>'+t("done.trip")+'</span><span>'+t("u.kmmin",Number(r.distance_km).toFixed(1),r.duration_min)+'</span></div><div class="kv"><span>'+t("w.driver")+'</span><span>'+esc(r.driver_name||"")+' · '+esc(r.driver_plate||"")+'</span></div>'+priceLines(r)+'</div>';
   h+='<p class="sub center">'+t("done.rate")+'</p><div class="stars">';
   for(var i=1;i<=5;i++)h+='<button type="button" data-act="star" data-s="'+i+'" aria-pressed="'+(i<=S.rating)+'" aria-label="'+esc(i===1?t("u.star1"):t("u.stars",i))+'">★</button>';
@@ -1927,7 +2022,9 @@ function viewDJob(){
   h+=contactHtml(r);
   h+=rideTools(r);
   h+='<div><div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div>'+priceLines(r," "+t("promo.co"))+'</div>';
-  if(r.status==="in_trip"&&r.payment_method==="cash")h+='<p class="sub">'+t("d.collect",'<b class="gold">'+rm(due(r))+'</b>')+'</p>';
+  if(r.payment_method==="online")h+='<p class="sub"><b class="gold">'+t("op.nocash")+'</b></p>';
+  else if(due(r)<=0)h+='<p class="sub"><b class="gold">'+t("op.free")+'</b></p>';
+  else if(r.status==="in_trip"&&r.payment_method==="cash")h+='<p class="sub">'+t("d.collect",'<b class="gold">'+rm(due(r))+'</b>')+'</p>';
   h+='<button class="btn" type="button" data-act="advance">'+t(btn)+'</button>';
   if(r.status!=="in_trip")h+='<button class="btn danger" type="button" data-act="cancel">'+t("d.cancel")+'</button>';
   return h;
@@ -2042,7 +2139,7 @@ function afterLogin(user,fresh){
       /* a passenger's rides booked for later wait on the side until their time comes */
       if(p.role!=="driver"){S.booked=rows.filter(isBooked);rows=rows.filter(function(x){return !isBooked(x);});S.booked=S.booked.concat(rows.slice(1));}
       S.ride=rows.length?rows[0]:null;S.ready=true;
-      loadFares(true);loadFee();loadDocs();loadRecent();
+      loadFares(true);loadFee();loadDocs();loadRecent();loadCredit();
       listen();startGps();home();
       if(isDriver()&&S.driver&&S.driver.is_online&&!S.ride)loadOpen();
     });
@@ -2062,7 +2159,7 @@ function toLogin(){
   S.user=null;S.profile=null;S.driver=null;S.ride=null;S.ready=false;S.last=null;S.from=null;S.to=null;S.pin=null;
   S.open=[];S.openKey="";S.msg=null;S.authMode="login";S.view="auth";S.gq="";S.gres=null;S.gbusy=false;S.gerr=false;
   S.promo=null;S.later=false;S.whenVal="";S.booked=[];S.feeOwed=0;S.sure=false;S.stmt=null;S.chat=[];S.unread=0;S.sos=false;S.rec=null;
-  S.docs={};S.docUp=null;S.recent=[];S.rate=null;
+  S.docs={};S.docUp=null;S.recent=[];S.rate=null;S.credit=0;S.paying=false;S.payUrl=null;S.payFor=null;
   render();keepAwake();
 }
 /* Log out on this device only: the same account stays logged in on other phones. */
@@ -2102,6 +2199,10 @@ function refreshRide(){
       keepRender();mapSync(true);
     }else{
       if(!isDriver()){
+        if(old==="unpaid"&&r.status==="requested"){
+          toast(t("op.got"));ping("accepted");S.payUrl=null;
+          if(isBooked(r)){S.ride=null;S.booked.push(r);}       /* paid for a ride for later: it waits with the bookings */
+        }
         if(r.status==="accepted"){toast(t("t.accepted"));ping("accepted");}
         else if(r.status==="arrived"){toast(t("t.arrived"));ping("arrived");}
       }
@@ -2177,7 +2278,7 @@ function tick(){
     refreshRide();
     if(isDriver()){kickGps();sendLocation(false);}
     else if(isStale()!==staleShown)mapSync(false);   /* fade the car once its position is old, and bring it back when it is fresh */
-    liveText();loadChat(false);
+    liveText();loadChat(false);payTick();
   }
   else if(isDriver()&&S.driver&&S.driver.is_online&&S.view==="dhome")loadOpen();
   bookedTick();docsTick();
@@ -2384,6 +2485,8 @@ sheet.addEventListener("click",function(ev){
   if(act==="rcshare"){if(S.rec)shareOut(receiptText(S.rec));return;}
   if(act==="pw"){S.msg=null;S.view="pw";render();return;}
   if(act==="pay"){S.pay=el.getAttribute("data-p");keepRender();return;}
+  if(act==="paytype"){S.payType=el.getAttribute("data-p");keepRender();return;}
+  if(act==="paynow"){startPay();return;}
   if(act==="star"){S.rating=+el.getAttribute("data-s");render();return;}
   if(act==="tip"){S.tip=+el.getAttribute("data-t");render();return;}
   if(act==="back"){
@@ -2412,8 +2515,9 @@ sheet.addEventListener("click",function(ev){
         if(S.promo){S.promo.fare=-1;S.promo.asking=null;keepRender();}
         return;
       }
-      S.promo=null;S.later=false;S.whenVal="";loadRecent();
+      S.promo=null;S.later=false;S.whenVal="";loadRecent();loadCredit();
       if(Number(r.fee_due)>0)S.feeOwed=0;
+      if(r.status==="unpaid"){S.ride=r;S.payUrl=null;home();startPay();return;}
       if(isBooked(r)||S.ride){S.booked.push(r);S.to=null;render();toast(t("bk.done",when(r.scheduled_for)));return;}
       S.ride=r;home();
       /* the owner changed the prices between this phone showing one and the booking: say what the ride really costs */
@@ -2426,8 +2530,11 @@ sheet.addEventListener("click",function(ev){
     S.sure=false;
     run(sb.rpc("cancel_ride",{p_ride_id:S.ride.id})).then(function(r){
       if(!r){refreshRide();return;}
-      S.ride=null;S.sos=false;
-      toast(!isDriver()&&Number(r.cancel_fee)>0?t("t.fee",rm(r.cancel_fee)):t("t.cancelled"));
+      S.ride=null;S.sos=false;S.payUrl=null;
+      /* what the passenger had put in (ride credit, money paid online) comes back as ride credit */
+      var back=isDriver()?0:r2(Number(r.credit_used||0)+Number(r.paid_online||0)-(r.fee_settled?Number(r.cancel_fee||0):0));
+      toast(back>0?t("cr.back",rm(back)):!isDriver()&&Number(r.cancel_fee)>0?t("t.fee",rm(r.cancel_fee)):t("t.cancelled"));
+      if(!isDriver())loadCredit();
       home();if(isDriver())loadOpen();else loadFee();
     });
   }
@@ -2435,7 +2542,7 @@ sheet.addEventListener("click",function(ev){
     p=el.getAttribute("data-id");
     run(sb.rpc("cancel_ride",{p_ride_id:p})).then(function(r){
       if(r)toast(t("t.cancelled"));
-      S.booked=S.booked.filter(function(x){return x.id!==p;});render();loadFee();
+      S.booked=S.booked.filter(function(x){return x.id!==p;});render();loadFee();loadCredit();
     });
   }
   else if(act==="finish"){

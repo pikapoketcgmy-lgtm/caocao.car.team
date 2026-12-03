@@ -170,7 +170,8 @@ function load(){
     sb.from("sos_alerts").select("*").is("handled_at",null).order("created_at",{ascending:false}).limit(20),
     sb.from("drivers").select("*").limit(1000),
     sb.from("driver_docs").select("*").limit(5000),
-    sb.rpc("admin_driver_offers")
+    sb.rpc("admin_driver_offers"),
+    sb.from("credits").select("*").limit(20000)
   ]).then(function(res){
     S.busy=false;
     for(var i=0;i<3;i++)if(res[i].error){S.msg={bad:true,text:errText(res[i].error)};}
@@ -181,6 +182,9 @@ function load(){
     var dmap={},docs={};
     (res[7].error?[]:(res[7].data||[])).forEach(function(d){dmap[d.id]=d;});
     (res[8].error?[]:(res[8].data||[])).forEach(function(x){(docs[x.driver_id]=docs[x.driver_id]||{})[x.kind]=x.path;});
+    var cred={};
+    (res[10].error?[]:(res[10].data||[])).forEach(function(c){cred[c.user_id]=(cred[c.user_id]||0)+Number(c.amount);});
+    S.users.forEach(function(u){u.credit=Math.max(0,r2(cred[u.id]||0));});
     var offers={};
     (res[9].error?[]:(res[9].data||[])).forEach(function(o){offers[o.driver_id]=o;});
     S.users.forEach(function(u){u.offers=offers[u.id]||null;});
@@ -216,9 +220,9 @@ function viewMoney(){
     if(from&&t<from)return;
     if(r.status==="completed")done.push(r);else if(r.status==="cancelled")cancelled++;
   });
-  var fares=0,tips=0,company=0,drivers=0,by={},disc=0;
+  var fares=0,tips=0,company=0,drivers=0,by={},disc=0,paidOn=0,credUsed=0;
   done.forEach(function(r){
-    disc+=Number(r.discount||0);
+    disc+=Number(r.discount||0);paidOn+=Number(r.paid_online||0);credUsed+=Number(r.credit_used||0);
     fares+=Number(r.fare);tips+=Number(r.tip||0);company+=companyCut(r);drivers+=driverGets(r);
     var k=r.driver_id||"gone",b=by[k]||(by[k]={name:r.driver_name||userName(r.driver_id)||"Deleted account",rides:0,fares:0,tips:0,company:0,gets:0,stars:0,rated:0});
     b.rides++;b.fares+=Number(r.fare);b.tips+=Number(r.tip||0);b.company+=companyCut(r);b.gets+=driverGets(r);
@@ -227,8 +231,8 @@ function viewMoney(){
   h+=chips("period",S.period,[["today","Today"],["week","Last 7 days"],["month","This month"],["all","All time"]]);
   h+='<div class="cards">'+
     card("Completed rides",done.length)+card("Fares",rm(fares))+card("Company's share",rm(company))+
-    card("Tips (to drivers)",rm(tips))+card("Drivers earn",rm(drivers))+card("Promo discounts",rm(disc))+card("Cancelled",cancelled)+'</div>';
-  h+='<p class="muted small">Company\'s share = fare × the company percent at the time of booking. Drivers earn the rest of the fare plus all tips. Promo discounts are paid by the company, out of its share. Counted by the day a ride finished.</p>';
+    card("Tips (to drivers)",rm(tips))+card("Drivers earn",rm(drivers))+card("Promo discounts",rm(disc))+card("Paid online",rm(paidOn))+card("Paid with ride credit",rm(credUsed))+card("Cancelled",cancelled)+'</div>';
+  h+='<p class="muted small">Company\'s share = fare × the company percent at the time of booking. Drivers earn the rest of the fare plus all tips. Promo discounts are paid by the company, out of its share. Money paid online and ride credit go to the company, not the driver, so for those rides the company owes the driver their earnings (see "Commission owed by drivers" below, where it shows as "Company owes"). Counted by the day a ride finished.</p>';
   h+=viewOwed();
   h+='<h2>Per driver</h2>';
   var rows=Object.keys(by).map(function(k){return by[k];}).sort(function(a,b){return b.fares-a.fares;});
@@ -374,7 +378,7 @@ function viewRides(){
     h+='<div class="item"><div class="main"><div class="nm">'+esc(r.pickup_name)+' → '+esc(r.dest_name)+'<span class="tag '+st[1]+'">'+esc(st[0])+'</span></div>'+
       '<div class="muted small">'+when(r.created_at)+' · '+esc(r.vehicle_type==="xl"?"6-seater":r.vehicle_type==="lux"?"Premium":"Standard")+' · '+Number(r.distance_km).toFixed(1)+' km · '+esc(r.payment_method)+(r.scheduled_for?' · <b>booked for '+when(r.scheduled_for)+'</b>':'')+'</div>'+
       '<div class="small">Passenger: '+esc(r.passenger_name||"—")+' · Driver: '+esc(r.driver_name||"—")+(r.driver_plate?' ('+esc(r.driver_plate)+')':'')+'</div>'+
-      '<div class="small">Fare <b>'+rm(r.fare)+'</b>'+(Number(r.discount)?' · promo '+esc(r.promo_code||"")+' −'+rm(r.discount):'')+(Number(r.fee_due)?' · + earlier cancel fee '+rm(r.fee_due):'')+(Number(r.cancel_fee)?' · cancel fee '+rm(r.cancel_fee)+(r.fee_settled?' (paid)':' (not paid yet)'):'')+(r.cancelled_by?' · cancelled by '+esc(r.cancelled_by):'')+(Number(r.tip)?' · tip '+rm(r.tip):'')+' · company '+rm(companyCut(r))+(r.rating?' · '+r.rating+' ★':'')+'</div></div>';
+      '<div class="small">Fare <b>'+rm(r.fare)+'</b>'+(r.status==="unpaid"?' · <b>waiting for online payment</b>':'')+(Number(r.paid_online)?' · paid online '+rm(r.paid_online):'')+(Number(r.credit_used)?' · ride credit −'+rm(r.credit_used):'')+(Number(r.discount)?' · promo '+esc(r.promo_code||"")+' −'+rm(r.discount):'')+(Number(r.fee_due)?' · + earlier cancel fee '+rm(r.fee_due):'')+(Number(r.cancel_fee)?' · cancel fee '+rm(r.cancel_fee)+(r.fee_settled?' (paid)':' (not paid yet)'):'')+(r.cancelled_by?' · cancelled by '+esc(r.cancelled_by):'')+(Number(r.tip)?' · tip '+rm(r.tip):'')+' · company '+rm(companyCut(r))+(r.rating?' · '+r.rating+' ★':'')+'</div></div>';
     if(ACTIVE[r.status])h+='<div class="btns">'+sureBtn("cancel:"+r.id,"Cancel ride","Tap again to cancel")+'</div>';
     h+='</div>';
   });
@@ -440,11 +444,14 @@ function viewUsers(){
   list.slice(0,300).forEach(function(u){
     h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+(u.is_admin?'<span class="tag acc">admin</span>':'')+'</div>'+
       '<div class="small">'+esc(login(u))+'</div>'+
-      '<div class="muted small">joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div></div>';
+      '<div class="muted small">joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div>'+
+      '<div class="small">Ride credit: <b>'+rm(u.credit||0)+'</b></div>'+
+      '<form class="settle credit" data-id="'+u.id+'"><input name="amt" type="number" inputmode="decimal" step="0.01" placeholder="+ or − RM" aria-label="Change ride credit of '+esc(u.full_name)+'"><button class="btn ghost" type="submit"'+(S.busy?" disabled":"")+'>Change credit</button></form></div>';
     if(!u.is_admin&&u.id!==S.user.id)h+='<div class="btns">'+sureBtn("reset:"+u.id,"Reset password","Tap again to reset")+delBtns(u.id,"Delete account")+'</div>';
     h+='</div>';
   });
   h+='</div><p class="muted small">Deleting removes the login, name and phone or email. Their rides stay in the records as "Deleted account". This cannot be undone.</p>'+
+    '<p class="muted small">Ride credit is money the passenger has with the company: from a ride they paid for online that was then cancelled. It is used automatically on their next ride. To give credit (for example to make up for a problem) type a plus amount; to take it away after you have refunded them by bank transfer, type a minus amount.</p>'+
     '<p class="muted small">Forgot password: tap Reset password. You get a new 8-digit password to tell them. They are logged out everywhere and can change it in the app under My rides.</p>';
   return h+viewBanned();
 }
@@ -461,6 +468,11 @@ function viewPrices(){
     '<label>Free for the first (minutes)<input name="mins" type="number" inputmode="numeric" step="1" min="0" max="60" value="'+esc(f.cancel_free_min!=null?Number(f.cancel_free_min):"")+'"></label></div>'+
     '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save fee</button>'+
     '<p class="muted small">A passenger who cancels after a driver accepted pays this fee, unless they cancel within the free minutes. Once the driver has arrived, the fee always applies. It is added to their next ride, and goes to the driver who was cancelled on once it has been paid. Set the fee to 0 to switch it off.</p>';
+  h+='</form><form class="f" id="onlinepay"><h2>Online payment (LinkPay)</h2><div class="grid2">'+
+    '<label>Passengers can pay online<select name="on"><option value="no"'+(f.online_pay?'':' selected')+'>Off</option><option value="yes"'+(f.online_pay?' selected':'')+'>On</option></select></label>'+
+    '<label>Smallest amount (RM)<input name="min" type="number" inputmode="decimal" step="0.01" min="0" max="1000" value="'+esc(f.online_min!=null?Number(f.online_min):10)+'"></label></div>'+
+    '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button>'+
+    '<p class="muted small">When on, passengers can choose Pay online (Touch \'n Go, GrabPay, Boost, DuitNow QR). They pay when booking; a driver is looked for only after the money arrives. If the ride is then cancelled, the money becomes ride credit for their next ride. LinkPay does not take less than RM 10, so keep the smallest amount at 10 or more; cheaper rides are paid in cash.</p>';
   h+='</form><form class="f" id="dispatch"><h2>Sending requests to drivers</h2><div class="grid2">'+
     '<label>Seconds to answer<input name="secs" type="number" inputmode="numeric" step="1" min="10" max="120" value="'+esc(f.offer_seconds!=null?Number(f.offer_seconds):20)+'"></label>'+
     '<label>Must accept at least (%)<input name="pct" type="number" inputmode="numeric" step="1" min="0" max="100" value="'+esc(f.min_accept_percent!=null?Number(f.min_accept_percent):50)+'"></label>'+
@@ -565,6 +577,28 @@ app.addEventListener("submit",function(ev){
       S.busy=false;
       if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
       S.photos=null;S.msg={text:"Photos rejected. The driver is asked to upload again."};load();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+    return;
+  }
+  if(ev.target.classList.contains("credit")){
+    var camt=Number(ev.target.elements.amt.value),cu=ev.target.getAttribute("data-id");
+    if(ev.target.elements.amt.value===""||!isFinite(camt)||camt===0){S.msg={bad:true,text:"Type how much credit to add (or a minus amount to take away)."};render();return;}
+    S.busy=true;S.msg=null;render();
+    sb.rpc("admin_credit",{p_user:cu,p_amount:camt,p_note:null}).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      S.msg={text:"Ride credit changed by "+rm(camt)+". They now have "+rm(res.data)+"."};load();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+    return;
+  }
+  if(ev.target.id==="onlinepay"){
+    var oon=ev.target.elements.on.value==="yes",omin=Number(ev.target.elements.min.value);
+    if(ev.target.elements.min.value===""||!isFinite(omin)||omin<0||omin>1000){S.msg={bad:true,text:"Smallest amount: RM 0 to 1000."};render();return;}
+    S.busy=true;S.msg=null;render();
+    sb.rpc("admin_set_online",{p_on:oon,p_min:omin}).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      S.fares=res.data;S.msg={text:"Online payment is now "+(oon?"ON":"OFF")+"."};render();
     },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
     return;
   }
