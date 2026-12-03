@@ -7,7 +7,8 @@ permissions:
   contents: read
 concurrency: pay-relay
 env:
-  FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+  # the key was saved in GitHub under the name FYI_API_TOKEN; either name works
+  FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN || secrets.FYI_API_TOKEN }}
   APP: caocao-pay-relay
 jobs:
   deploy:
