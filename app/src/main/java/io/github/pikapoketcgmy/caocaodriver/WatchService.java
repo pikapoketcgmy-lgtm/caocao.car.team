@@ -8,6 +8,8 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.location.Location;
+import android.location.LocationManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -55,6 +57,7 @@ public class WatchService extends Service {
     private Set<String> seen = new HashSet<>(), rang = new HashSet<>();
     private String lastStatus;
     private long failingSince, askedLoginAt;
+    private boolean oldDatabase;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -197,15 +200,49 @@ public class WatchService extends Service {
         return false;
     }
 
-    /** A driver is waiting: ring for requests that were not there a moment ago. */
+    /** Where the phone last knew it was, if that is recent: lets the database offer a request to the nearest driver. */
+    private String whereAmI() {
+        try {
+            LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+            Location best = null;
+            for (String provider : lm.getProviders(true)) {
+                Location l = lm.getLastKnownLocation(provider);
+                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+            }
+            if (best != null && System.currentTimeMillis() - best.getTime() < 5 * 60 * 1000L) {
+                return "{\"p_lat\":" + best.getLatitude() + ",\"p_lng\":" + best.getLongitude() + "}";
+            }
+        } catch (RuntimeException e) {
+            // no permission or no provider: report in without a position
+        }
+        return "{}";
+    }
+
+    /**
+     * A driver is waiting. Requests are offered to one driver at a time: report in ("I am here"), and ring when the
+     * answer holds an offer that was not there a moment ago. An older database has no such call: read the open list.
+     */
     private boolean lookForRequests() {
         StringBuilder answer = new StringBuilder();
-        int code = Db.call(key, token, "GET", "/rest/v1/rides?select=id&status=eq.requested&order=created_at.asc&limit=20", null, answer);
+        int code = 0;
+        boolean polled = !oldDatabase;
+        if (polled) {
+            code = Db.call(key, token, "POST", "/rest/v1/rpc/driver_poll", whereAmI(), answer);
+            if (code == 404) {
+                oldDatabase = true;
+                polled = false;
+            }
+        }
+        if (!polled) {
+            answer = new StringBuilder();
+            code = Db.call(key, token, "GET", "/rest/v1/rides?select=id&status=eq.requested&order=created_at.asc&limit=20", null, answer);
+        }
         if (!answered(code)) return true;
         Set<String> now = new HashSet<>();
         boolean fresh = false;
         try {
-            JSONArray rows = new JSONArray(answer.toString());
+            JSONArray rows = polled ? new JSONObject(answer.toString()).optJSONArray("offers") : new JSONArray(answer.toString());
+            if (rows == null) rows = new JSONArray();
             for (int i = 0; i < rows.length(); i++) {
                 String id = rows.getJSONObject(i).optString("id");
                 if (id.isEmpty()) continue;
