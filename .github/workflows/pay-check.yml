@@ -1,0 +1,17 @@
+name: Pay check
+on:
+  push:
+    branches: [pay-relay]
+    paths: ['check/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Is the payment server connected to LinkPay?
+        run: |
+          echo "relay health: $(curl -sS -m 20 https://caocao-pay-relay.fly.dev/health)"
+          echo "SELFTEST: $(curl -sS -m 60 https://wxdvzqgewrtotnxkjwkx.supabase.co/functions/v1/pay/selftest)"
