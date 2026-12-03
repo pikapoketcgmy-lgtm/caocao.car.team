@@ -438,11 +438,15 @@ function viewDrivers(){
 }
 function viewUsers(){
   var all=(S.users||[]).filter(function(u){return u.role!=="driver";}),list=all.filter(found),h=searchBox("name, phone or email");
+  var held=0,holders=0;
+  all.forEach(function(u){if(u.credit>0){held+=u.credit;holders++;}});
   h+='<p class="muted">'+all.length+' passengers'+(S.q.trim()?' · '+list.length+' found':'')+'</p>';
+  h+='<p class="small">Ride credit held by passengers: <b>'+rm(held)+'</b> ('+holders+(holders===1?' passenger':' passengers')+'). Passengers with credit are listed first.</p>';
+  list=list.slice().sort(function(a,b){return (b.credit||0)-(a.credit||0);});
   if(!list.length)h+='<p class="muted">'+(all.length?"No passenger matches.":"No passengers yet.")+'</p>';
   h+='<div class="list">';
   list.slice(0,300).forEach(function(u){
-    h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+(u.is_admin?'<span class="tag acc">admin</span>':'')+'</div>'+
+    h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+(u.is_admin?'<span class="tag acc">admin</span>':'')+(u.credit>0?'<span class="tag good">credit '+rm(u.credit)+'</span>':'')+'</div>'+
       '<div class="small">'+esc(login(u))+'</div>'+
       '<div class="muted small">joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div>'+
       '<div class="small">Ride credit: <b>'+rm(u.credit||0)+'</b></div>'+

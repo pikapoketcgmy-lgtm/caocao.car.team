@@ -1654,8 +1654,10 @@ function viewTop(){
   var h=backRow("dk.top.h")+'<p class="sub credit">'+t("cr.bal",rm(S.credit))+'</p><p class="sub">'+t("dk.top.p")+'</p><div class="tools">';
   [50,100,200,500].forEach(function(x){h+='<button class="chip'+(S.topAmt===x?' gold':'')+'" type="button" data-act="topamt" data-a="'+x+'" aria-pressed="'+(S.topAmt===x)+'">RM '+x+'</button>';});
   h+='</div><input class="inl" id="f_top" type="number" inputmode="decimal" min="10" max="5000" step="1" placeholder="'+esc(t("dk.top.ph"))+'" aria-label="'+esc(t("dk.top.ph"))+'"><div class="tools">';
-  PAYTYPES.forEach(function(x){if(x[0]==="fpx")return;h+='<button class="chip'+(S.payType===x[0]?' gold':'')+'" type="button" data-act="paytype" data-p="'+x[0]+'" aria-pressed="'+(S.payType===x[0])+'">'+t(x[1])+'</button>';});
-  return h+'</div><button class="btn" type="button" data-act="topgo"'+(S.paying?" disabled":"")+'>'+(S.paying?t("op.wait"):t("dk.top.go",rm(S.topAmt)))+'</button>';
+  PAYTYPES.forEach(function(x){h+='<button class="chip'+(S.payType===x[0]?' gold':'')+'" type="button" data-act="paytype" data-p="'+x[0]+'" aria-pressed="'+(S.payType===x[0])+'">'+t(x[1])+'</button>';});
+  var fx=S.payType==="fpx",fLow=fx&&S.topAmt<FPX_MIN;
+  h+='</div>'+(fLow?'<p class="warn">'+t("op.fpxmin",rm(FPX_MIN))+'</p>':fx?bankHtml():'');
+  return h+'<button class="btn" type="button" data-act="topgo"'+(S.paying||fLow||(fx&&!S.bank)?" disabled":"")+'>'+(S.paying?t("op.wait"):t("dk.top.go",rm(S.topAmt)))+'</button>';
 }
 /* "2026-12-03T14:30" in the phone's own time, the form a date-and-time box wants. */
 function localStamp(ms){
@@ -1848,7 +1850,7 @@ function loadBanks(){
   payCall({action:"banks"}).then(function(d){
     if(!d||!d.banks||!d.banks.length)return;
     S.banks=d.banks;
-    if(S.view==="plan"||S.view==="pride")keepRender();
+    if(S.view==="plan"||S.view==="pride"||S.view==="topup")keepRender();
   },function(){});
 }
 function bankHtml(){
@@ -2533,7 +2535,7 @@ sheet.addEventListener("input",function(ev){
       /* no redraw here: that would take the cursor out of the box while the amount is being typed */
       S.topAmt=r2(ta);
       var tb=sheet.querySelector('[data-act="topgo"]');
-      if(tb)tb.textContent=t("dk.top.go",rm(S.topAmt));
+      if(tb){tb.textContent=t("dk.top.go",rm(S.topAmt));if(S.payType==="fpx")tb.disabled=S.topAmt<FPX_MIN||!S.bank;}
     }
   }
 });
@@ -2686,8 +2688,14 @@ sheet.addEventListener("click",function(ev){
   if(act==="topgo"){
     if(isDriver()||S.paying)return;
     if(!(S.topAmt>=10&&S.topAmt<=5000)){toast(t("dk.top.range"));return;}
+    var tk={action:"topup",amount:S.topAmt,payment_type:S.payType};
+    if(S.payType==="fpx"){
+      if(S.topAmt<FPX_MIN){toast(t("op.fpxmin",rm(FPX_MIN)));return;}
+      if(!S.bank)return;
+      tk.bank_code=S.bank;
+    }
     S.paying=true;render();
-    payCall({action:"topup",amount:S.topAmt,payment_type:S.payType==="fpx"?"tng":S.payType}).then(function(d){
+    payCall(tk).then(function(d){
       S.paying=false;
       if(d&&d.url&&/^https:\/\//.test(d.url)){S.topWait=Date.now();home();goOut(d.url);return;}
       toast(t(d&&d.message==="TOPUP_RANGE"?"dk.top.range":"op.fail"));render();
