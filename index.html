@@ -456,6 +456,15 @@ var T={
   "n.off":["这个应用的通知被关掉了，手机锁屏时新订单不会响铃。请到手机设置打开通知。","Notifications are turned off for this app, so new rides won't ring while the phone is locked. Turn them on in your phone's settings."],
   "t.arrived":["司机已到上车点","Your driver has arrived"],
   "auth.forgot":["忘记密码？请发电邮到 {0}，我们会帮你重设。","Forgot your password? Email {0} and we'll reset it for you."],
+  "set.h":["设置","Settings"],
+  "set.btn":["⚙ 设置","⚙ Settings"],
+  "set.name":["姓名","Name"],
+  "set.phone":["联系电话（司机会打这个号码）","Contact phone (the driver calls this number)"],
+  "set.login":["登录账号：{0}","Login: {0}"],
+  "set.save":["保存","Save"],
+  "set.ok":["已保存","Saved"],
+  "set.bad":["请输入姓名（至少 2 个字）。","Enter your name (2 or more characters)."],
+  "set.badphone":["电话号码不正确。","That phone number doesn't look right."],
   "pw.h":["更改密码","Change password"],
   "pw.new":["新密码（至少 8 位，要有字母和数字）","New password (8 or more, with a letter and a number)"],
   "pw.again":["再输入一次","Type it again"],
@@ -1525,10 +1534,9 @@ function viewAuth(){
 /* ---------- Views: passenger ---------- */
 function viewPlan(){
   var a=S.from,b=S.to,q=quote(),nm=S.profile.full_name,h="";
-  h+='<h2>'+(nm?t("plan.h.name",esc(nm)):t("plan.h"))+'</h2>';
+  h+='<div class="row"><h2 class="grow">'+(nm?t("plan.h.name",esc(nm)):t("plan.h"))+'</h2><button class="chip" type="button" data-act="settings">'+t("set.btn")+'</button></div>';
   h+=gpsNote();
-  if(S.desk)h+='<div class="row"><span class="sub credit grow">'+t("cr.bal",rm(S.credit))+'</span><button class="chip gold" type="button" data-act="topup">'+t("dk.top")+'</button></div>';
-  else h+='<p class="sub credit">'+(S.credit>0?t("cr.have",rm(S.credit)):t("cr.bal",rm(0)))+'</p>';
+  h+=creditRow();
   h+='<div class="places">';
   h+='<button class="place" type="button" data-act="field" data-f="from"><span class="dot"></span><span><small>'+t("w.pickup")+'</small>'+(a?'<b>'+esc(pName(a))+'</b>':'<b class="ph">'+t(S.gps==="wait"?"plan.locating":"pick.from")+'</b>')+'</span></button>';
   h+='<button class="place" type="button" data-act="field" data-f="to"><span class="dot sq"></span><span><small>'+t("w.dest")+'</small>'+(b?'<b>'+esc(pName(b))+'</b>':'<b class="ph">'+t("pick.to")+'</b>')+'</span></button>';
@@ -1577,6 +1585,25 @@ function viewPlan(){
   }
   return h+(S.desk?deskHtml():bookedHtml())+outBtn();
 }
+function creditRow(){
+  return '<div class="row"><span class="sub credit grow">'+(S.credit>0&&!S.desk?t("cr.have",rm(S.credit)):t("cr.bal",rm(S.credit)))+'</span><button class="chip gold" type="button" data-act="topup">'+t("dk.top")+'</button></div>';
+}
+/* ---------- Settings: name, contact phone, password, top-up ---------- */
+function loginName(){
+  var e=(S.user&&S.user.email)||"";
+  if(e.indexOf("tel.")===0&&e.slice(-PHONE_MAIL.length)===PHONE_MAIL)return "+"+e.slice(4,-PHONE_MAIL.length);
+  return e;
+}
+function telLogin(){var e=(S.user&&S.user.email)||"";return e.indexOf("tel.")===0;}
+function viewSettings(){
+  var h=backRow("set.h")+creditRow(),ln=loginName();
+  h+='<form class="form" id="setForm" novalidate><label>'+t("set.name")+'<input id="f_sname" type="text" maxlength="60" autocomplete="name" value="'+esc(S.profile.full_name||"")+'" required></label>';
+  /* an account that logs in with a phone number keeps that number; one made with an email address can set a contact number */
+  if(!telLogin())h+='<label>'+t("set.phone")+'<input id="f_sphone" type="tel" maxlength="20" autocomplete="tel" value="'+esc(S.profile.phone||"")+'"></label>';
+  h+=msgHtml()+'<button class="btn" type="submit">'+t("set.save")+'</button></form>';
+  if(ln)h+='<p class="sub">'+t("set.login",esc(ln))+'</p>';
+  return h+'<button class="btn ghost" type="button" data-act="pw">'+t("pw.h")+'</button>'+outBtn();
+}
 function tooMany(){return !S.desk&&S.booked.length>=3;}
 /* ---------- Front desk: staff booking rides for guests, paid from the desk's ride credit ----------
    A front desk has many rides going at once. They wait in a list on the home screen (S.booked); tapping one opens
@@ -1622,12 +1649,6 @@ function deskTick(){
     });
     if(changed){S.booked=b;if(S.view==="plan")keepRender();}
   },function(){});
-  if(S.topWait&&Date.now()-S.topWait<15*60000){
-    payCall({action:"checktop"}).then(function(d){
-      var c=d&&isFinite(Number(d.credit))?r2(Number(d.credit)):null;
-      if(c!==null&&c>S.credit){S.credit=c;S.topWait=0;toast(t("dk.top.got",rm(c)));ping("accepted");if(S.view==="plan"||S.view==="plist")keepRender();}
-    },function(){});
-  }
 }
 function viewTop(){
   var h=backRow("dk.top.h")+'<p class="sub credit">'+t("cr.bal",rm(S.credit))+'</p><p class="sub">'+t("dk.top.p")+'</p><div class="tools">';
@@ -1841,7 +1862,17 @@ function loadCredit(){
   sb.rpc("my_credit").then(function(res){
     if(!res||res.error||res.data==null)return;
     var c=r2(Number(res.data)||0);
-    if(c!==S.credit){S.credit=c;if(S.view==="plan"||S.view==="plist")keepRender();}
+    if(c!==S.credit){S.credit=c;if(S.view==="plan"||S.view==="plist"||S.view==="settings"||S.view==="topup")keepRender();}
+  },function(){});
+}
+/* After a top-up is started: have the server look whether the money has arrived, for up to 15 minutes. */
+var topAt=0;
+function topTick(){
+  if(isDriver()||!S.topWait||Date.now()-S.topWait>15*60000||Date.now()-topAt<6000)return;
+  topAt=Date.now();
+  payCall({action:"checktop"}).then(function(d){
+    var c=d&&isFinite(Number(d.credit))?r2(Number(d.credit)):null;
+    if(c!==null&&c>S.credit){S.credit=c;S.topWait=0;toast(t("dk.top.got",rm(c)));ping("accepted");if(S.view==="plan"||S.view==="plist"||S.view==="settings")keepRender();}
   },function(){});
 }
 
@@ -2184,7 +2215,7 @@ function viewDList(){
   return h+listFoot();
 }
 
-var VIEWS={loading:viewLoading,nolib:viewNoLib,auth:viewAuth,plan:viewPlan,pick:viewPick,pickmap:viewPickMap,pride:viewPRide,pdone:viewPDone,plist:viewPList,topup:viewTop,
+var VIEWS={loading:viewLoading,nolib:viewNoLib,auth:viewAuth,plan:viewPlan,pick:viewPick,pickmap:viewPickMap,pride:viewPRide,pdone:viewPDone,plist:viewPList,topup:viewTop,settings:viewSettings,
            dhome:viewDHome,djob:viewDJob,ddone:viewDDone,dlist:viewDList,chat:viewChat,receipt:viewReceipt,pw:viewPw};
 var langBox=document.getElementById("lang");
 function render(){
@@ -2268,10 +2299,8 @@ function afterLogin(user,fresh){
       /* a passenger's rides booked for later wait on the side until their time comes */
       if(p.role!=="driver"){S.booked=rows.filter(isBooked);rows=rows.filter(function(x){return !isBooked(x);});S.booked=S.booked.concat(rows.slice(1));}
       S.ride=rows.length?rows[0]:null;S.ready=true;
-      if(S.desk){
-        if(S.ride){S.booked.unshift(S.ride);S.ride=null;}
-        try{if(/[?&]paid=/.test(location.search))S.topWait=Date.now();}catch(e){}      /* back from paying a top-up */
-      }
+      if(S.desk&&S.ride){S.booked.unshift(S.ride);S.ride=null;}
+      if(p.role!=="driver"){try{if(/[?&]paid=/.test(location.search))S.topWait=Date.now();}catch(e){}}      /* back from paying, perhaps a top-up */
       loadFares(true);loadFee();loadDocs();loadRecent();loadCredit();
       listen();startGps();home();
       if(isDriver()&&S.driver&&S.driver.is_online&&!S.ride)loadOpen();
@@ -2417,7 +2446,7 @@ function tick(){
     liveText();loadChat(false);payTick();
   }
   else if(isDriver()&&S.driver&&S.driver.is_online&&S.view==="dhome")loadOpen();
-  bookedTick();docsTick();
+  bookedTick();docsTick();topTick();
   nativeSync();nativeWatch();
 }
 function loadList(){
@@ -2529,6 +2558,23 @@ sheet.addEventListener("submit",function(ev){
     },function(e){toast(errText(e));});
     return;
   }
+  if(ev.target.id==="setForm"){
+    ev.preventDefault();
+    if(S.busy)return;
+    var sn=(document.getElementById("f_sname").value||"").replace(/\s+/g," ").trim(),spEl=document.getElementById("f_sphone"),sv={full_name:sn};
+    if(sn.length<2){fail("set.bad");return;}
+    if(spEl){
+      var sp=(spEl.value||"").replace(/[^\d+]/g,"");
+      if(sp&&(sp.length<7||sp.length>16)){fail("set.badphone");return;}
+      sv.phone=sp||null;
+    }
+    S.msg=null;
+    run(sb.from("profiles").update(sv).eq("id",S.user.id).select().maybeSingle()).then(function(row){
+      if(!row){keepRender();return;}
+      S.profile=row;home();toast(t("set.ok"));
+    });
+    return;
+  }
   if(ev.target.id==="pwForm"){
     ev.preventDefault();
     if(S.busy)return;
@@ -2634,10 +2680,11 @@ sheet.addEventListener("click",function(ev){
   if(act==="pw"){S.msg=null;S.view="pw";render();return;}
   if(act==="pay"){S.pay=el.getAttribute("data-p");keepRender();return;}
   if(act==="paytype"){S.payType=el.getAttribute("data-p");keepRender();return;}
-  if(act==="topup"){if(!S.desk)return;S.view="topup";render();return;}
+  if(act==="topup"){if(isDriver())return;S.view="topup";render();return;}
+  if(act==="settings"){if(isDriver())return;S.msg=null;S.view="settings";render();return;}
   if(act==="topamt"){S.topAmt=Number(el.getAttribute("data-a"))||100;render();return;}
   if(act==="topgo"){
-    if(!S.desk||S.paying)return;
+    if(isDriver()||S.paying)return;
     if(!(S.topAmt>=10&&S.topAmt<=5000)){toast(t("dk.top.range"));return;}
     S.paying=true;render();
     payCall({action:"topup",amount:S.topAmt,payment_type:S.payType==="fpx"?"tng":S.payType}).then(function(d){
