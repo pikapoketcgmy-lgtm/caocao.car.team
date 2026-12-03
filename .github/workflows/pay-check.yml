@@ -11,7 +11,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
       - name: Is the payment server connected to LinkPay?
         run: |
           echo "relay health: $(curl -sS -m 20 https://caocao-pay-relay.fly.dev/health)"
           echo "SELFTEST: $(curl -sS -m 60 https://wxdvzqgewrtotnxkjwkx.supabase.co/functions/v1/pay/selftest)"
+          # ask the payment server to look again at the payments named in check/refs.txt (it asks LinkPay itself)
+          if [ -f check/refs.txt ]; then
+            while read -r ref; do
+              [ -n "$ref" ] || continue
+              echo "LOOK AGAIN $ref: $(curl -sS -m 60 -X POST -H 'Content-Type: application/json' -d "{\"data\":{\"merchant_reference\":\"$ref\"}}" https://wxdvzqgewrtotnxkjwkx.supabase.co/functions/v1/pay/callback)"
+            done < check/refs.txt
+          fi
