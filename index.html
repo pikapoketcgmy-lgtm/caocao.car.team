@@ -565,6 +565,7 @@ var T={
   "op.nocash":["乘客已网上付款，不用收现金。","Paid online. Do not collect cash."],
   "op.free":["已用乘车余额付清，不用收现金。","Paid with ride credit. Nothing to collect."],
   "cr.have":["你有乘车余额 {0}，会自动使用。","You have {0} ride credit. It is used automatically."],
+  "cr.bal":["乘车余额：{0}","Ride credit: {0}"],
   "cr.line":["乘车余额","Ride credit"],
   "cr.back":["{0} 已退回为乘车余额，下次乘车自动使用。","{0} is back as ride credit, used on your next ride."],
   "e.online.off":["现在不能网上付款，请用现金。","Online payment is off right now. Please use cash."],
@@ -1496,7 +1497,7 @@ function viewPlan(){
   var a=S.from,b=S.to,q=quote(),nm=S.profile.full_name,h="";
   h+='<h2>'+(nm?t("plan.h.name",esc(nm)):t("plan.h"))+'</h2>';
   h+=gpsNote();
-  if(S.credit>0)h+='<p class="sub credit">'+t("cr.have",rm(S.credit))+'</p>';
+  h+='<p class="sub credit">'+(S.credit>0?t("cr.have",rm(S.credit)):t("cr.bal",rm(0)))+'</p>';
   h+='<div class="places">';
   h+='<button class="place" type="button" data-act="field" data-f="from"><span class="dot"></span><span><small>'+t("w.pickup")+'</small>'+(a?'<b>'+esc(pName(a))+'</b>':'<b class="ph">'+t(S.gps==="wait"?"plan.locating":"pick.from")+'</b>')+'</span></button>';
   h+='<button class="place" type="button" data-act="field" data-f="to"><span class="dot sq"></span><span><small>'+t("w.dest")+'</small>'+(b?'<b>'+esc(pName(b))+'</b>':'<b class="ph">'+t("pick.to")+'</b>')+'</span></button>';
@@ -1896,7 +1897,7 @@ function viewPDone(){
 }
 function viewPList(){
   var h=backRow("nav.rides");
-  if(S.credit>0)h+='<p class="sub credit">'+t("cr.have",rm(S.credit))+'</p>';
+  h+='<p class="sub credit">'+(S.credit>0?t("cr.have",rm(S.credit)):t("cr.bal",rm(0)))+'</p>';
   if(!S.list.length)return h+'<p class="sub">'+t("list.none")+'</p>'+listFoot();
   h+='<p class="sub">'+t("rc.tap")+'</p>';
   S.list.forEach(function(x){
