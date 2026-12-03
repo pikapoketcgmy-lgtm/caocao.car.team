@@ -540,6 +540,11 @@ var T={
   "doc.carline":["登记的车辆：{0} · {1}","Your car on file: {0} · {1}"],
   "t.elsewhere":["这里已登出：一个账号同一时间只能在一台设备登录。","Logged out here: an account can be logged in on one device at a time."],
   "m.human":["无法确认你不是机器人。请检查网络后再试一次。","Could not confirm you are not a robot. Check your connection and try again."],
+  "o.left":["请在 {0} 秒内回应","Answer within {0} s"],
+  "o.decline":["拒绝","Decline"],
+  "o.rule":["订单一次只发给一位司机，请在 {0} 秒内回应。错过或拒绝太多订单会被暂停接单。","Requests come to one driver at a time. Answer within {0} seconds. Missing or declining too many gives you a time-out."],
+  "o.rate":["最近 {1} 个订单你接了 {0} 个","You accepted {0} of your last {1} requests"],
+  "o.paused":["暂停接单至 {0}：你错过或拒绝了太多订单。","Time-out until {0}: you missed or declined too many requests."],
   "t.accepted":["司机已接单","A driver accepted your ride"],
   "t.pcancel":["乘客取消了订单","The passenger cancelled the ride"],
   "t.dcancel":["司机取消了订单，请重新叫车","The driver cancelled. Please book again."],
@@ -618,7 +623,7 @@ var S={view:"loading",user:null,profile:null,driver:null,ride:null,last:null,
        me:null,gps:"idle",locWarned:false,
        gq:"",gres:null,gbusy:false,gerr:false,
        promo:null,later:false,whenVal:"",booked:[],feeOwed:0,sure:false,
-       docs:{},docUp:null,recent:[],
+       docs:{},docUp:null,recent:[],rate:null,offerSecs:20,
        stmt:null,chat:[],unread:0,chatSeen:0,chatHeard:0,chatRide:null,sos:false,rec:null};
 var SUPPORT="support@caocaocarteam.com",LEGAL="Cao Cao Transport Sdn Bhd";
 var lastView="",channel=null;
@@ -1810,20 +1815,26 @@ function net(r){return r2(Number(r.fare)*(1-share(r)/100));}
 function dHomeBody(){
   var on=S.driver&&S.driver.is_online,nm=S.profile.full_name,h="";
   if(!on){
+    var pz=pausedUntil();
     return '<h2>'+(nm?t("d.off.h.name",esc(nm)):t("d.off.h"))+'</h2><p class="sub">'+esc(S.driver.car_model)+' · '+esc(S.driver.plate)+'</p><p class="sub">'+t("d.off.p")+'</p>'+gpsNote()+
-           '<button class="btn" type="button" data-act="online">'+t("d.on")+'</button>';
+           (pz?'<p class="warn">'+t("o.paused",when(new Date(pz).toISOString()))+'</p>':'')+
+           '<button class="btn" type="button" data-act="online"'+(pz?" disabled":"")+'>'+t("d.on")+'</button>';
   }
   h+='<div class="row"><h2 class="grow"><span class="on-dot"></span>'+t("d.wait")+'</h2><button class="chip" type="button" data-act="offline">'+t("d.off")+'</button></div>';
   h+=gpsNote();
   if(alertsOff())h+='<p class="sub warn">'+t("n.off")+'</p>';
-  if(!S.open.length)return h+'<div class="center"><div class="pulse"></div><p class="sub">'+t("d.none")+'</p></div>';
+  var tail=pollOld?'':'<p class="sub">'+t("o.rule",S.offerSecs||20)+(S.rate&&S.rate.offers?' '+t("o.rate",S.rate.accepted,S.rate.offers)+'.':'')+'</p>';
+  if(!S.open.length)return h+'<div class="center"><div class="pulse"></div><p class="sub">'+t("d.none")+'</p></div>'+tail;
   S.open.forEach(function(r){
+    var left=offerLeft(r.id);
     var away=S.me?' · '+t("d.fromyou",t("u.km",km(S.me,pickOf(r)).toFixed(1))):'';
     h+='<div class="req"><div class="top"><b>'+esc(pickName(r))+' → '+esc(destName(r))+'</b><span class="price">'+rm(net(r))+'</span></div>'+
        '<small>'+(r.scheduled_for?t("bk.at",when(r.scheduled_for))+' · ':'')+esc(r.passenger_name||t("w.passenger"))+away+' · '+t("u.km",Number(r.distance_km).toFixed(1))+' · '+t("u.min",r.duration_min)+' · '+vehName(r.vehicle_type)+' · '+payName(r.payment_method)+' · '+t("w.fare")+' '+rm(r.fare)+'</small>'+
-       '<button class="btn" type="button" data-act="accept" data-id="'+r.id+'">'+t("d.accept")+'</button></div>';
+       (left===null?'':'<p class="sub warn" data-left="'+r.id+'">'+t("o.left",left)+'</p>')+
+       '<button class="btn" type="button" data-act="accept" data-id="'+r.id+'">'+t("d.accept")+'</button>'+
+       (left===null?'':'<button class="btn ghost" type="button" data-act="decline" data-id="'+r.id+'">'+t("o.decline")+'</button>')+'</div>';
   });
-  return h;
+  return h+tail;
 }
 function viewDHome(){return (needsDocs()?docsHtml():dHomeBody())+appNote()+outBtn();}
 /* ---------- A new driver's photos: IC, driving licence, car. The company approves the driver after checking them. ---------- */
@@ -2051,7 +2062,7 @@ function toLogin(){
   S.user=null;S.profile=null;S.driver=null;S.ride=null;S.ready=false;S.last=null;S.from=null;S.to=null;S.pin=null;
   S.open=[];S.openKey="";S.msg=null;S.authMode="login";S.view="auth";S.gq="";S.gres=null;S.gbusy=false;S.gerr=false;
   S.promo=null;S.later=false;S.whenVal="";S.booked=[];S.feeOwed=0;S.sure=false;S.stmt=null;S.chat=[];S.unread=0;S.sos=false;S.rec=null;
-  S.docs={};S.docUp=null;S.recent=[];
+  S.docs={};S.docUp=null;S.recent=[];S.rate=null;
   render();keepAwake();
 }
 /* Log out on this device only: the same account stays logged in on other phones. */
@@ -2098,18 +2109,65 @@ function refreshRide(){
     }
   });
 }
+/* ---------- Requests come to one driver at a time ----------
+   The database offers each request to the nearest free driver for a short while (20 seconds), then to the next.
+   A waiting driver asks every couple of seconds: that tells the database the driver is there and where, and brings
+   back the request on offer, if any. Missed and declined offers are counted; too many means a time-out. */
+var DEAD={},pollOld=false;
 function loadOpen(){
+  if(pollOld){loadOpenOld();return;}
+  var me=S.me;
+  sb.rpc("driver_poll",{p_lat:me?me.lat:null,p_lng:me?me.lng:null}).then(function(res){
+    if(res.error){
+      /* a database from before this way of working: read the open list as it used to be */
+      if(/PGRST202|driver_poll/i.test(String(res.error.code||"")+" "+String(res.error.message||""))){pollOld=true;loadOpenOld();}
+      return;
+    }
+    var d=res.data||{},rows=d.offers||[],now=Date.now(),changed=false;
+    rows.forEach(function(r){if(r.left!=null)DEAD[r.id]=now+Number(r.left)*1000;});
+    if(JSON.stringify(d.rate||null)!==JSON.stringify(S.rate)){S.rate=d.rate||null;changed=true;}
+    if(d.seconds)S.offerSecs=Number(d.seconds);
+    if(S.driver){
+      if((d.paused_until||null)!==(S.driver.paused_until||null)){S.driver.paused_until=d.paused_until||null;changed=true;}
+      if(d.online===false&&S.driver.is_online){S.driver.is_online=false;changed=true;keepAwake();}
+    }
+    gotOpen(rows,changed);
+  },function(){});
+}
+function loadOpenOld(){
   sb.from("rides").select("*").eq("status","requested").order("created_at",{ascending:true}).limit(10).then(function(res){
     if(res.error||!res.data)return;
-    var rows=res.data,me=S.me;
-    if(me)rows.sort(function(x,y){return gap(me,pickOf(x))-gap(me,pickOf(y));});   /* nearest pickup first */
-    var key=rows.map(function(r){return r.id;}).join(",")+"|"+(me?me.lat.toFixed(3)+","+me.lng.toFixed(3):"");
-    hearOpen(rows);
-    if(key===S.openKey&&S.view==="dhome")return;
-    S.open=rows;S.openKey=key;
-    if(S.view==="dhome")render();
+    gotOpen(res.data,false);
   });
 }
+function gotOpen(rows,force){
+  var me=S.me;
+  if(me)rows.sort(function(x,y){return gap(me,pickOf(x))-gap(me,pickOf(y));});   /* nearest pickup first */
+  var key=rows.map(function(r){return r.id;}).join(",")+"|"+(me?me.lat.toFixed(3)+","+me.lng.toFixed(3):"");
+  hearOpen(rows);
+  if(key===S.openKey&&S.view==="dhome"&&!force)return;
+  S.open=rows;S.openKey=key;
+  if(S.view==="dhome")render();
+}
+/* Whole seconds left to answer an offer; null where the request has no time limit. */
+function offerLeft(id){return DEAD[id]?Math.max(0,Math.ceil((DEAD[id]-Date.now())/1000)):null;}
+function pausedUntil(){
+  var p=S.driver&&S.driver.paused_until?new Date(S.driver.paused_until).getTime():0;
+  return p>Date.now()?p:0;
+}
+/* Count the seconds down on screen, and take an offer away the moment its time is up. */
+setInterval(function(){
+  if(S.view!=="dhome"||!S.open.length)return;
+  var gone=false;
+  S.open.forEach(function(r){
+    var n=offerLeft(r.id),el;
+    if(n===null)return;
+    if(n<=0){gone=true;return;}
+    el=document.querySelector('[data-left="'+r.id+'"]');
+    if(el)el.textContent=t("o.left",n);
+  });
+  if(gone){S.open=S.open.filter(function(r){return offerLeft(r.id)!==0;});S.openKey="";render();loadOpen();}
+},1000);
 /* Runs every few seconds and whenever the database announces a change. */
 function tick(){
   if(!sb||!S.user||!S.profile)return;
@@ -2392,9 +2450,15 @@ sheet.addEventListener("click",function(ev){
       if(d.is_online){toast(t("t.online"));startGps();loadOpen();}
     });
   }
+  else if(act==="decline"){
+    p=el.getAttribute("data-id");
+    run(sb.rpc("decline_ride",{p_ride_id:p})).then(function(){
+      S.open=S.open.filter(function(x){return x.id!==p;});S.openKey="";render();loadOpen();
+    });
+  }
   else if(act==="accept"){
     run(sb.rpc("accept_ride",{p_ride_id:el.getAttribute("data-id")})).then(function(r){
-      if(!r){S.openKey="";loadOpen();return;}
+      if(!r){S.open=[];S.openKey="";render();loadOpen();return;}
       S.ride=r;home();sendLocation(true);
     });
   }
