@@ -169,7 +169,8 @@ function load(){
     sb.rpc("admin_promos"),
     sb.from("sos_alerts").select("*").is("handled_at",null).order("created_at",{ascending:false}).limit(20),
     sb.from("drivers").select("*").limit(1000),
-    sb.from("driver_docs").select("*").limit(5000)
+    sb.from("driver_docs").select("*").limit(5000),
+    sb.rpc("admin_driver_offers")
   ]).then(function(res){
     S.busy=false;
     for(var i=0;i<3;i++)if(res[i].error){S.msg={bad:true,text:errText(res[i].error)};}
@@ -180,6 +181,9 @@ function load(){
     var dmap={},docs={};
     (res[7].error?[]:(res[7].data||[])).forEach(function(d){dmap[d.id]=d;});
     (res[8].error?[]:(res[8].data||[])).forEach(function(x){(docs[x.driver_id]=docs[x.driver_id]||{})[x.kind]=x.path;});
+    var offers={};
+    (res[9].error?[]:(res[9].data||[])).forEach(function(o){offers[o.driver_id]=o;});
+    S.users.forEach(function(u){u.offers=offers[u.id]||null;});
     S.users.forEach(function(u){var d=dmap[u.id];u.docs_status=d?d.docs_status:null;u.docs_note=d?d.docs_note:null;u.docs=docs[u.id]||{};});
     render();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
@@ -250,6 +254,14 @@ function viewOwed(){
       '<td><form class="settle" data-id="'+d.driver_id+'"><input name="amt" type="number" inputmode="decimal" step="0.01" value="'+(o>0?o.toFixed(2):"")+'" aria-label="Amount paid by '+esc(d.full_name)+'"><button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Paid</button></form></td></tr>';
   });
   return h+'</table></div><p class="muted small">Drivers collect the fare in cash, so they owe the company its share. When a driver pays you, type the amount and tap Paid. The driver sees the same numbers in the app. A promo discount lowers what the driver collects, so it lowers what they owe. To correct a mistake, record a minus amount.</p>';
+}
+/* ---------- How each driver answers the requests offered to them ---------- */
+function offersHtml(u){
+  var o=u.offers,h="";
+  if(!o)return "";
+  if(Number(o.offers))h+='<div class="small">Last 7 days: accepted '+o.accepted+' of '+o.offers+' requests offered ('+Math.round(o.accepted*100/o.offers)+'%) · declined '+o.declined+' · missed '+o.missed+'</div>';
+  if(o.paused_until)h+='<div class="small"><span class="tag bad">time-out until '+when(o.paused_until)+'</span> '+sureBtn("endpause:"+u.id,"End time-out","Tap again to end it")+'</div>';
+  return h;
 }
 /* ---------- Drivers' photos ---------- */
 var DOCS=[["ic","IC"],["licence","Driving licence"],["car","Car"]];
@@ -412,6 +424,7 @@ function viewDrivers(){
       '<div class="small">'+esc(u.car_model||"—")+' · <b>'+esc(u.plate||"—")+'</b> · '+esc(CLASS[u.car_class||"std"])+'</div>'+
       '<div class="chips">'+["std","xl","lux"].map(function(c){return '<button class="chip" type="button" data-cls="'+c+'" data-id="'+u.id+'" aria-pressed="'+((u.car_class||"std")===c)+'"'+(S.busy?" disabled":"")+'>'+CLASS[c]+'</button>';}).join("")+'</div>'+
       '<div class="muted small">'+esc(login(u))+' · '+(counts[u.id]||0)+' rides done · joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div>'+
+      offersHtml(u)+
       (u.docs_status==="rejected"&&u.docs_note?'<div class="muted small">Rejected: '+esc(u.docs_note)+'</div>':'')+docsHtml(u)+'</div>'+
       '<div class="btns">'+(u.approved?'':'<button class="btn" type="button" data-do="approve:'+u.id+'"'+(S.busy?" disabled":"")+'>Approve</button>')+
       (u.is_admin||u.id===S.user.id?'':sureBtn("reset:"+u.id,"Reset password","Tap again to reset")+delBtns(u.id,"Delete driver"))+'</div></div>';
@@ -448,6 +461,12 @@ function viewPrices(){
     '<label>Free for the first (minutes)<input name="mins" type="number" inputmode="numeric" step="1" min="0" max="60" value="'+esc(f.cancel_free_min!=null?Number(f.cancel_free_min):"")+'"></label></div>'+
     '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save fee</button>'+
     '<p class="muted small">A passenger who cancels after a driver accepted pays this fee, unless they cancel within the free minutes. Once the driver has arrived, the fee always applies. It is added to their next ride, and goes to the driver who was cancelled on once it has been paid. Set the fee to 0 to switch it off.</p>';
+  h+='</form><form class="f" id="dispatch"><h2>Sending requests to drivers</h2><div class="grid2">'+
+    '<label>Seconds to answer<input name="secs" type="number" inputmode="numeric" step="1" min="10" max="120" value="'+esc(f.offer_seconds!=null?Number(f.offer_seconds):20)+'"></label>'+
+    '<label>Must accept at least (%)<input name="pct" type="number" inputmode="numeric" step="1" min="0" max="100" value="'+esc(f.min_accept_percent!=null?Number(f.min_accept_percent):50)+'"></label>'+
+    '<label>Time-out (minutes)<input name="mins" type="number" inputmode="numeric" step="1" min="1" max="1440" value="'+esc(f.timeout_min!=null?Number(f.timeout_min):15)+'"></label></div>'+
+    '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button>'+
+    '<p class="muted small">Each request goes to one driver at a time, the nearest free one first. If they do not answer in time it passes to the next. Missed and declined requests are counted: when a driver has accepted fewer than this share of their last 10 requests (once they have had at least 5), they are taken offline for the time-out, and their count starts again. Set the percent to 0 to switch time-outs off. A request the passenger cancelled, or that the driver could not have seen, is not counted.</p>';
   return h+'</form>';
 }
 function example(f){
@@ -487,6 +506,7 @@ function act(key){
   }
   else if(what==="unban")call=sb.rpc("admin_unban",{p_login:id});
   else if(what==="reset")call=sb.rpc("admin_reset_password",{p_id:id});
+  else if(what==="endpause")call=sb.rpc("admin_end_timeout",{p_id:id});
   else if(what==="sosdone")call=sb.rpc("admin_sos_done",{p_id:Number(id)});
   else if(what==="promodel")call=sb.rpc("admin_delete_promo",{p_code:id});
   else if(what==="promoon"||what==="promooff"){
@@ -501,7 +521,7 @@ function act(key){
       S.msg={text:"New password for "+((ru&&(ru.full_name||login(ru)))||"this account")+": "+res.data+" — tell them now; it is not shown again. They are logged out everywhere and can change it in the app under My rides."};
       load();return;
     }
-    S.msg={text:what==="sosdone"?"Marked as handled.":what==="promodel"?"Code deleted.":what==="promoon"?"Code turned on.":what==="promooff"?"Code turned off.":what==="cancel"?"Ride cancelled.":what==="approve"?"Driver approved.":what==="ban"?"Account deleted. This number can't sign up again.":what==="unban"?"Allowed to sign up again.":"Account deleted."};
+    S.msg={text:what==="endpause"?"Time-out ended. The driver can go online again.":what==="sosdone"?"Marked as handled.":what==="promodel"?"Code deleted.":what==="promoon"?"Code turned on.":what==="promooff"?"Code turned off.":what==="cancel"?"Ride cancelled.":what==="approve"?"Driver approved.":what==="ban"?"Account deleted. This number can't sign up again.":what==="unban"?"Allowed to sign up again.":"Account deleted."};
     load();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
@@ -556,6 +576,18 @@ app.addEventListener("submit",function(ev){
       S.busy=false;
       if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
       S.msg={text:"Recorded "+rm(amt)+". "+(Number(res.data)>0?"Still owes "+rm(res.data)+".":Number(res.data)<0?"The company now owes this driver "+rm(-Number(res.data))+".":"Nothing owed now.")};load();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+    return;
+  }
+  if(ev.target.id==="dispatch"){
+    var de=ev.target.elements,secs=Number(de.secs.value),pct=Number(de.pct.value),tmn=Number(de.mins.value);
+    function whole(v,lo,hi){return isFinite(v)&&v===Math.floor(v)&&v>=lo&&v<=hi;}
+    if(de.secs.value===""||de.pct.value===""||de.mins.value===""||!whole(secs,10,120)||!whole(pct,0,100)||!whole(tmn,1,1440)){S.msg={bad:true,text:"Seconds: 10 to 120. Percent: 0 to 100. Time-out: 1 to 1440 minutes."};render();return;}
+    S.busy=true;S.msg=null;render();
+    sb.rpc("admin_set_dispatch",{p_seconds:secs,p_min_accept:pct,p_timeout_min:tmn}).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      S.fares=res.data;S.msg={text:"Saved."};render();
     },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
     return;
   }
