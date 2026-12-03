@@ -2112,6 +2112,7 @@ var aliveAt=0;
 function aliveTick(){
   if(Date.now()-aliveAt<10000)return;
   aliveAt=Date.now();
+  if(S.view==="plan"||S.view==="plist")loadCredit();      /* the balance on screen stays current without reopening the app */
   sb.rpc("session_alive").then(function(res){
     if(!res||res.error||res.data!==false||!S.user||S.leaving)return;
     S.leaving=true;
