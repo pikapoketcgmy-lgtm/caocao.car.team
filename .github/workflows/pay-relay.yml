@@ -35,6 +35,12 @@ jobs:
             echo "organisation: $ORG"
             flyctl apps create "$APP" --org "$ORG"
           fi
+      - name: The public half of the database server's key
+        run: |
+          PUB=$(curl -fsS -m 40 https://wxdvzqgewrtotnxkjwkx.supabase.co/functions/v1/pay/pubkey)
+          echo "$PUB"
+          echo "$PUB" | grep -q "BEGIN PUBLIC KEY" || { echo "::error::could not fetch the public key"; exit 1; }
+          flyctl secrets set --app "$APP" --stage RELAY_PUBLIC_KEY="$PUB"
       - name: Deploy
         run: flyctl deploy --app "$APP" --remote-only --ha=false --primary-region sin
       - name: Fixed outgoing address

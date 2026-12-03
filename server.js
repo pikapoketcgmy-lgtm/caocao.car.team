@@ -1,21 +1,23 @@
 // Caocao Car Team: the one server with a fixed address, which the payment company (LinkPay) has on its list.
 // It does one thing: pass requests from the company's own database on to LinkPay, unchanged, and hand the answer back.
 // It holds no payment key and no customer data. Requests are let through only when they carry a fresh signature
-// made with the database's private key (the matching public key is below; it is safe for it to be public).
+// made with the database server's private key, which never leaves that server.
 "use strict";
 const http = require("http");
 const crypto = require("crypto");
 
 const UPSTREAM = process.env.UPSTREAM || "https://api.linkpay.one";
-const PUBLIC_KEY = crypto.createPublicKey(process.env.RELAY_PUBLIC_KEY || `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEA7AGU7o0B0FuYx/hmf7ISn4oAjWirtqC418XncL4ZrbM=
------END PUBLIC KEY-----`);
+// The public half of the database server's key. That server makes its own key pair and hands out only this half
+// (the deploy step fetches it); without it, nothing is let through.
+let PUBLIC_KEY = null;
+try { if (process.env.RELAY_PUBLIC_KEY) PUBLIC_KEY = crypto.createPublicKey(process.env.RELAY_PUBLIC_KEY); } catch (e) { console.error("the public key could not be read"); }
 const PASS = ["content-type", "idempotency-key", "x-linkpay-key", "x-linkpay-timestamp", "x-linkpay-nonce", "x-linkpay-signature"];
 const MAX_BODY = 64 * 1024, MAX_AGE = 90;
 const seen = new Map();      // signatures used in the last few minutes: each one works once
 
 function allowed(req, path, body) {
   const ts = String(req.headers["x-relay-time"] || ""), sig = String(req.headers["x-relay-signature"] || "");
+  if (!PUBLIC_KEY) return false;
   if (!/^\d{10}$/.test(ts) || !/^[A-Za-z0-9+/=]{80,100}$/.test(sig)) return false;
   if (Math.abs(Date.now() / 1000 - Number(ts)) > MAX_AGE) return false;
   if (seen.has(sig)) return false;
