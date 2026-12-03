@@ -47,3 +47,11 @@ jobs:
           flyctl machine list --app "$APP" || true
       - name: Health
         run: sleep 10; curl -sS -m 20 "https://$APP.fly.dev/health" || true
+      - name: Which address does the outside world see?
+        run: |
+          flyctl machine start --app "$APP" $(flyctl machine list --app "$APP" --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).map(m=>m.id).join(" ")))') || true
+          sleep 15
+          for i in 1 2 3; do
+            echo "seen from outside: $(flyctl ssh console --app "$APP" -C "wget -qO- https://api.ipify.org" 2>&1 | tail -1)"
+            sleep 5
+          done
