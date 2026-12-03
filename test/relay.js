@@ -1,0 +1,40 @@
+// Tries the relay against a stand-in for LinkPay. Usage: node test/relay.js
+const http = require("http"), crypto = require("crypto");
+const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
+function must(c, m) { if (!c) { console.error("FAIL " + m); process.exit(1); } console.log("ok  " + m); }
+(async () => {
+  const got = [];
+  const up = http.createServer((q, s) => { let b = ""; q.on("data", c => b += c); q.on("end", () => { got.push({ m: q.method, u: q.url, h: q.headers, b }); s.writeHead(202, { "content-type": "application/json" }); s.end('{"success":true}'); }); });
+  await new Promise(r => up.listen(0, r));
+  process.env.UPSTREAM = "http://127.0.0.1:" + up.address().port;
+  process.env.RELAY_PUBLIC_KEY = publicKey.export({ type: "spki", format: "pem" });
+  const relay = require("../server.js"); await new Promise(r => relay.listen(0, r));
+  const base = "http://127.0.0.1:" + relay.address().port;
+  const sign = (method, path, body, ts, key) => crypto.sign(null, Buffer.from([ts, method, path, crypto.createHash("sha256").update(body).digest("hex")].join("\n")), key || privateKey).toString("base64");
+  const now = () => String(Math.floor(Date.now() / 1000));
+  const call = (method, path, body, h) => fetch(base + path, { method, body: method === "POST" ? body : undefined, headers: h });
+  must((await fetch(base + "/health")).status === 200, "health answers without a signature");
+  const body = '{"amount":"12.50","merchant_reference":"r1"}';
+  let ts = now(), sig = sign("POST", "/api/v1/deposits", body, ts);
+  let r = await call("POST", "/api/v1/deposits", body, { "x-relay-time": ts, "x-relay-signature": sig, "content-type": "application/json", "x-linkpay-key": "k", "x-linkpay-signature": "s", "idempotency-key": "idem-12345", "x-evil": "1" });
+  must(r.status === 202 && (await r.text()) === '{"success":true}' && got.length === 1, "a signed request goes through and the answer comes back");
+  must(got[0].b === body && got[0].u === "/api/v1/deposits" && got[0].h["x-linkpay-key"] === "k" && got[0].h["idempotency-key"] === "idem-12345" && !got[0].h["x-evil"] && !got[0].h["x-relay-signature"], "the body is untouched; only the payment headers are passed on");
+  r = await call("POST", "/api/v1/deposits", body, { "x-relay-time": ts, "x-relay-signature": sig });
+  must(r.status === 401 && got.length === 1, "the same signature does not work twice");
+  ts = now(); r = await call("POST", "/api/v1/deposits", body + " ", { "x-relay-time": ts, "x-relay-signature": sign("POST", "/api/v1/deposits", body, ts) });
+  must(r.status === 401, "a changed body is refused");
+  r = await call("POST", "/api/v1/deposits", body, {});
+  must(r.status === 401, "no signature: refused");
+  const other = crypto.generateKeyPairSync("ed25519").privateKey; ts = now();
+  r = await call("POST", "/api/v1/deposits", body, { "x-relay-time": ts, "x-relay-signature": sign("POST", "/api/v1/deposits", body, ts, other) });
+  must(r.status === 401, "a signature from another key: refused");
+  ts = String(Math.floor(Date.now() / 1000) - 600);
+  r = await call("POST", "/api/v1/deposits", body, { "x-relay-time": ts, "x-relay-signature": sign("POST", "/api/v1/deposits", body, ts) });
+  must(r.status === 401, "an old signature: refused");
+  ts = now(); r = await call("GET", "/api/v1/deposits/r1?x=1", "", { "x-relay-time": ts, "x-relay-signature": sign("GET", "/api/v1/deposits/r1?x=1", "", ts) });
+  must(r.status === 202 && got[1].m === "GET" && got[1].u === "/api/v1/deposits/r1?x=1", "a signed status query goes through");
+  ts = now(); r = await call("GET", "/admin", "", { "x-relay-time": ts, "x-relay-signature": sign("GET", "/admin", "", ts) });
+  must(r.status === 404 && got.length === 2, "only payment paths are passed on");
+  must(got.length === 2, "nothing unsigned ever reached the payment company");
+  console.log("ALL PASSED"); process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });

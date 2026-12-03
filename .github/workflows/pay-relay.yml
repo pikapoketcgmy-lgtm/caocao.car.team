@@ -1,0 +1,48 @@
+name: Pay relay
+on:
+  push:
+    branches: [pay-relay]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: pay-relay
+env:
+  FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+  APP: caocao-pay-relay
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test
+        run: node test/relay.js
+      - name: Is the Fly.io key there?
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then echo "::error::The FLY_API_TOKEN secret is missing or empty"; exit 1; fi
+          echo "key present (${#FLY_API_TOKEN} characters)"
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Who am I
+        run: flyctl auth whoami || true; flyctl orgs list || true
+      - name: Create the app if it is not there yet
+        run: |
+          if flyctl status --app "$APP" >/dev/null 2>&1; then echo "app exists"; else
+            ORG=$(flyctl orgs list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const o=JSON.parse(s);const k=Array.isArray(o)?o.map(x=>x.slug||x.Slug):Object.keys(o);console.log(k[0]||"personal")}catch(e){console.log("personal")}})')
+            echo "organisation: $ORG"
+            flyctl apps create "$APP" --org "$ORG"
+          fi
+      - name: Deploy
+        run: flyctl deploy --app "$APP" --remote-only --ha=false --primary-region sin
+      - name: Fixed outgoing address
+        run: |
+          flyctl ips list --app "$APP" || true
+          if flyctl ips list --app "$APP" --json | grep -qi egress; then echo "already has a fixed outgoing address"; else
+            flyctl ips allocate-egress --app "$APP" -r sin --yes || flyctl ips allocate-egress --app "$APP" -r sin
+          fi
+          echo "=== ADDRESSES ==="; flyctl ips list --app "$APP"
+          flyctl machine list --app "$APP" || true
+      - name: Health
+        run: sleep 10; curl -sS -m 20 "https://$APP.fly.dev/health" || true
