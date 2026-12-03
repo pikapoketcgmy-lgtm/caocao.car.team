@@ -157,6 +157,7 @@ button{touch-action:manipulation}
 .inl{flex:1;min-width:0;border:1px solid var(--line);background:var(--raise);border-radius:12px;padding:11px 12px;color:var(--ink);font-size:16px}
 .tools{display:flex;gap:8px;flex-wrap:wrap}
 .chip.sos{border-color:var(--bad);color:var(--bad)}
+.sub.credit{color:var(--accent);font-weight:600}
 .badge{background:var(--bad);color:#fff;border-radius:999px;padding:1px 7px;font-size:12px;margin-left:2px}
 .sosbox{border:2px solid var(--bad);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
 a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box}
@@ -1495,6 +1496,7 @@ function viewPlan(){
   var a=S.from,b=S.to,q=quote(),nm=S.profile.full_name,h="";
   h+='<h2>'+(nm?t("plan.h.name",esc(nm)):t("plan.h"))+'</h2>';
   h+=gpsNote();
+  if(S.credit>0)h+='<p class="sub credit">'+t("cr.have",rm(S.credit))+'</p>';
   h+='<div class="places">';
   h+='<button class="place" type="button" data-act="field" data-f="from"><span class="dot"></span><span><small>'+t("w.pickup")+'</small>'+(a?'<b>'+esc(pName(a))+'</b>':'<b class="ph">'+t(S.gps==="wait"?"plan.locating":"pick.from")+'</b>')+'</span></button>';
   h+='<button class="place" type="button" data-act="field" data-f="to"><span class="dot sq"></span><span><small>'+t("w.dest")+'</small>'+(b?'<b>'+esc(pName(b))+'</b>':'<b class="ph">'+t("pick.to")+'</b>')+'</span></button>';
@@ -1522,7 +1524,6 @@ function viewPlan(){
       h+='</div>';
       if(low)h+='<p class="warn">'+t("op.min",rm(FARE.onlineMin))+'</p>';
     }
-    if(S.credit>0)h+='<p class="sub">'+t("cr.have",rm(S.credit))+'</p>';
     h+='<div class="row"><span class="sub grow">'+t("when.h")+'</span><div class="seg">'+
        '<button type="button" data-act="when" data-w="now" aria-pressed="'+(!S.later)+'">'+t("when.now")+'</button>'+
        '<button type="button" data-act="when" data-w="later" aria-pressed="'+S.later+'">'+t("when.later")+'</button></div></div>';
@@ -1717,7 +1718,7 @@ function loadCredit(){
   sb.rpc("my_credit").then(function(res){
     if(!res||res.error||res.data==null)return;
     var c=r2(Number(res.data)||0);
-    if(c!==S.credit){S.credit=c;if(S.view==="plan")keepRender();}
+    if(c!==S.credit){S.credit=c;if(S.view==="plan"||S.view==="plist")keepRender();}
   },function(){});
 }
 
@@ -1895,6 +1896,7 @@ function viewPDone(){
 }
 function viewPList(){
   var h=backRow("nav.rides");
+  if(S.credit>0)h+='<p class="sub credit">'+t("cr.have",rm(S.credit))+'</p>';
   if(!S.list.length)return h+'<p class="sub">'+t("list.none")+'</p>'+listFoot();
   h+='<p class="sub">'+t("rc.tap")+'</p>';
   S.list.forEach(function(x){
