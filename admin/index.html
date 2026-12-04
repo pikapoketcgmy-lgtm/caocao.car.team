@@ -70,6 +70,14 @@ form.reject .btn{padding:9px 12px;font-size:14px}
 .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:1px}
 /* the company mark, in front of the name */
 .brand::before{content:"";display:inline-block;width:1.15em;height:1.15em;margin-right:.4em;vertical-align:-.22em;background:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjcyIDcyIDM2OCAzNjgiPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE3MTIwQSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNMzY4IDE0My41QTE2MCAxNjAgMCAxIDAgMzY4IDM2OC41IiBzdHJva2Utd2lkdGg9IjQ2Ii8+PHBhdGggZD0iTTMxOCAxOTlBODIgODIgMCAxIDAgMzE4IDMxMyIgc3Ryb2tlLXdpZHRoPSI0MCIvPjwvZz48Y2lyY2xlIGN4PSIyNjIiIGN5PSIyNTYiIHI9IjI3IiBmaWxsPSIjMTcxMjBBIi8+PC9zdmc+") center/contain no-repeat}
+/* the map of drivers */
+#fleetmap{height:56vh;min-height:300px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:#111;margin:12px 0}
+.pin{width:18px;height:18px;border-radius:50%;border:3px solid #0E0E10;box-shadow:0 0 0 2px rgba(255,255,255,.35);cursor:pointer}
+.pin.ride{background:#4fd18b}.pin.on{background:#D4AF5A}.pin.old{background:#8a7a4a}.pin.off{background:#77777d}
+.key{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:6px 0 10px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.maplibregl-popup-content{background:#1b1b1f;color:#F3EEE2;border-radius:12px;font:14px/1.4 var(--body);padding:10px 12px}
+.maplibregl-popup-tip{border-top-color:#1b1b1f !important;border-bottom-color:#1b1b1f !important}
 </style>
 </head>
 <body>
@@ -81,6 +89,7 @@ form.reject .btn{padding:9px 12px;font-size:14px}
     <button id="out" class="chip" type="button" hidden>Log out</button>
   </div>
   <div id="app"><p class="muted">Loading…</p></div>
+  <div id="fleethold" hidden><div id="fleetmap"></div></div>
   <div id="human"></div>
 </main>
 <script>
@@ -190,6 +199,7 @@ function load(){
     var offers={};
     (res[9].error?[]:(res[9].data||[])).forEach(function(o){offers[o.driver_id]=o;});
     S.users.forEach(function(u){u.offers=offers[u.id]||null;});
+    S.users.forEach(function(u){var d=dmap[u.id];if(d){u.lat=d.lat;u.lng=d.lng;u.loc_at=d.loc_at;u.seen_at=d.seen_at;if(d.is_online!=null)u.is_online=d.is_online;}});
     S.users.forEach(function(u){var d=dmap[u.id];u.docs_status=d?d.docs_status:null;u.docs_note=d?d.docs_note:null;u.docs=docs[u.id]||{};});
     render();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
@@ -206,7 +216,7 @@ function viewLogin(){
 }
 function msgHtml(){return S.msg?'<p class="msg'+(S.msg.bad?" bad":" good")+'">'+esc(S.msg.text)+'</p>':"";}
 function tabs(){
-  var T=[["money","Money"],["rides","Rides"],["drivers","Drivers"],["users","Passengers"],["promos","Promo codes"],["prices","Prices"]];
+  var T=[["money","Money"],["rides","Rides"],["map","Map"],["drivers","Drivers"],["users","Passengers"],["promos","Promo codes"],["prices","Prices"]];
   return '<div class="tabs" role="tablist">'+T.map(function(x){return '<button type="button" data-tab="'+x[0]+'" aria-pressed="'+(S.tab===x[0])+'">'+x[1]+'</button>';}).join("")+'</div>';
 }
 function chips(name,cur,list){
@@ -504,15 +514,119 @@ function render(){
   if(!S.user){app.innerHTML=viewLogin();return;}
   if(S.notAdmin){app.innerHTML='<h1>Not an admin</h1><p class="msg bad">This account is not an admin of Caocao Car Team. Log out and log in with the company\'s admin account.</p>';return;}
   if(!S.users){app.innerHTML=tabs()+'<p class="muted">Loading…</p>';return;}
-  var body=S.tab==="money"?viewMoney():S.tab==="rides"?viewRides():S.tab==="drivers"?viewDrivers():S.tab==="users"?viewUsers():S.tab==="promos"?viewPromos():viewPrices();
+  /* the map itself is kept: take it out of the part about to be redrawn */
+  var fh=document.getElementById("fleethold"),fm=document.getElementById("fleetmap");
+  if(fh&&fm&&fm.parentNode!==fh)fh.appendChild(fm);
+  var body=S.tab==="money"?viewMoney():S.tab==="rides"?viewRides():S.tab==="map"?viewFleet():S.tab==="drivers"?viewDrivers():S.tab==="users"?viewUsers():S.tab==="promos"?viewPromos():viewPrices();
   app.innerHTML=tabs()+viewSos()+(S.tab!=="prices"&&S.tab!=="promos"&&S.msg?msgHtml():"")+body;
+  if(S.tab==="map")fleetDraw();
   if(keep){var q=document.getElementById("q");if(q){q.focus();try{q.setSelectionRange(keep.s,keep.s);}catch(e){}}}
 }
+
+/* ---------- the map of drivers ----------
+   Where each driver is: on a ride (from the ride's own position, which the driver's phone keeps sending), online and
+   waiting (from the driver's last report, sent every few seconds while the app is open), or offline (the last place known).
+   The map lives outside the redrawn part of the page and is moved into its place on the Map tab. */
+var fleetMap=null,fleetPins={},fleetLib=0,fleetT=0,fleetFit=false,ACTIVE_RIDE=["accepted","arrived","in_trip"];
+function fleetList(){
+  var busy={};
+  (S.rides||[]).forEach(function(r){if(r.driver_id&&ACTIVE_RIDE.indexOf(r.status)>=0&&!busy[r.driver_id])busy[r.driver_id]=r;});
+  return (S.users||[]).filter(function(u){return u.role==="driver";}).map(function(u){
+    var r=busy[u.id],lat=u.lat,lng=u.lng,at=u.loc_at,st;
+    if(r&&r.driver_lat!=null&&r.driver_lng!=null&&(!at||!r.driver_loc_at||new Date(r.driver_loc_at)>=new Date(at))){lat=r.driver_lat;lng=r.driver_lng;at=r.driver_loc_at||at;}
+    var fresh=at&&Date.now()-new Date(at)<5*60000;
+    st=r?"ride":u.is_online?(fresh?"on":"old"):"off";
+    return {u:u,ride:r||null,lat:lat==null?null:Number(lat),lng:lng==null?null:Number(lng),at:at||null,st:st};
+  });
+}
+var FLEET={ride:["On a ride","#4fd18b"],on:["Online, waiting","#D4AF5A"],old:["Online, position older than 5 min","#8a7a4a"],off:["Offline (last known place)","#77777d"]};
+function viewFleet(){
+  var all=fleetList(),n={ride:0,on:0,old:0,off:0},h="",shown;
+  all.forEach(function(x){n[x.st]++;});
+  h+='<p class="muted">'+all.length+' drivers · <b>'+(n.on+n.old)+' online and waiting</b> · <b>'+n.ride+' on a ride</b> · '+n.off+' offline. The map updates by itself every 10 seconds.</p>';
+  h+='<div class="tabs"><button type="button" class="chip" data-do="fleetoff:x" aria-pressed="'+!!S.fleetOff+'">'+(S.fleetOff?"Hide offline drivers":"Show offline drivers too")+'</button><button type="button" class="chip" data-do="fleetfit:x">Show all on the map</button></div>';
+  h+='<div id="fleetslot"></div><div class="key">';
+  ["ride","on","old","off"].forEach(function(k){h+='<span><i style="background:'+FLEET[k][1]+'"></i>'+FLEET[k][0]+'</span>';});
+  h+='</div>';
+  shown=all.filter(function(x){return S.fleetOff||x.st!=="off";});
+  shown.sort(function(a,b){var o={ride:0,on:1,old:2,off:3};return o[a.st]-o[b.st]||String(a.u.full_name).localeCompare(String(b.u.full_name));});
+  if(!shown.length)return h+'<p class="muted">No driver is online right now.</p>';
+  h+='<div class="list">';
+  shown.forEach(function(x){
+    var u=x.u;
+    h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+'<span class="tag '+(x.st==="ride"?"good":x.st==="off"?"":"acc")+'">'+FLEET[x.st][0]+'</span></div>'+
+       '<div class="small muted">'+esc(u.plate||"")+(u.car_model?' · '+esc(u.car_model):'')+(u.phone?' · '+esc(u.phone):'')+'</div>'+
+       '<div class="small">'+(x.ride?'Ride: '+esc(x.ride.passenger_name||"passenger")+' → '+esc(x.ride.dest_name||"")+' · ':'')+(x.lat==null?'No position yet':'Position '+ago(x.at))+'</div></div>'+
+       (x.lat==null?'':'<button class="chip" type="button" data-do="fleetgo:'+u.id+'">Show on map</button>')+'</div>';
+  });
+  return h+'</div>';
+}
+function fleetDraw(){
+  var slot=document.getElementById("fleetslot"),el=document.getElementById("fleetmap");
+  if(!slot||!el)return;
+  slot.appendChild(el);
+  if(!window.maplibregl){
+    if(!fleetLib){
+      fleetLib=1;
+      var c=document.createElement("link");c.rel="stylesheet";c.href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css";document.head.appendChild(c);
+      var j=document.createElement("script");j.src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js";j.onload=function(){if(S.tab==="map")render();};document.head.appendChild(j);
+    }
+    return;
+  }
+  try{
+    if(!fleetMap){
+      fleetMap=new maplibregl.Map({container:el,style:"https://tiles.openfreemap.org/styles/dark",center:[101.6869,3.139],zoom:10,attributionControl:false,dragRotate:false,pitchWithRotate:false,touchPitch:false});
+      fleetMap.addControl(new maplibregl.AttributionControl({compact:true}),"bottom-left");
+      fleetMap.addControl(new maplibregl.NavigationControl({showCompass:false}),"top-right");
+    }
+    fleetMap.resize();
+    var seen={},pts=[];
+    fleetList().forEach(function(x){
+      if(x.lat==null||x.lng==null||(x.st==="off"&&!S.fleetOff))return;
+      var id=x.u.id,m=fleetPins[id],txt='<b>'+esc(x.u.full_name||"(no name)")+'</b><br>'+esc(x.u.plate||"")+(x.u.phone?' · '+esc(x.u.phone):'')+'<br>'+FLEET[x.st][0]+' · '+ago(x.at);
+      seen[id]=1;pts.push([x.lng,x.lat]);
+      if(!m){
+        var d=document.createElement("div");
+        m=fleetPins[id]=new maplibregl.Marker({element:d}).setLngLat([x.lng,x.lat]).setPopup(new maplibregl.Popup({offset:14,closeButton:false})).addTo(fleetMap);
+      }
+      m.getElement().className="pin "+x.st;m.setLngLat([x.lng,x.lat]);m.getPopup().setHTML(txt);
+    });
+    Object.keys(fleetPins).forEach(function(id){if(!seen[id]){fleetPins[id].remove();delete fleetPins[id];}});
+    if(!fleetFit&&pts.length){
+      fleetFit=true;
+      if(pts.length===1)fleetMap.jumpTo({center:pts[0],zoom:13});
+      else{var b=new maplibregl.LngLatBounds(pts[0],pts[0]);pts.forEach(function(q){b.extend(q);});fleetMap.fitBounds(b,{padding:50,maxZoom:14,duration:0});}
+    }
+  }catch(e){}
+}
+/* while the Map tab is open: fresh positions every 10 seconds, without loading the whole page's data again */
+function fleetTick(){
+  if(!S.user||S.tab!=="map"||!S.users||document.hidden)return;
+  Promise.all([sb.from("drivers").select("id,lat,lng,loc_at,seen_at,is_online").limit(1000),
+               sb.from("rides").select("*").in("status",["requested"].concat(ACTIVE_RIDE)).limit(500)]).then(function(res){
+    if(res[0].error||res[1].error||!S.users)return;
+    var dm={},live={};
+    (res[0].data||[]).forEach(function(d){dm[d.id]=d;});
+    S.users.forEach(function(u){var d=dm[u.id];if(d){u.lat=d.lat;u.lng=d.lng;u.loc_at=d.loc_at;u.seen_at=d.seen_at;u.is_online=d.is_online;}});
+    (res[1].data||[]).forEach(function(r){live[r.id]=r;});
+    S.rides=(S.rides||[]).map(function(r){var n=live[r.id];if(n){delete live[r.id];return n;}return r;});
+    Object.keys(live).forEach(function(id){S.rides.unshift(live[id]);});
+    if(S.tab==="map"){var y=window.scrollY;render();try{window.scrollTo(0,y);}catch(e){}}
+  },function(){});
+}
+fleetT=setInterval(fleetTick,10000);
 
 /* ---------- actions ---------- */
 function act(key){
   var i=key.indexOf(":"),what=key.slice(0,i),id=key.slice(i+1),call;
   if(what==="keep"){S.sure=null;render();return;}
+  if(what==="fleetoff"){S.fleetOff=!S.fleetOff;fleetFit=false;render();return;}
+  if(what==="fleetfit"){fleetFit=false;render();return;}
+  if(what==="fleetgo"){
+    var fp=fleetPins[id];
+    if(fleetMap&&fp){try{fleetMap.flyTo({center:fp.getLngLat(),zoom:15});fp.togglePopup();document.getElementById("fleetmap").scrollIntoView({block:"center"});}catch(e){}}
+    return;
+  }
   if(what==="photos"){var pu=(S.users||[]).filter(function(x){return x.id===id;})[0];if(pu)showPhotos(pu);return;}
   if(what!=="approve"&&what!=="ban"&&what!=="promoon"&&what!=="promooff"&&S.sure!==key){S.sure=key;render();return;}   /* first tap only asks */
   S.sure=null;S.busy=true;S.msg=null;render();
