@@ -301,7 +301,7 @@ var SB_URL="https://wxdvzqgewrtotnxkjwkx.supabase.co";
 var SB_KEY="sb_publishable_cfkopJTYzWNrPkUXplfdcQ_WxSgBgwy";   /* publishable key: safe inside the app */
 /* Prices, in RM. The owner sets them in the database (table "fares"); the app reads them after login.
    These built-in numbers are used until then, and when the database has none. */
-var FARE={start:2.5,km:0.95,min:0.25,least:5,xl:1.5,lux:2.1,company:15,cancelFee:3,cancelFree:3,online:false,onlineMin:10,tollMax:0};
+var FARE={start:2.5,km:0.95,min:0.25,least:5,xl:1.5,lux:2.1,company:15,cancelFee:3,cancelFree:3,online:false,onlineMin:10,tollMax:0,waitFree:5,waitPer:0,waitMax:20,noshowMin:10};
 
 /* ---------- Maps ----------
    GMAPS_KEY: the Google Maps key. While it is empty, or if Google refuses it, the app uses the free
@@ -586,6 +586,23 @@ var T={
   "e.promo.used":["你已经用过这个优惠码了。","You have already used this promo code."],
   "e.sched":["预约时间要在 30 分钟之后、7 天之内。","Pick a time at least 30 minutes from now and within 7 days."],
   "fee.line":["之前的取消费","Earlier cancellation fee"],
+  "wait.free":["司机已等 {0} · 免费等候还剩 {1}","The driver has waited {0} · free waiting ends in {1}"],
+  "wait.paid":["司机已等 {0} · 等候费目前 {1}（每分钟 {2}）","The driver has waited {0} · waiting fee so far {1} ({2} a minute)"],
+  "wait.d.free":["已等候 {0} · 免费等候还剩 {1}","Waiting {0} · free waiting ends in {1}"],
+  "wait.d.paid":["已等候 {0} · 等候费目前 {1}（全归你）","Waiting {0} · waiting fee so far {1} (all yours)"],
+  "wait.line":["等候费","Waiting fee"],
+  "wait.line.cr":["等候费已从乘车余额支付","Waiting fee paid from ride credit"],
+  "wait.note":["司机到达后免费等候 {0} 分钟，之后每分钟 {1}。","Free waiting for {0} minutes after the driver arrives, then {1} a minute."],
+  "wait.d.cash":["等候费 {0} 请向乘客收取现金。","Collect the waiting fee of {0} in cash from the passenger."],
+  "wait.d.credit":["等候费 {0} 已从乘客的余额支付，不用收取，会从你欠公司的款项中扣除。","The waiting fee of {0} was paid from the passenger's ride credit. Do not collect it. It is taken off what you owe the company."],
+  "wait.p.cash":["等候费 {0} 请以现金付给司机。","Please pay the waiting fee of {0} to the driver in cash."],
+  "ns.btn":["乘客没出现，取消行程","Passenger did not come: cancel the ride"],
+  "ns.sure":["确定以“乘客没出现”取消？乘客会被收取消费，你不会被扣分。","Cancel as \"passenger did not come\"? The passenger is charged the cancellation fee and it does not count against you."],
+  "ns.yes":["确定取消","Yes, cancel"],
+  "ns.in":["再等 {0} 后，可以用“乘客没出现”取消行程。","In {0} you can cancel the ride as \"passenger did not come\"."],
+  "ns.done":["已取消：乘客没出现。","Cancelled: the passenger did not come."],
+  "ns.early":["还没到可以取消的时间。","It is too early to cancel as a no-show."],
+  "ns.p":["司机等候太久，行程已取消，并收取了取消费。","The driver waited too long and cancelled the ride. The cancellation fee applies."],
   "toll.in":["过路费（RM）— 没有就留空","Toll paid (RM). Leave empty if none"],
   "toll.line":["过路费","Toll"],
   "toll.line.cr":["过路费已从乘车余额支付","Toll paid from ride credit"],
@@ -797,7 +814,7 @@ var S={view:"loading",user:null,profile:null,driver:null,ride:null,last:null,
        gq:"",gres:null,gbusy:false,gerr:false,
        promo:null,later:false,whenVal:"",booked:[],feeOwed:0,sure:false,
        docs:{},docUp:null,recent:[],rate:null,offerSecs:20,
-       banks:null,bank:"",payPicked:false,toll:"",noToll:false,
+       banks:null,bank:"",payPicked:false,toll:"",noToll:false,nsSure:false,
        desk:false,gname:"",gphone:"",topAmt:100,topWait:0,
        credit:0,payType:"tng",paying:false,payUrl:null,payFor:null,
        stmt:null,chat:[],unread:0,chatSeen:0,chatHeard:0,chatRide:null,sos:false,rec:null};
@@ -829,7 +846,28 @@ function when(ts){
 function vehName(id){return t("veh."+veh(id).id);}
 /* What the passenger pays for a ride, before any tip: the fare, less a promo discount, plus cancellation fees carried over. */
 function tollCash(r){return Math.max(0,r2(Number(r.toll||0)-Number(r.toll_credit||0)));}
-function due(r){return Math.max(0,r2(Number(r.fare)-Number(r.discount||0)+Number(r.fee_due||0)-Number(r.credit_used||0)+tollCash(r)));}
+function waitCash(r){return Math.max(0,r2(Number(r.wait_fee||0)-Number(r.wait_credit||0)));}
+function due(r){return Math.max(0,r2(Number(r.fare)-Number(r.discount||0)+Number(r.fee_due||0)-Number(r.credit_used||0)+tollCash(r)+waitCash(r)));}
+/* ---------- Waiting at the pickup ----------
+   From the moment the driver says they have arrived: some minutes free, then a fee for each whole minute, all of it
+   the driver's. The database works out the real amount when the trip starts; what is shown meanwhile is this
+   phone's own count of the same rule. */
+function waitSecs(r){var a=r&&r.arrived_at?Date.parse(r.arrived_at):NaN;return isFinite(a)?Math.max(0,Math.floor((Date.now()-a)/1000)):null;}
+function waitSoFar(r){
+  var n=waitSecs(r);
+  if(n===null||!(FARE.waitPer>0))return 0;
+  return Math.min(FARE.waitMax,r2(Math.max(0,Math.floor(n/60)-FARE.waitFree)*FARE.waitPer));
+}
+function clock(n){n=Math.max(0,Math.floor(n));var m=Math.floor(n/60),x=n%60;return m+":"+(x<10?"0":"")+x;}
+function waitText(r){
+  var n=waitSecs(r),d=isDriver(),left;
+  if(!r||r.status!=="arrived"||n===null||!(FARE.waitPer>0))return "";
+  left=FARE.waitFree*60-n;
+  if(left>0)return t(d?"wait.d.free":"wait.free",clock(n),clock(left));
+  return d?t("wait.d.paid",clock(n),rm(waitSoFar(r))):t("wait.paid",clock(n),rm(waitSoFar(r)),rm(FARE.waitPer));
+}
+/* how long until the driver may end the ride because the passenger did not come: seconds, 0 when it is time, null when unknown */
+function noshowLeft(r){var n=waitSecs(r);return n===null?null:Math.max(0,FARE.noshowMin*60-n);}
 /* A ride booked for later that is not being offered to drivers yet (that starts 15 minutes before its time). */
 function isBooked(r){return !!(r&&r.status==="requested"&&r.scheduled_for&&new Date(r.scheduled_for).getTime()-Date.now()>15*60000);}
 /* The fee a passenger would pay for cancelling this ride right now; 0 when cancelling is free. */
@@ -907,7 +945,8 @@ function loadFares(force){
     if(!f)return;
     n={start:+f.start_fare,km:+f.per_km,min:+f.per_minute,least:+f.minimum_fare,xl:+f.six_seater_times,lux:+f.premium_times,company:+f.company_percent,
        cancelFee:f.cancel_fee!=null?+f.cancel_fee:FARE.cancelFee,cancelFree:f.cancel_free_min!=null?+f.cancel_free_min:FARE.cancelFree,
-       online:f.online_pay===true,onlineMin:f.online_min!=null?+f.online_min:10,tollMax:f.toll_max!=null?+f.toll_max:0};
+       online:f.online_pay===true,onlineMin:f.online_min!=null?+f.online_min:10,tollMax:f.toll_max!=null?+f.toll_max:0,
+       waitFree:f.wait_free_min!=null?+f.wait_free_min:5,waitPer:f.wait_per_min!=null?+f.wait_per_min:0,waitMax:f.wait_max!=null?+f.wait_max:20,noshowMin:f.noshow_min!=null?+f.noshow_min:10};
     for(k in n){if(!isFinite(n[k])||n[k]<0)return;if(n[k]!==FARE[k])changed=true;}
     if(!changed||n.xl<=0||n.lux<=0)return;
     FARE=n;VEHS[1].mult=n.xl;VEHS[2].mult=n.lux;
@@ -937,6 +976,7 @@ var ERR={
   "ONLINE_OFF":"e.online.off",
   "ONLINE_MIN":"e.online.min",
   "TOLL_MAX":"toll.err",
+  "NOSHOW_EARLY":"ns.early",
   "TOLL_NO":"toll.no",
   "DESK_CREDIT":"dk.low",
   "DESK_GUEST":"dk.need"
@@ -1762,6 +1802,7 @@ function viewPlan(){
     else h+='<div class="row"><input class="inl" id="f_promo" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="'+esc(t("promo.ph"))+'"><button class="chip" type="button" data-act="promo">'+t("promo.use")+'</button></div>';
     if(S.feeOwed>0)h+='<p class="sub">'+t("fee.next",rm(S.feeOwed))+'</p>';
     if(FARE.tollMax>0&&(tr===null||(tr===true&&!S.noToll)))h+='<p class="sub">'+t("toll.note")+'</p>';
+    if(FARE.waitPer>0)h+='<p class="sub">'+t("wait.note",FARE.waitFree,rm(FARE.waitPer))+'</p>';
     if(S.desk&&low)h+='<button class="btn" type="button" data-act="topup">'+t("dk.low")+'</button>';
     else if(S.later)h+='<button class="btn" type="button" data-act="book"'+(wt&&!tooMany()&&!low?"":" disabled")+'>'+(wt?t("when.book",when(wt),rm(S.desk?before:tot)):t("when.pick"))+'</button>';
     else if(S.desk)h+='<button class="btn" type="button" data-act="book">'+t("dk.book",rm(before))+'</button>';
@@ -1979,6 +2020,7 @@ function priceLines(r,extra){
   if(Number(r.discount)>0)h+='<div class="kv off"><span>'+t("promo.line",esc(r.promo_code||""))+(extra||"")+'</span><span>− '+rm(r.discount)+'</span></div>';
   if(Number(r.fee_due)>0)h+='<div class="kv"><span>'+t("fee.line")+'</span><span>+ '+rm(r.fee_due)+'</span></div>';
   if(Number(r.credit_used)>0)h+='<div class="kv"><span>'+t("cr.line")+'</span><span>− '+rm(r.credit_used)+'</span></div>';
+  if(Number(r.wait_fee)>0)h+='<div class="kv"><span>'+t(Number(r.wait_credit)>0?"wait.line.cr":"wait.line")+'</span><span>'+(Number(r.wait_credit)>0?'':'+ ')+rm(r.wait_fee)+'</span></div>';
   if(Number(r.toll)>0)h+='<div class="kv"><span>'+t(Number(r.toll_credit)>0?"toll.line.cr":"toll.line")+'</span><span>'+(Number(r.toll_credit)>0?'':'+ ')+rm(r.toll)+'</span></div>';
   return h;
 }
@@ -2070,6 +2112,7 @@ function receiptText(r){
     t("w.driver")+": "+(r.driver_name||"")+" · "+(r.driver_plate||""),t("w.fare")+": "+rm(r.fare)];
   if(Number(r.discount)>0)a.push(t("promo.line",r.promo_code||"")+": − "+rm(r.discount));
   if(Number(r.fee_due)>0)a.push(t("fee.line")+": + "+rm(r.fee_due));
+  if(Number(r.wait_fee)>0)a.push(t(Number(r.wait_credit)>0?"wait.line.cr":"wait.line")+": "+rm(r.wait_fee));
   if(Number(r.toll)>0)a.push(t(Number(r.toll_credit)>0?"toll.line.cr":"toll.line")+": "+rm(r.toll));
   if(Number(r.tip)>0)a.push(t("rc.tip")+": "+rm(r.tip));
   a.push(t("rc.total")+": "+rm(due(r)+Number(r.tip||0))+" ("+payName(r.payment_method)+")");
@@ -2364,6 +2407,8 @@ function viewPRide(){
   var st=r.status==="accepted"?["ride.coming",""]:r.status==="arrived"?["ride.here"," good"]:["ride.ontrip"," good"];
   h+='<div class="status"><div><span class="pill'+st[1]+'">'+t(st[0])+'</span></div><div class="big">'+rm(S.desk?Number(r.credit_used):due(r))+'</div></div>';
   h+='<p class="sub" id="away">'+esc(awayText())+'</p>';
+  if(r.status==="arrived"&&waitText(r))h+='<p class="'+(waitSoFar(r)>0?"warn":"sub")+'" id="waitline">'+esc(waitText(r))+'</p>';
+  if(r.status==="in_trip"&&waitCash(r)>0&&(r.payment_method!=="cash"||due(r)-waitCash(r)-tollCash(r)<=0.004))h+='<p class="warn">'+t("wait.p.cash",rm(waitCash(r)))+'</p>';
   h+=driverCard(r);
   h+=contactHtml(r);
   h+=rideTools(r);
@@ -2532,6 +2577,16 @@ function viewDJob(){
   h+='<p id="share" class="'+(sh.warn?"warn":"sub")+'">'+esc(sh.text)+'</p>';
   if(sh.fix)h+='<button class="btn ghost" type="button" data-act="locfix">'+t("loc.fix")+'</button>';
   h+='<div class="driver"><span class="avatar">'+esc((r.passenger_name||t("ini.p")).charAt(0))+'</span><span class="info"><b>'+esc(r.passenger_name||t("w.passenger"))+'</b><small>'+payName(r.payment_method)+' · '+vehName(r.vehicle_type)+'</small></span><span class="plate">'+rm(net(r))+'</span></div>';
+  if(r.status==="arrived"){
+    if(waitText(r))h+='<p class="sub" id="waitline">'+esc(waitText(r))+'</p>';
+    var nl=noshowLeft(r);
+    if(nl!==null){
+      if(nl>0)h+='<p class="sub" id="nsline">'+t("ns.in",clock(nl))+'</p>';
+      else if(S.nsSure)h+='<div class="sosbox"><span class="sub">'+t("ns.sure")+'</span><button class="btn red" type="button" data-act="noshow">'+t("ns.yes")+'</button><button class="textbtn" type="button" data-act="nsx">'+t("safe.close")+'</button></div>';
+      else h+='<button class="btn ghost" type="button" data-act="nsask" id="nsline">'+t("ns.btn")+'</button>';
+    }
+  }
+  if(r.status==="in_trip"&&Number(r.wait_fee)>0)h+='<p class="'+(waitCash(r)>0&&r.payment_method!=="cash"?"warn":"sub")+'">'+(Number(r.wait_credit)>0?t("wait.d.credit",rm(r.wait_fee)):t("wait.d.cash",rm(waitCash(r))))+'</p>';
   h+=navHtml(r);
   h+=contactHtml(r);
   h+=rideTools(r);
@@ -2719,7 +2774,7 @@ function refreshRide(){
     }
     S.ride=r;S.sure=false;
     if(r.status==="cancelled"){
-      toast(t(isDriver()?"t.pcancel":"t.dcancel"));ping("cancelled");
+      toast(t(isDriver()?"t.pcancel":r.noshow?"ns.p":"t.dcancel"));ping("cancelled");S.nsSure=false;
       S.ride=null;home();if(isDriver())loadOpen();
     }else if(r.status==="completed"&&S.desk){
       S.ride=null;toast(t("dk.fin",r.guest_name||""));loadCredit();home();
@@ -2794,6 +2849,13 @@ function pausedUntil(){
 setInterval(function(){
   if(!sb||!S.user||!S.profile)return;
   if(CALL.st!=="idle")callTick();
+  var wl=document.getElementById("waitline"),nsl=document.getElementById("nsline"),wr=S.ride;
+  if(wr&&wr.status==="arrived"){
+    if(wl)wl.textContent=waitText(wr);
+    /* the moment the fee starts, or the no-show button comes due, the screen is drawn again */
+    if(nsl&&nsl.tagName==="P"){if(noshowLeft(wr)>0)nsl.textContent=t("ns.in",clock(noshowLeft(wr)));else keepRender();}
+    if(wl&&!isDriver()&&(waitSoFar(wr)>0)!==(wl.className==="warn"))keepRender();
+  }
   var ct=document.getElementById("calltime");
   if(ct&&CALL.st==="live")ct.textContent=t("call.live",callClock());
 },1000);
@@ -3043,6 +3105,17 @@ sheet.addEventListener("click",function(ev){
   if(act==="gps"){clearWatch();startGps();keepRender();return;}
   if(act==="locfix"){try{NATIVE.openAppSettings();}catch(e){}return;}
   if(act==="veh"){S.veh=el.getAttribute("data-v");keepRender();return;}
+  if(act==="nsask"){S.nsSure=true;keepRender();return;}
+  if(act==="nsx"){S.nsSure=false;keepRender();return;}
+  if(act==="noshow"){
+    if(!S.ride||S.busy)return;
+    run(sb.rpc("noshow_ride",{p_ride_id:S.ride.id})).then(function(r){
+      S.nsSure=false;
+      if(!r){refreshRide();return;}
+      S.ride=null;S.openKey="";toast(t("ns.done"));home();loadOpen();loadStmt(true);
+    });
+    return;
+  }
   if(act==="call"){callStart();return;}
   if(act==="callyes"){callAnswer();return;}
   if(act==="callend"){callHang();return;}
@@ -3259,7 +3332,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="2f82d86e90db",upAt=0;
+var BUILD="740385da6445",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");

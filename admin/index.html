@@ -489,6 +489,13 @@ function viewPrices(){
     '<label>Smallest amount (RM)<input name="min" type="number" inputmode="decimal" step="0.01" min="0" max="1000" value="'+esc(f.online_min!=null?Number(f.online_min):10)+'"></label></div>'+
     '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button>'+
     '<p class="muted small">When on, passengers can choose Pay online (Touch \'n Go, DuitNow QR, online banking FPX). They pay when booking; a driver is looked for only after the money arrives. If the ride is then cancelled, the money becomes ride credit for their next ride. LinkPay does not take less than RM 10, so keep the smallest amount at 10 or more; cheaper rides are paid in cash.</p>';
+  h+='</form><form class="f" id="waitform"><h2>Waiting at the pickup</h2><div class="grid2">'+
+    '<label>Free waiting (minutes)<input name="free" type="number" inputmode="numeric" step="1" min="0" max="60" value="'+esc(f.wait_free_min!=null?f.wait_free_min:5)+'"></label>'+
+    '<label>Fee per minute after that (RM)<input name="per" type="number" inputmode="decimal" step="0.01" min="0" max="20" value="'+esc(f.wait_per_min!=null?Number(f.wait_per_min):0.5)+'"></label>'+
+    '<label>Highest waiting fee on one ride (RM)<input name="max" type="number" inputmode="decimal" step="0.01" min="0" max="500" value="'+esc(f.wait_max!=null?Number(f.wait_max):20)+'"></label>'+
+    '<label>Driver may cancel as a no-show after (minutes)<input name="noshow" type="number" inputmode="numeric" step="1" min="1" max="120" value="'+esc(f.noshow_min!=null?f.noshow_min:10)+'"></label></div>'+
+    '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button>'+
+    '<p class="muted small">Counting starts when the driver taps "I\'ve arrived". After the free minutes, the fee is added for each whole minute until the trip starts. The driver keeps all of it; the company takes no share. It is taken from the passenger\'s ride credit when that is enough, otherwise paid to the driver in cash. Set the fee to 0 to switch it off. A no-show counts as the passenger cancelling: the cancellation fee applies and the driver is not marked down.</p>';
   h+='</form><form class="f" id="tollform"><h2>Tolls</h2><div class="grid2">'+
     '<label>Highest toll a driver can add (RM)<input name="max" type="number" inputmode="decimal" step="0.01" min="0" max="500" value="'+esc(f.toll_max!=null?Number(f.toll_max):50)+'"></label></div>'+
     '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button>'+
@@ -712,6 +719,18 @@ app.addEventListener("submit",function(ev){
       S.busy=false;
       if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
       S.msg={text:"Ride credit changed by "+rm(camt)+". They now have "+rm(res.data)+"."};load();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+    return;
+  }
+  if(ev.target.id==="waitform"){
+    var we=ev.target.elements,wf=Number(we.free.value),wp=Number(we.per.value),wm=Number(we.max.value),wn=Number(we.noshow.value);
+    if(we.free.value===""||we.per.value===""||we.max.value===""||we.noshow.value===""||!(wf>=0&&wf<=60)||!(wp>=0&&wp<=20)||!(wm>=0&&wm<=500)||!(wn>=1&&wn<=120)||wf%1||wn%1){S.msg={bad:true,text:"Waiting: free minutes 0 to 60, fee RM 0 to 20, highest fee RM 0 to 500, no-show after 1 to 120 minutes."};render();return;}
+    S.busy=true;S.msg=null;render();
+    sb.rpc("admin_set_wait",{p_free:wf,p_per:wp,p_max:wm,p_noshow:wn}).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      if(res.data)S.fares=res.data;
+      S.msg={text:wp>0?"Waiting: "+wf+" minutes free, then RM "+wp.toFixed(2)+" a minute. No-show after "+wn+" minutes.":"The waiting fee is switched off. No-show after "+wn+" minutes."};render();
     },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
     return;
   }
