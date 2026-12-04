@@ -403,7 +403,7 @@ var T={
   "ride.coming":["司机正在前来","Driver is on the way"],
   "ride.here":["司机已到上车点","Driver has arrived"],
   "ride.ontrip":["行程进行中","On trip"],
-  "ride.away":["司机离上车点约 {0}","Driver is about {0} from the pickup"],
+  "ride.away":["司机大约 {1} 分钟后到 · 离上车点约 {0}","Driver is about {1} min away · about {0} from the pickup"],
   "ride.noloc":["暂时看不到司机的位置","The driver's position isn't available right now"],
   "ride.pos":["司机位置","Driver's position"],
   "ride.fresh0":["刚刚更新","updated just now"],
@@ -2135,7 +2135,9 @@ function awayText(){
   var r=S.ride,age=locAge();
   if(!r||isDriver()||DRIVING.indexOf(r.status)<0)return "";
   if(r.driver_lat==null||r.driver_lng==null||age===null)return t("ride.noloc");
-  return (r.status==="accepted"?t("ride.away",t("u.km",km({lat:+r.driver_lat,lng:+r.driver_lng},pickOf(r)).toFixed(1))):t("ride.pos"))+
+  /* minutes to the pickup: a plain estimate from the distance in a straight line (roads about 1.3 times that, town traffic about 25 km/h) */
+  var far=km({lat:+r.driver_lat,lng:+r.driver_lng},pickOf(r));
+  return (r.status==="accepted"?t("ride.away",t("u.km",far.toFixed(1)),Math.max(1,Math.round(far*1.3/25*60))):t("ride.pos"))+
     " · "+(age<12000?t("ride.fresh0"):t("ride.fresh",ago(age)));   /* a waiting driver confirms every 5 seconds: allow for that, the next check and a slow network */
 }
 /* Call or WhatsApp the other person on the ride: the database gives the number only to the ride's passenger and
