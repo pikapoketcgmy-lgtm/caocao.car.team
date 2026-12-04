@@ -1328,6 +1328,8 @@ function mapSync(refit){
     focus=focus.filter(function(p){return !!p;});
     if(focus.length)E.fit(focus);
   }else if(car&&!E.inView(car))E.pan(car);
+  /* a driver with no ride, driving about: the map goes along once the car icon leaves the part that can be seen */
+  else if(drv&&!r&&S.view==="dhome"&&S.me&&!E.inView(S.me))E.pan(S.me);
 }
 
 /* ---------- The driver apps (Android and iPhone) ----------
