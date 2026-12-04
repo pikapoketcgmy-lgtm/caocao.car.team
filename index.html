@@ -272,7 +272,7 @@ var SB_URL="https://wxdvzqgewrtotnxkjwkx.supabase.co";
 var SB_KEY="sb_publishable_cfkopJTYzWNrPkUXplfdcQ_WxSgBgwy";   /* publishable key: safe inside the app */
 /* Prices, in RM. The owner sets them in the database (table "fares"); the app reads them after login.
    These built-in numbers are used until then, and when the database has none. */
-var FARE={start:2.5,km:0.95,min:0.25,least:5,xl:1.5,lux:2.1,company:15,cancelFee:3,cancelFree:3,online:false,onlineMin:10};
+var FARE={start:2.5,km:0.95,min:0.25,least:5,xl:1.5,lux:2.1,company:15,cancelFee:3,cancelFree:3,online:false,onlineMin:10,tollMax:0};
 
 /* ---------- Maps ----------
    GMAPS_KEY: the Google Maps key. While it is empty, or if Google refuses it, the app uses the free
@@ -520,6 +520,16 @@ var T={
   "e.promo.used":["你已经用过这个优惠码了。","You have already used this promo code."],
   "e.sched":["预约时间要在 30 分钟之后、7 天之内。","Pick a time at least 30 minutes from now and within 7 days."],
   "fee.line":["之前的取消费","Earlier cancellation fee"],
+  "toll.in":["过路费（RM）— 没有就留空","Toll paid (RM). Leave empty if none"],
+  "toll.line":["过路费","Toll"],
+  "toll.line.cr":["过路费已从乘车余额支付","Toll paid from ride credit"],
+  "toll.max":["过路费不能超过 {0}。","The toll cannot be more than {0}."],
+  "toll.err":["过路费超过上限。","The toll is above the limit."],
+  "toll.d.cash":["请向乘客收取过路费现金 {0}。","Collect the toll of {0} in cash from the passenger."],
+  "toll.d.credit":["过路费 {0} 已从乘客的余额支付，不用向乘客收取，会从你欠公司的款项中扣除。","The toll of {0} was paid from the passenger's ride credit. Do not collect it. It is taken off what you owe the company."],
+  "toll.d.own":["过路费归你所有，公司不抽成。","The toll is all yours. The company takes no share of it."],
+  "toll.p.cash":["过路费 {0} 请以现金付给司机。","Please pay the toll of {0} to the driver in cash."],
+  "toll.note":["如行程经过收费公路，过路费另计。","If the trip uses a tolled road, the toll is added."],
   "fee.next":["包含之前行程的取消费 {0}。","Includes a {0} cancellation fee from an earlier ride."],
   "fee.warn":["现在取消要收取消费 {0}，会加在你下一趟的车资里。","Cancelling now costs {0}. It is added to your next ride."],
   "fee.yes":["仍然取消","Cancel anyway"],
@@ -716,7 +726,7 @@ var S={view:"loading",user:null,profile:null,driver:null,ride:null,last:null,
        gq:"",gres:null,gbusy:false,gerr:false,
        promo:null,later:false,whenVal:"",booked:[],feeOwed:0,sure:false,
        docs:{},docUp:null,recent:[],rate:null,offerSecs:20,
-       banks:null,bank:"",payPicked:false,
+       banks:null,bank:"",payPicked:false,toll:"",
        desk:false,gname:"",gphone:"",topAmt:100,topWait:0,
        credit:0,payType:"tng",paying:false,payUrl:null,payFor:null,
        stmt:null,chat:[],unread:0,chatSeen:0,chatHeard:0,chatRide:null,sos:false,rec:null};
@@ -747,7 +757,8 @@ function when(ts){
 }
 function vehName(id){return t("veh."+veh(id).id);}
 /* What the passenger pays for a ride, before any tip: the fare, less a promo discount, plus cancellation fees carried over. */
-function due(r){return Math.max(0,r2(Number(r.fare)-Number(r.discount||0)+Number(r.fee_due||0)-Number(r.credit_used||0)));}
+function tollCash(r){return Math.max(0,r2(Number(r.toll||0)-Number(r.toll_credit||0)));}
+function due(r){return Math.max(0,r2(Number(r.fare)-Number(r.discount||0)+Number(r.fee_due||0)-Number(r.credit_used||0)+tollCash(r)));}
 /* A ride booked for later that is not being offered to drivers yet (that starts 15 minutes before its time). */
 function isBooked(r){return !!(r&&r.status==="requested"&&r.scheduled_for&&new Date(r.scheduled_for).getTime()-Date.now()>15*60000);}
 /* The fee a passenger would pay for cancelling this ride right now; 0 when cancelling is free. */
@@ -825,7 +836,7 @@ function loadFares(force){
     if(!f)return;
     n={start:+f.start_fare,km:+f.per_km,min:+f.per_minute,least:+f.minimum_fare,xl:+f.six_seater_times,lux:+f.premium_times,company:+f.company_percent,
        cancelFee:f.cancel_fee!=null?+f.cancel_fee:FARE.cancelFee,cancelFree:f.cancel_free_min!=null?+f.cancel_free_min:FARE.cancelFree,
-       online:f.online_pay===true,onlineMin:f.online_min!=null?+f.online_min:10};
+       online:f.online_pay===true,onlineMin:f.online_min!=null?+f.online_min:10,tollMax:f.toll_max!=null?+f.toll_max:0};
     for(k in n){if(!isFinite(n[k])||n[k]<0)return;if(n[k]!==FARE[k])changed=true;}
     if(!changed||n.xl<=0||n.lux<=0)return;
     FARE=n;VEHS[1].mult=n.xl;VEHS[2].mult=n.lux;
@@ -854,6 +865,7 @@ var ERR={
   "SCHEDULE_RANGE":"e.sched",
   "ONLINE_OFF":"e.online.off",
   "ONLINE_MIN":"e.online.min",
+  "TOLL_MAX":"toll.err",
   "DESK_CREDIT":"dk.low",
   "DESK_GUEST":"dk.need"
 };
@@ -1644,6 +1656,7 @@ function viewPlan(){
     if(S.promo)h+='<div class="row"><span class="sub grow">'+t("promo.on",esc(S.promo.code),S.promo.off==null?"…":rm(off))+'</span><button class="chip" type="button" data-act="promox">'+t("promo.x")+'</button></div>';
     else h+='<div class="row"><input class="inl" id="f_promo" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="'+esc(t("promo.ph"))+'"><button class="chip" type="button" data-act="promo">'+t("promo.use")+'</button></div>';
     if(S.feeOwed>0)h+='<p class="sub">'+t("fee.next",rm(S.feeOwed))+'</p>';
+    if(FARE.tollMax>0)h+='<p class="sub">'+t("toll.note")+'</p>';
     if(S.desk&&low)h+='<button class="btn" type="button" data-act="topup">'+t("dk.low")+'</button>';
     else if(S.later)h+='<button class="btn" type="button" data-act="book"'+(wt&&!tooMany()&&!low?"":" disabled")+'>'+(wt?t("when.book",when(wt),rm(S.desk?before:tot)):t("when.pick"))+'</button>';
     else if(S.desk)h+='<button class="btn" type="button" data-act="book">'+t("dk.book",rm(before))+'</button>';
@@ -1861,6 +1874,7 @@ function priceLines(r,extra){
   if(Number(r.discount)>0)h+='<div class="kv off"><span>'+t("promo.line",esc(r.promo_code||""))+(extra||"")+'</span><span>− '+rm(r.discount)+'</span></div>';
   if(Number(r.fee_due)>0)h+='<div class="kv"><span>'+t("fee.line")+'</span><span>+ '+rm(r.fee_due)+'</span></div>';
   if(Number(r.credit_used)>0)h+='<div class="kv"><span>'+t("cr.line")+'</span><span>− '+rm(r.credit_used)+'</span></div>';
+  if(Number(r.toll)>0)h+='<div class="kv"><span>'+t(Number(r.toll_credit)>0?"toll.line.cr":"toll.line")+'</span><span>'+(Number(r.toll_credit)>0?'':'+ ')+rm(r.toll)+'</span></div>';
   return h;
 }
 /* ---------- Paying online, before the ride ----------
@@ -1951,6 +1965,7 @@ function receiptText(r){
     t("w.driver")+": "+(r.driver_name||"")+" · "+(r.driver_plate||""),t("w.fare")+": "+rm(r.fare)];
   if(Number(r.discount)>0)a.push(t("promo.line",r.promo_code||"")+": − "+rm(r.discount));
   if(Number(r.fee_due)>0)a.push(t("fee.line")+": + "+rm(r.fee_due));
+  if(Number(r.toll)>0)a.push(t(Number(r.toll_credit)>0?"toll.line.cr":"toll.line")+": "+rm(r.toll));
   if(Number(r.tip)>0)a.push(t("rc.tip")+": "+rm(r.tip));
   a.push(t("rc.total")+": "+rm(due(r)+Number(r.tip||0))+" ("+payName(r.payment_method)+")");
   return a.join("\n");
@@ -2109,6 +2124,7 @@ function viewPRide(){
 }
 function viewPDone(){
   var r=S.last,h='<div class="center"><p class="sub">'+t("done.at",esc(destName(r)))+'</p><div class="fare">'+rm(due(r)+S.tip)+'</div><p class="sub">'+t(r.payment_method==="cash"?"done.cash":r.payment_method==="online"?"op.paid":"done.wallet")+'</p></div>';
+  if(tollCash(r)>0&&(r.payment_method!=="cash"||due(r)-tollCash(r)<=0.004))h+='<p class="warn">'+t("toll.p.cash",rm(tollCash(r)))+'</p>';
   h+='<div><div class="kv"><span>'+t("done.trip")+'</span><span>'+t("u.kmmin",Number(r.distance_km).toFixed(1),r.duration_min)+'</span></div><div class="kv"><span>'+t("w.driver")+'</span><span>'+esc(r.driver_name||"")+' · '+esc(r.driver_plate||"")+'</span></div>'+priceLines(r)+'</div>';
   h+='<p class="sub center">'+t("done.rate")+'</p><div class="stars">';
   for(var i=1;i<=5;i++)h+='<button type="button" data-act="star" data-s="'+i+'" aria-pressed="'+(i<=S.rating)+'" aria-label="'+esc(i===1?t("u.star1"):t("u.stars",i))+'">★</button>';
@@ -2249,15 +2265,21 @@ function viewDJob(){
   h+='<div><div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div>'+priceLines(r," "+t("promo.co"))+'</div>';
   if(r.payment_method==="online")h+='<p class="sub"><b class="gold">'+t("op.nocash")+'</b></p>';
   else if(due(r)<=0)h+='<p class="sub"><b class="gold">'+t("op.free")+'</b></p>';
-  else if(r.status==="in_trip"&&r.payment_method==="cash")h+='<p class="sub">'+t("d.collect",'<b class="gold">'+rm(due(r))+'</b>')+'</p>';
+  else if(r.status==="in_trip"&&r.payment_method==="cash")h+='<p class="sub">'+t("d.collect",'<b class="gold" id="collect">'+rm(due(r)+tollTyped())+'</b>')+'</p>';
+  if(r.status==="in_trip"&&FARE.tollMax>0)h+='<input class="inl" id="f_toll" type="number" inputmode="decimal" min="0" max="'+FARE.tollMax+'" step="0.01" placeholder="'+esc(t("toll.in"))+'" aria-label="'+esc(t("toll.in"))+'" value="'+(S.toll||"")+'">';
   h+='<button class="btn" type="button" data-act="advance">'+t(btn)+'</button>';
   if(r.status!=="in_trip")h+='<button class="btn danger" type="button" data-act="cancel">'+t("d.cancel")+'</button>';
   return h;
 }
+/* The toll the driver has typed for the ride in progress (0 when the box is empty or holds nonsense). */
+function tollTyped(){var v=Number(S.toll);return isFinite(v)&&v>0?r2(v):0;}
 function viewDDone(){
-  var r=S.last;
-  return '<div class="center"><p class="sub">'+t("d.earned")+'</p><div class="net">'+rm(net(r))+'</div><p class="sub">'+esc(pickName(r))+' → '+esc(destName(r))+'</p></div>'+
-    '<div><div class="kv"><span>'+t("w.fare")+'</span><span>'+rm(r.fare)+'</span></div><div class="kv"><span>'+t("d.fee",String(+share(r).toFixed(2)))+'</span><span>− '+rm(r2(Number(r.fare)-net(r)))+'</span></div><div class="kv tot"><span>'+t("d.net")+'</span><span>'+rm(net(r))+'</span></div></div>'+
+  var r=S.last,tl="";
+  /* a toll to collect on a ride where the driver was collecting nothing else gets a warning; with a cash fare it was simply part of the cash */
+  var alone=tollCash(r)>0&&due(r)-tollCash(r)<=0.004;
+  if(Number(r.toll)>0)tl='<p class="'+(alone?"warn":"sub")+'">'+(Number(r.toll_credit)>0?t("toll.d.credit",rm(r.toll)):alone?t("toll.d.cash",rm(tollCash(r))):t("toll.d.own"))+'</p>';
+  return tl+'<div class="center"><p class="sub">'+t("d.earned")+'</p><div class="net">'+rm(net(r))+'</div><p class="sub">'+esc(pickName(r))+' → '+esc(destName(r))+'</p></div>'+
+    '<div><div class="kv"><span>'+t("w.fare")+'</span><span>'+rm(r.fare)+'</span></div><div class="kv"><span>'+t("d.fee",String(+share(r).toFixed(2)))+'</span><span>− '+rm(r2(Number(r.fare)-net(r)))+'</span></div><div class="kv tot"><span>'+t("d.net")+'</span><span>'+rm(net(r))+'</span></div>'+(Number(r.toll)>0?'<div class="kv"><span>'+t("toll.line")+'</span><span>+ '+rm(r.toll)+'</span></div>':'')+'</div>'+
     '<button class="btn" type="button" data-act="next">'+t("d.next")+'</button>';
 }
 function viewDList(){
@@ -2424,6 +2446,7 @@ function refreshRide(){
     }else if(r.status==="completed"&&S.desk){
       S.ride=null;toast(t("dk.fin",r.guest_name||""));loadCredit();home();
     }else if(r.status==="completed"){
+      if(Number(r.toll_credit)>0)loadCredit();
       S.last=r;S.ride=null;S.rating=0;S.tip=0;
       S.view=isDriver()?"ddone":"pdone";
       render();keepAwake();
@@ -2593,6 +2616,11 @@ function fail(key){S.msg={k:key};S.msgOk=false;keepRender();}
 function failRaw(e){S.msg={e:(e&&e.message)||String(e||"")};S.msgOk=false;keepRender();}
 sheet.addEventListener("input",function(ev){
   if(ev.target.id==="f_when"){S.whenVal=ev.target.value;keepRender();}
+  if(ev.target.id==="f_toll"){
+    S.toll=ev.target.value;
+    var ce=document.getElementById("collect");
+    if(ce&&S.ride)ce.textContent=rm(due(S.ride)+tollTyped());
+  }
   if(ev.target.id==="f_gname")S.gname=ev.target.value;
   if(ev.target.id==="f_gphone")S.gphone=ev.target.value;
   if(ev.target.id==="f_top"){
@@ -2881,9 +2909,12 @@ sheet.addEventListener("click",function(ev){
     });
   }
   else if(act==="advance"){
-    run(sb.rpc("advance_ride",{p_ride_id:S.ride.id})).then(function(r){
+    var step={p_ride_id:S.ride.id},tl=S.ride.status==="in_trip"&&FARE.tollMax>0?tollTyped():0;
+    if(tl>FARE.tollMax){toast(t("toll.max",rm(FARE.tollMax)));return;}
+    if(tl>0)step.p_toll=tl;
+    run(sb.rpc("advance_ride",step)).then(function(r){
       if(!r){refreshRide();return;}
-      if(r.status==="completed"){S.last=r;S.ride=null;S.view="ddone";render();keepAwake();}
+      if(r.status==="completed"){S.toll="";S.last=r;S.ride=null;S.view="ddone";render();keepAwake();}
       else{S.ride=r;home();sendLocation(true);}
     });
   }

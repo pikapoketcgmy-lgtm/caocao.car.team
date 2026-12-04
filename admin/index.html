@@ -479,6 +479,10 @@ function viewPrices(){
     '<label>Smallest amount (RM)<input name="min" type="number" inputmode="decimal" step="0.01" min="0" max="1000" value="'+esc(f.online_min!=null?Number(f.online_min):10)+'"></label></div>'+
     '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button>'+
     '<p class="muted small">When on, passengers can choose Pay online (Touch \'n Go, DuitNow QR, online banking FPX). They pay when booking; a driver is looked for only after the money arrives. If the ride is then cancelled, the money becomes ride credit for their next ride. LinkPay does not take less than RM 10, so keep the smallest amount at 10 or more; cheaper rides are paid in cash.</p>';
+  h+='</form><form class="f" id="tollform"><h2>Tolls</h2><div class="grid2">'+
+    '<label>Highest toll a driver can add (RM)<input name="max" type="number" inputmode="decimal" step="0.01" min="0" max="500" value="'+esc(f.toll_max!=null?Number(f.toll_max):50)+'"></label></div>'+
+    '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button>'+
+    '<p class="muted small">When finishing a ride, the driver types the toll they paid. The driver keeps all of it; the company takes no share. It is taken from the passenger\'s ride credit when that is enough (and then comes off what the driver owes the company); otherwise the passenger pays it to the driver in cash. Set this to 0 to switch tolls off.</p>';
   h+='</form><form class="f" id="dispatch"><h2>Sending requests to drivers</h2><div class="grid2">'+
     '<label>Seconds to answer<input name="secs" type="number" inputmode="numeric" step="1" min="10" max="120" value="'+esc(f.offer_seconds!=null?Number(f.offer_seconds):20)+'"></label>'+
     '<label>Must accept at least (%)<input name="pct" type="number" inputmode="numeric" step="1" min="0" max="100" value="'+esc(f.min_accept_percent!=null?Number(f.min_accept_percent):50)+'"></label>'+
@@ -594,6 +598,18 @@ app.addEventListener("submit",function(ev){
       S.busy=false;
       if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
       S.msg={text:"Ride credit changed by "+rm(camt)+". They now have "+rm(res.data)+"."};load();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+    return;
+  }
+  if(ev.target.id==="tollform"){
+    var tmax=Number(ev.target.elements.max.value);
+    if(ev.target.elements.max.value===""||!isFinite(tmax)||tmax<0||tmax>500){S.msg={bad:true,text:"Highest toll: RM 0 to 500."};render();return;}
+    S.busy=true;S.msg=null;render();
+    sb.rpc("admin_set_toll",{p_max:tmax}).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      if(S.fares)S.fares.toll_max=tmax;
+      S.msg={text:tmax>0?"Drivers can now add a toll of up to RM "+tmax.toFixed(2)+".":"Tolls are now switched off."};render();
     },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
     return;
   }
