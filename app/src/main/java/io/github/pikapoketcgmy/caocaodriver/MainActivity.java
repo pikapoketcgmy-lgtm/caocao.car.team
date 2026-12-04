@@ -370,7 +370,33 @@ public class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface
         public int version() {
-            return 3;
+            return 4;
+        }
+
+        /**
+         * How exact a position this app may ask the phone for: "fine" (GPS), "coarse" (the phone only gives a rough
+         * area, a kilometre or so, and seldom: no use for showing a passenger where the driver is) or "none".
+         */
+        @JavascriptInterface
+        public String locationKind() {
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) return "fine";
+            if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) return "coarse";
+            return "none";
+        }
+
+        /** Open this app's page in the phone's settings, where the driver can allow precise location. */
+        @JavascriptInterface
+        public void openAppSettings() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    } catch (RuntimeException e) {
+                        Log.w(TAG, "could not open the app's settings: " + e);
+                    }
+                }
+            });
         }
 
         /** Watch for new ride requests (a waiting driver) or for news of one ride (a passenger) while the app is out of sight. Asked again every few seconds with a fresh login. */
