@@ -603,6 +603,8 @@ var T={
   "wait.paid":["司机已等 {0} · 等候费目前 {1}（每分钟 {2}）","The driver has waited {0} · waiting fee so far {1} ({2} a minute)"],
   "wait.d.free":["已等候 {0} · 免费等候还剩 {1}","Waiting {0} · free waiting ends in {1}"],
   "wait.d.paid":["已等候 {0} · 等候费目前 {1}（全归你）","Waiting {0} · waiting fee so far {1} (all yours)"],
+  "peak.note":["现在是高峰时段，车资为平时的 {0} 倍。","Peak hours: fares are {0} times the usual price at this time."],
+  "peak.line":["已包含高峰时段加价 ×{0}","Includes the peak-hour price ×{0}"],
   "far.line":["远程接载费","Far-pickup fee"],
   "far.line.cr":["远程接载费已从乘车余额支付","Far-pickup fee paid from ride credit"],
   "far.note":["如果司机从 {0} 公里以外前来接你，超出的路程每公里加收 {1}（最多 {2}）。","If your driver comes from more than {0} km away, {1} is added for each km beyond that (at most {2})."],
@@ -948,9 +950,18 @@ function quote(){
 /* Estimate only. The database calculates the real fare with the same rule:
    (start + per km + per minute) x class, and never below the minimum x class.
    Worked in whole sen so that it always agrees with the database to the last sen. */
+/* The peak-hour multiplier at a moment (1 outside peak hours). Peak hours are Malaysian time, whatever the phone's clock is set to. */
+function peakAt(ms){
+  if(!FARE.peakOn||!(FARE.peakTimes>1))return 1;
+  var d=new Date(ms+8*3600000),day=d.getUTCDay()||7,hm=("0"+d.getUTCHours()).slice(-2)+":"+("0"+d.getUTCMinutes()).slice(-2);
+  if(String(FARE.peakDays).indexOf(String(day))<0)return 1;
+  return (hm>=FARE.peakA1&&hm<FARE.peakA2)||(hm>=FARE.peakB1&&hm<FARE.peakB2)?FARE.peakTimes:1;
+}
+/* the multiplier for the ride being planned: by the time it is booked for, or now */
+function peakNow(){return peakAt(whenTime()||Date.now());}
 function estimate(q,v){
   function c(x){return Math.round(x*100);}                               /* RM to sen; km to hundredths of a km */
-  var m=c(v.mult),sum=c(FARE.start)*100+c(FARE.km)*c(q.km)+c(FARE.min)*q.min*100;
+  var pk=peakNow(),m=pk>1?Math.round(c(v.mult)*c(pk)/100):c(v.mult),sum=c(FARE.start)*100+c(FARE.km)*c(q.km)+c(FARE.min)*q.min*100;
   return Math.max(Math.floor((sum*m+5000)/10000),Math.floor((c(FARE.least)*m+50)/100))/100;
 }
 var faresAt=0;
@@ -973,8 +984,10 @@ function loadFares(force){
        cancelFee:f.cancel_fee!=null?+f.cancel_fee:FARE.cancelFee,cancelFree:f.cancel_free_min!=null?+f.cancel_free_min:FARE.cancelFree,
        online:f.online_pay===true,onlineMin:f.online_min!=null?+f.online_min:10,tollMax:f.toll_max!=null?+f.toll_max:0,
        waitFree:f.wait_free_min!=null?+f.wait_free_min:5,waitPer:f.wait_per_min!=null?+f.wait_per_min:0,waitMax:f.wait_max!=null?+f.wait_max:20,noshowMin:f.noshow_min!=null?+f.noshow_min:10,
+       peakOn:f.peak_on===true,peakTimes:f.peak_times!=null?+f.peak_times:1,peakDays:f.peak_days||"",
+       peakA1:String(f.peak_a_from||"").slice(0,5),peakA2:String(f.peak_a_to||"").slice(0,5),peakB1:String(f.peak_b_from||"").slice(0,5),peakB2:String(f.peak_b_to||"").slice(0,5),
        farFree:f.far_free_km!=null?+f.far_free_km:5,farPer:f.far_per_km!=null?+f.far_per_km:0,farMax:f.far_max_km!=null?+f.far_max_km:75};
-    for(k in n){if(!isFinite(n[k])||n[k]<0)return;if(n[k]!==FARE[k])changed=true;}
+    for(k in n){if(typeof n[k]==="number"&&(!isFinite(n[k])||n[k]<0))return;if(n[k]!==FARE[k])changed=true;}
     if(!changed||n.xl<=0||n.lux<=0)return;
     FARE=n;VEHS[1].mult=n.xl;VEHS[2].mult=n.lux;
     if(S.user&&S.profile&&(S.view==="plan"||S.view==="dhome"||S.view==="djob"||S.view==="ddone"||S.view==="dlist"))keepRender();
@@ -1830,6 +1843,7 @@ function viewPlan(){
     else h+='<div class="row"><input class="inl" id="f_promo" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="'+esc(t("promo.ph"))+'"><button class="chip" type="button" data-act="promo">'+t("promo.use")+'</button></div>';
     if(S.feeOwed>0)h+='<p class="sub">'+t("fee.next",rm(S.feeOwed))+'</p>';
     if(FARE.tollMax>0&&(tr===null||(tr===true&&!S.noToll)))h+='<p class="sub">'+t("toll.note")+'</p>';
+    if(peakNow()>1)h+='<p class="warn" id="peakline">'+t("peak.note",peakNow())+'</p>';
     if(FARE.waitPer>0)h+='<p class="sub">'+t("wait.note",FARE.waitFree,rm(FARE.waitPer))+'</p>';
     if(FARE.farPer>0&&FARE.farMax>FARE.farFree)h+='<p class="sub">'+t("far.note",FARE.farFree,rm(FARE.farPer),rm(r2((FARE.farMax-FARE.farFree)*FARE.farPer)))+'</p>';
     if(S.desk&&low)h+='<button class="btn" type="button" data-act="topup">'+t("dk.low")+'</button>';
@@ -2051,6 +2065,7 @@ function priceLines(r,extra){
   if(Number(r.discount)>0)h+='<div class="kv off"><span>'+t("promo.line",esc(r.promo_code||""))+(extra||"")+'</span><span>− '+rm(r.discount)+'</span></div>';
   if(Number(r.fee_due)>0)h+='<div class="kv"><span>'+t("fee.line")+'</span><span>+ '+rm(r.fee_due)+'</span></div>';
   if(Number(r.credit_used)>0)h+='<div class="kv"><span>'+t("cr.line")+'</span><span>− '+rm(r.credit_used)+'</span></div>';
+  if(Number(r.peak)>1)h+='<p class="sub">'+t("peak.line",Number(r.peak))+'</p>';
   if(Number(r.far_fee)>0)h+='<div class="kv"><span>'+t(Number(r.far_credit)>0?"far.line.cr":"far.line")+'</span><span>'+(Number(r.far_credit)>0?'':'+ ')+rm(r.far_fee)+'</span></div>';
   if(Number(r.wait_fee)>0)h+='<div class="kv"><span>'+t(Number(r.wait_credit)>0?"wait.line.cr":"wait.line")+'</span><span>'+(Number(r.wait_credit)>0?'':'+ ')+rm(r.wait_fee)+'</span></div>';
   if(Number(r.toll)>0)h+='<div class="kv"><span>'+t(Number(r.toll_credit)>0?"toll.line.cr":"toll.line")+'</span><span>'+(Number(r.toll_credit)>0?'':'+ ')+rm(r.toll)+'</span></div>';
@@ -3461,7 +3476,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="f51f47ead766",upAt=0;
+var BUILD="dc52cb45670f",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");

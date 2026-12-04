@@ -496,6 +496,17 @@ function viewPrices(){
     '<label>Driver may cancel as a no-show after (minutes)<input name="noshow" type="number" inputmode="numeric" step="1" min="1" max="120" value="'+esc(f.noshow_min!=null?f.noshow_min:10)+'"></label></div>'+
     '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button>'+
     '<p class="muted small">Counting starts when the driver taps "I\'ve arrived". After the free minutes, the fee is added for each whole minute until the trip starts. The driver keeps all of it; the company takes no share. It is taken from the passenger\'s ride credit when that is enough, otherwise paid to the driver in cash. Set the fee to 0 to switch it off. A no-show counts as the passenger cancelling: the cancellation fee applies and the driver is not marked down.</p>';
+  var pd=f.peak_days||"12345",pt=function(v,d){return esc(String(v||d).slice(0,5));};
+  h+='</form><form class="f" id="peakform"><h2>Peak hours (traffic-jam time)</h2><div class="grid2">'+
+    '<label>Peak price<select name="on"><option value="no"'+(f.peak_on?'':' selected')+'>Off</option><option value="yes"'+(f.peak_on?' selected':'')+'>On</option></select></label>'+
+    '<label>Fare × (times the normal fare)<input name="times" type="number" inputmode="decimal" step="0.05" min="1" max="3" value="'+esc(f.peak_times!=null?Number(f.peak_times):1.3)+'"></label>'+
+    '<label>Days<select name="days"><option value="12345"'+(pd==="12345"?' selected':'')+'>Monday to Friday</option><option value="123456"'+(pd==="123456"?' selected':'')+'>Monday to Saturday</option><option value="1234567"'+(pd==="1234567"?' selected':'')+'>Every day</option></select></label><span></span>'+
+    '<label>Morning from<input name="a1" type="time" value="'+pt(f.peak_a_from,"07:00")+'"></label>'+
+    '<label>Morning until<input name="a2" type="time" value="'+pt(f.peak_a_to,"09:30")+'"></label>'+
+    '<label>Evening from<input name="b1" type="time" value="'+pt(f.peak_b_from,"17:00")+'"></label>'+
+    '<label>Evening until<input name="b2" type="time" value="'+pt(f.peak_b_to,"20:00")+'"></label></div>'+
+    '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button>'+
+    '<p class="muted small">During these hours (Malaysian time) every fare is multiplied. Passengers see the peak price and a notice before they book. A ride booked for later is priced by its pickup time. It is part of the fare, so driver and company share it as usual. To use only one period, set the other one to start and end at the same time.</p>';
   h+='</form><form class="f" id="farform"><h2>Driver comes from far away</h2><div class="grid2">'+
     '<label>Free distance to the pickup (km)<input name="free" type="number" inputmode="decimal" step="0.1" min="0" max="100" value="'+esc(f.far_free_km!=null?Number(f.far_free_km):5)+'"></label>'+
     '<label>Fee per km after that (RM)<input name="per" type="number" inputmode="decimal" step="0.01" min="0" max="20" value="'+esc(f.far_per_km!=null?Number(f.far_per_km):0.5)+'"></label>'+
@@ -725,6 +736,18 @@ app.addEventListener("submit",function(ev){
       S.busy=false;
       if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
       S.msg={text:"Ride credit changed by "+rm(camt)+". They now have "+rm(res.data)+"."};load();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+    return;
+  }
+  if(ev.target.id==="peakform"){
+    var pe=ev.target.elements,px=Number(pe.times.value),pok=/^\d\d:\d\d$/;
+    if(pe.times.value===""||!(px>=1&&px<=3)||!pok.test(pe.a1.value)||!pok.test(pe.a2.value)||!pok.test(pe.b1.value)||!pok.test(pe.b2.value)||pe.a2.value<pe.a1.value||pe.b2.value<pe.b1.value){S.msg={bad:true,text:"Peak hours: price 1 to 3 times, and each period must end after it starts."};render();return;}
+    S.busy=true;S.msg=null;render();
+    sb.rpc("admin_set_peak",{p_on:pe.on.value==="yes",p_times:px,p_days:pe.days.value,p_a_from:pe.a1.value,p_a_to:pe.a2.value,p_b_from:pe.b1.value,p_b_to:pe.b2.value}).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      if(res.data)S.fares=res.data;
+      S.msg={text:pe.on.value==="yes"&&px>1?"Peak hours: fares × "+px+", "+pe.a1.value+"–"+pe.a2.value+" and "+pe.b1.value+"–"+pe.b2.value+".":"The peak price is switched off."};render();
     },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
     return;
   }
