@@ -252,6 +252,7 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 .legal{margin:14px 0 0;text-align:center;font-size:13px;opacity:.7}.legal a{color:inherit}
 .contact{display:flex;gap:10px}
 .contact a{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;text-decoration:none}
+.contact.nav a{border-color:var(--accent);color:var(--accent)}
 .contact a.wa{color:#7FCB9B;border-color:#2f5a3f}
 /* the company mark, in front of the name */
 .brand::before{content:"";display:inline-block;width:1.15em;height:1.15em;margin-right:.4em;vertical-align:-.22em;background:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjcyIDcyIDM2OCAzNjgiPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE3MTIwQSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNMzY4IDE0My41QTE2MCAxNjAgMCAxIDAgMzY4IDM2OC41IiBzdHJva2Utd2lkdGg9IjQ2Ii8+PHBhdGggZD0iTTMxOCAxOTlBODIgODIgMCAxIDAgMzE4IDMxMyIgc3Ryb2tlLXdpZHRoPSI0MCIvPjwvZz48Y2lyY2xlIGN4PSIyNjIiIGN5PSIyNTYiIHI9IjI3IiBmaWxsPSIjMTcxMjBBIi8+PC9zdmc+") center/contain no-repeat}
@@ -396,6 +397,10 @@ var T={
   "gps.none":["这个设备或浏览器不支持定位。","This device or browser doesn't support location."],
   "gps.error":["暂时取得不到你的位置。","Can't get your location right now."],
   "gps.retry":["再试一次","Try again"],
+  "nav.pick":["导航去上车点","Navigate to the pickup"],
+  "nav.dest":["导航去目的地","Navigate to the destination"],
+  "nav.waze":["Waze","Waze"],
+  "nav.gmaps":["Google 地图","Google Maps"],
   "loc.coarse":["手机只给了这个应用“大概位置”，没有用 GPS，乘客看不到你的准确位置。请到 权限 → 位置，开启“使用确切位置”。","Precise location is off for this app, so it gets no GPS and passengers cannot see where you really are. In Permissions → Location, turn on \"Use precise location\"."],
   "loc.fix":["打开设置","Open settings"],
   "gps.wait":["还在取得你的位置，请稍等","Still finding your location, please wait"],
@@ -2157,6 +2162,16 @@ function awayText(){
 /* Call or WhatsApp the other person on the ride: the database gives the number only to the ride's passenger and
    driver, and only while the ride is going on. Asked once per ride. */
 var CONTACT={id:null,phone:null,asked:false};
+/* The driver's way there in a navigation app: to the pickup until the passenger is on board, then to the destination.
+   These are ordinary web links; the phone opens them in Waze or Google Maps when that app is installed. */
+function navHtml(r){
+  if(!isDriver()||DRIVING.indexOf(r.status)<0)return "";
+  var p=r.status==="in_trip"?destOf(r):pickOf(r);
+  if(!p||p.lat==null||p.lng==null)return "";
+  var ll=Number(p.lat).toFixed(6)+","+Number(p.lng).toFixed(6);
+  return '<p class="sub">'+t(r.status==="in_trip"?"nav.dest":"nav.pick")+'</p><div class="contact nav"><a href="https://waze.com/ul?ll='+ll+'&amp;navigate=yes" target="_blank" rel="noopener">'+t("nav.waze")+'</a>'+
+         '<a href="https://www.google.com/maps/dir/?api=1&amp;destination='+ll+'&amp;travelmode=driving&amp;dir_action=navigate" target="_blank" rel="noopener">'+t("nav.gmaps")+'</a></div>';
+}
 function contactHtml(r){
   if(DRIVING.indexOf(r.status)<0)return "";
   if(CONTACT.id!==r.id){
@@ -2356,6 +2371,7 @@ function viewDJob(){
   h+='<p id="share" class="'+(sh.warn?"warn":"sub")+'">'+esc(sh.text)+'</p>';
   if(sh.fix)h+='<button class="btn ghost" type="button" data-act="locfix">'+t("loc.fix")+'</button>';
   h+='<div class="driver"><span class="avatar">'+esc((r.passenger_name||t("ini.p")).charAt(0))+'</span><span class="info"><b>'+esc(r.passenger_name||t("w.passenger"))+'</b><small>'+payName(r.payment_method)+' · '+vehName(r.vehicle_type)+'</small></span><span class="plate">'+rm(net(r))+'</span></div>';
+  h+=navHtml(r);
   h+=contactHtml(r);
   h+=rideTools(r);
   h+='<div><div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div>'+priceLines(r," "+t("promo.co"))+'</div>';
