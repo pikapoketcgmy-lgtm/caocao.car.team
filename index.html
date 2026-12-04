@@ -172,6 +172,8 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 #human:empty{display:none}
 /* the passenger's home screen */
 .seg.wide{display:flex;width:100%}.seg.wide button{flex:1;white-space:normal;line-height:1.25;padding-top:8px;padding-bottom:8px}
+.pushbox{border:1px solid var(--accent);background:var(--tint);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.pushbox b{font-size:15px}
 .where{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--raise);border:2px solid var(--accent);border-radius:16px;padding:16px 16px;color:var(--ink)}
 .where svg{flex:none;width:22px;height:22px;color:var(--accent)}
 .where b{font-family:var(--display);font-size:20px;font-weight:700}
@@ -424,6 +426,17 @@ var T={
   "ride.fresh":["{0}前更新","updated {0} ago"],
   "ride.pay":["付款","Payment"],
   "c.call":["打电话给乘客","Call the guest"],
+  "push.h":["开启通知","Turn on notifications"],
+  "push.p":["司机接单、到达、来电或发消息时，即使没打开应用，手机也会提醒你。","Your phone tells you when the driver accepts, arrives, calls or writes, even when the app is not open."],
+  "push.p.d":["乘客取消、来电或发消息时，即使没打开应用，手机也会提醒你。","Your phone tells you about new requests, cancellations, calls and messages, even when the app is not open."],
+  "push.on":["开启通知","Turn on"],
+  "push.ok":["通知已开启","Notifications are on"],
+  "push.fail":["无法开启通知，请稍后再试。","Notifications could not be turned on. Please try again later."],
+  "push.denied":["这个浏览器已关闭通知。要开启，请在浏览器的网站设置里允许通知。","Notifications are blocked for this site. To get them, allow notifications in the browser's site settings."],
+  "push.ios":["iPhone：先点“分享”→“添加到主屏幕”，再从主屏幕打开，就可以开启通知。","iPhone: tap Share → Add to Home Screen, then open the app from the Home Screen to turn on notifications."],
+  "push.test":["发送一条测试通知","Send a test notification"],
+  "push.sent":["已发送，几秒内应该会收到。","Sent. It should arrive in a few seconds."],
+  "push.none":["没有发送出去，请先开启通知。","Nothing was sent. Turn on notifications first."],
   "call.btn":["语音通话","Call in the app"],
   "call.note":["通话和聊天都在应用内进行，双方看不到对方的电话号码。","Calls and chat stay inside the app. Neither side sees the other's phone number."],
   "call.dial":["正在接通…","Connecting…"],
@@ -1729,6 +1742,7 @@ function viewHomeP(){
     h+='<button class="svc" type="button" data-act="svc" data-v="'+x.id+'">'+CAR+'<b>'+t("veh."+x.id)+'</b></button>';
   });
   h+='<button class="svc" type="button" data-act="svc" data-v="later">'+CLOCK+'<b>'+t("when.later")+'</b></button></div>';
+  h+=pushCard();
   h+='<div class="wallet"><span class="grow"><small>'+t("hm.credit")+'</small><b>'+rm(S.credit)+'</b></span><button class="chip gold" type="button" data-act="topup">'+t("dk.top")+'</button><button class="chip" type="button" data-act="mytrips">'+t("nav.rides")+'</button></div>';
   if(S.recent.length){
     h+='<p class="sec">'+t("hm.recent")+'</p><div class="list">';
@@ -1827,6 +1841,8 @@ function viewSettings(){
   if(!telLogin())h+='<label>'+t("set.phone")+'<input id="f_sphone" type="tel" maxlength="20" autocomplete="tel" value="'+esc(S.profile.phone||"")+'"></label>';
   h+=msgHtml()+'<button class="btn" type="submit">'+t("set.save")+'</button></form>';
   if(ln)h+='<p class="sub">'+t("set.login",esc(ln))+'</p>';
+  h+=pushCard();
+  if(pushState()==="granted")h+='<p class="sub">🔔 '+t("push.ok")+'</p><button class="btn ghost" type="button" data-act="pushtest">'+t("push.test")+'</button>';
   return h+'<button class="btn ghost" type="button" data-act="pw">'+t("pw.h")+'</button>'+outBtn();
 }
 function tooMany(){return !S.desk&&S.booked.length>=3;}
@@ -2028,6 +2044,72 @@ function priceLines(r,extra){
    A ride booked with online payment waits as "unpaid" and goes out to drivers only when the money has arrived.
    The payment itself happens on the payment company's page; this screen starts it and waits for the result. */
 var payAt=0;
+/* ---------- Notifications on the phone (web push) ----------
+   A browser that allows notifications gets an address at its maker's push service; that address is kept with the
+   account, and the company's server sends short notices to it: the driver accepted, arrived, cancelled, wrote or is
+   calling. Works in Android browsers, and on an iPhone once the site is on the Home Screen. Inside the driver
+   apps the app's own alerts do this job, so nothing happens here. */
+var PUSH={on:false,busy:false,key:null};
+function pushCan(){try{return !NATIVE&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;}catch(e){return false;}}
+function isIphone(){return /iPhone|iPad|iPod/.test(navigator.userAgent||"")||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);}
+/* "granted", "denied", "default" (not asked yet), "ios" (an iPhone browser tab, which cannot have them) or "" (not possible here) */
+function pushState(){
+  if(NATIVE)return "";
+  if(!pushCan())return isIphone()?"ios":"";
+  return String(Notification.permission||"default");
+}
+function keyBytes(k){
+  var b=atob((k+"===".slice((k.length+3)%4)).replace(/-/g,"+").replace(/_/g,"/")),a=new Uint8Array(b.length),i;
+  for(i=0;i<b.length;i++)a[i]=b.charCodeAt(i);
+  return a;
+}
+function pushKey(){
+  if(PUSH.key)return Promise.resolve(PUSH.key);
+  return fetch(SB_URL+"/functions/v1/push/key",{headers:{"apikey":SB_KEY}}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.key)throw new Error("no key");
+    PUSH.key=d.key;return d.key;
+  });
+}
+/* Sign this browser up, or refresh what the server holds about it. ask: whether the phone may put its question to
+   the person now (only ever after a tap). Gives true when notifications are on. */
+function pushSetup(ask){
+  if(!pushCan()||!S.user||!sb)return Promise.resolve(false);
+  var perm=Notification.permission==="granted"?Promise.resolve("granted"):ask?new Promise(function(done){
+    try{var q=Notification.requestPermission(done);if(q&&q.then)q.then(done,function(){done("denied");});}catch(e){done("denied");}
+  }):Promise.resolve(Notification.permission);
+  return perm.then(function(p){
+    if(p!=="granted")return false;
+    return navigator.serviceWorker.register("/sw.js").then(function(){return navigator.serviceWorker.ready;}).then(function(reg){
+      return reg.pushManager.getSubscription().then(function(sub){
+        return sub||pushKey().then(function(k){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(k)});});
+      });
+    }).then(function(sub){
+      var j=sub.toJSON?sub.toJSON():sub;
+      if(!j||!j.endpoint||!j.keys)return false;
+      PUSH.endpoint=j.endpoint;
+      return sb.rpc("push_save",{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,p_lang:L?"en":"zh"}).then(function(res){PUSH.on=!(res&&res.error);return PUSH.on;});
+    });
+  }).then(function(v){return v;},function(){return false;});
+}
+/* Tell the server that something happened on a ride, so it can notify the other person. The server checks it. */
+function pushTell(event,rideId){
+  if(!sb||!S.user)return Promise.resolve(null);
+  var body={event:event};
+  if(rideId)body.ride_id=rideId;
+  return sb.auth.getSession().then(function(res){
+    var x=res&&res.data&&res.data.session;
+    if(!x||!x.access_token)return null;
+    return fetch(SB_URL+"/functions/v1/push",{method:"POST",headers:{"Authorization":"Bearer "+x.access_token,"apikey":SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){return r.json();});
+  }).then(function(v){return v;},function(){return null;});
+}
+/* The card that offers notifications, where they are possible and not yet decided; a line of advice where they are not. */
+function pushCard(){
+  var st=pushState();
+  if(!S.profile||st===""||st==="granted")return "";
+  if(st==="ios")return '<p class="sub">🔔 '+t("push.ios")+'</p>';
+  if(st==="denied")return '<p class="sub">🔔 '+t("push.denied")+'</p>';
+  return '<div class="pushbox"><b>🔔 '+t("push.h")+'</b><span class="sub">'+t(isDriver()?"push.p.d":"push.p")+'</span><button class="btn" type="button" data-act="pushon"'+(PUSH.busy?" disabled":"")+'>'+t("push.on")+'</button></div>';
+}
 function payCall(body){
   return sb.auth.getSession().then(function(res){
     var s=res&&res.data&&res.data.session;
@@ -2306,7 +2388,7 @@ function callStart(){
     var pc=callPc(stream);
     return pc.createOffer({offerToReceiveAudio:true}).then(function(o){return pc.setLocalDescription(o);}).then(function(){return callReady(pc);}).then(function(){
       if(CALL.pc!==pc)return;
-      return callSend("offer",pc.localDescription.sdp).then(function(){if(CALL.pc===pc){CALL.st="ringing";CALL.at=Date.now();keepRender();}});
+      return callSend("offer",pc.localDescription.sdp).then(function(){if(CALL.pc===pc){CALL.st="ringing";CALL.at=Date.now();keepRender();pushTell("call",r.id);}});
     });
   }).then(function(){},function(e){
     callClean(e&&(e.name==="NotAllowedError"||e.name==="SecurityError"||e.name==="PermissionDeniedError")?"call.mic":"call.fail");
@@ -2401,9 +2483,10 @@ function viewPRide(){
       '<button class="btn danger" type="button" data-act="cancel"'+(S.paying?" disabled":"")+'>'+t("op.cancel")+'</button>';
   }
   if(r.status==="requested"){
-    return h+'<div class="center"><div class="pulse"></div><h2>'+t("ride.search")+'</h2><p class="sub">'+esc(pickName(r))+' → '+esc(destName(r))+' · '+rm(S.desk?Number(r.credit_used):due(r))+'</p></div>'+
+    return h+pushCard()+'<div class="center"><div class="pulse"></div><h2>'+t("ride.search")+'</h2><p class="sub">'+esc(pickName(r))+' → '+esc(destName(r))+' · '+rm(S.desk?Number(r.credit_used):due(r))+'</p></div>'+
            '<button class="btn danger" type="button" data-act="cancel">'+t("ride.cancelreq")+'</button>';
   }
+  if(r.status==="accepted")h+=pushCard();
   var st=r.status==="accepted"?["ride.coming",""]:r.status==="arrived"?["ride.here"," good"]:["ride.ontrip"," good"];
   h+='<div class="status"><div><span class="pill'+st[1]+'">'+t(st[0])+'</span></div><div class="big">'+rm(S.desk?Number(r.credit_used):due(r))+'</div></div>';
   h+='<p class="sub" id="away">'+esc(awayText())+'</p>';
@@ -2470,11 +2553,12 @@ function dHomeBody(){
     var pz=pausedUntil();
     return '<button class="power" type="button" data-act="online" aria-label="'+esc(t("d.on"))+'"'+(pz?" disabled":"")+'><span class="knob">'+POWER+'</span><span><b>'+(nm?t("d.off.h.name",esc(nm)):t("d.off.h"))+'</b><small>'+t("dh.off.s")+'</small></span></button>'+
            (pz?'<p class="warn">'+t("o.paused",when(new Date(pz).toISOString()))+'</p>':'')+gpsNote()+
-           '<p class="sub">'+esc(S.driver.car_model)+' · '+esc(S.driver.plate)+'</p>'+dMoney()+'<p class="sub">'+t("d.off.p")+'</p>';
+           '<p class="sub">'+esc(S.driver.car_model)+' · '+esc(S.driver.plate)+'</p>'+dMoney()+pushCard()+'<p class="sub">'+t("d.off.p")+'</p>';
   }
   h+='<button class="power on" type="button" data-act="offline" aria-label="'+esc(t("d.off"))+'"><span class="knob">'+POWER+'</span><span><b>'+t("dh.on")+'</b><small>'+t("dh.on.s")+'</small></span></button>';
   h+=gpsNote();
   if(alertsOff())h+='<p class="sub warn">'+t("n.off")+'</p>';
+  h+=pushCard();
   var tail=pollOld?'':'<p class="sub">'+t("o.rule",S.offerSecs||20)+(S.rate&&S.rate.offers?' '+t("o.rate",S.rate.accepted,S.rate.offers)+'.':'')+'</p>';
   if(!S.open.length)return h+'<p class="sub"><span class="on-dot"></span>'+t("d.wait")+' · '+t("d.none")+'</p>'+dMoney()+tail;
   S.open.forEach(function(r){
@@ -2725,6 +2809,8 @@ function afterLogin(user,fresh){
       if(p.role!=="driver"){try{if(/[?&]paid=/.test(location.search))S.topWait=Date.now();}catch(e){}}      /* back from paying, perhaps a top-up */
       loadFares(true);loadFee();loadDocs();loadRecent();loadCredit();
       listen();startGps();home();
+      /* notifications allowed on this phone before: make sure the server still has its address */
+      if(pushState()==="granted")pushSetup(false).then(function(ok){if(ok)keepRender();});
       if(isDriver()&&S.driver&&S.driver.is_online&&!S.ride)loadOpen();
     });
   });
@@ -2754,6 +2840,8 @@ function signOut(){
   S.leaving=true;
   if(isDriver()&&S.driver&&S.driver.is_online)p=run(sb.from("drivers").update({is_online:false}).eq("id",S.user.id));
   function done(){S.leaving=false;toLogin();}
+  /* this phone stops getting the account's notifications */
+  if(PUSH.endpoint){var ep=PUSH.endpoint;PUSH.endpoint=null;PUSH.on=false;p=p.then(function(){return sb.rpc("push_drop",{p_endpoint:ep}).then(function(){},function(){});});}
   p.then(function(){return sb.auth.signOut({scope:"local"});}).then(done,done);
 }
 function refreshRide(){
@@ -2762,6 +2850,8 @@ function refreshRide(){
   sb.from("rides").select("*").eq("id",id).maybeSingle().then(function(res){
     if(res.error||!res.data||!S.ride||S.ride.id!==id)return;
     var r=res.data,cur=S.ride;
+    /* the request has just gone to a driver: that driver's phone is told, in case the app there is not on screen */
+    if(!isDriver()&&r.status==="requested"&&r.offered_to&&PUSH.offer!==r.id+r.offered_to){PUSH.offer=r.id+r.offered_to;pushTell("offer",r.id);}
     if(r.status===old){
       /* same step of the ride: only follow the driver's position */
       if(r.driver_lat!==cur.driver_lat||r.driver_lng!==cur.driver_lng||r.driver_loc_at!==cur.driver_loc_at){
@@ -2998,7 +3088,7 @@ sheet.addEventListener("submit",function(ev){
     box.value="";
     sb.rpc("send_message",{p_ride_id:S.ride.id,p_body:body}).then(function(res){
       if(res&&res.error){toast(errText(res.error));return;}
-      loadChat(true);
+      loadChat(true);if(S.ride)pushTell("chat",S.ride.id);
     },function(e){toast(errText(e));});
     return;
   }
@@ -3105,6 +3195,20 @@ sheet.addEventListener("click",function(ev){
   if(act==="gps"){clearWatch();startGps();keepRender();return;}
   if(act==="locfix"){try{NATIVE.openAppSettings();}catch(e){}return;}
   if(act==="veh"){S.veh=el.getAttribute("data-v");keepRender();return;}
+  if(act==="pushon"){
+    if(PUSH.busy)return;
+    PUSH.busy=true;keepRender();
+    pushSetup(true).then(function(ok){
+      PUSH.busy=false;
+      toast(t(ok?"push.ok":pushState()==="denied"?"push.denied":"push.fail"));
+      keepRender();
+    });
+    return;
+  }
+  if(act==="pushtest"){
+    pushSetup(false).then(function(){return pushTell("test",null);}).then(function(d){toast(t(d&&d.sent>0?"push.sent":"push.none"));});
+    return;
+  }
   if(act==="nsask"){S.nsSure=true;keepRender();return;}
   if(act==="nsx"){S.nsSure=false;keepRender();return;}
   if(act==="noshow"){
@@ -3112,6 +3216,7 @@ sheet.addEventListener("click",function(ev){
     run(sb.rpc("noshow_ride",{p_ride_id:S.ride.id})).then(function(r){
       S.nsSure=false;
       if(!r){refreshRide();return;}
+      pushTell("cancelled",r.id);
       S.ride=null;S.openKey="";toast(t("ns.done"));home();loadOpen();loadStmt(true);
     });
     return;
@@ -3242,6 +3347,7 @@ sheet.addEventListener("click",function(ev){
     S.sure=false;
     run(sb.rpc("cancel_ride",{p_ride_id:S.ride.id})).then(function(r){
       if(!r){refreshRide();return;}
+      pushTell("cancelled",r.id);
       S.ride=null;S.sos=false;S.payUrl=null;
       /* what the passenger had put in (ride credit, money paid online) comes back as ride credit */
       var back=isDriver()?0:r2(Number(r.credit_used||0)+Number(r.paid_online||0)-(r.fee_settled?Number(r.cancel_fee||0):0));
@@ -3278,7 +3384,7 @@ sheet.addEventListener("click",function(ev){
   else if(act==="accept"){
     run(sb.rpc("accept_ride",{p_ride_id:el.getAttribute("data-id")})).then(function(r){
       if(!r){S.open=[];S.openKey="";render();loadOpen();return;}
-      S.ride=r;home();sendLocation(true);
+      S.ride=r;home();sendLocation(true);pushTell("accepted",r.id);
     });
   }
   else if(act==="advance"){
@@ -3287,6 +3393,7 @@ sheet.addEventListener("click",function(ev){
     if(tl>0)step.p_toll=tl;
     run(sb.rpc("advance_ride",step)).then(function(r){
       if(!r){refreshRide();return;}
+      if(r.status==="arrived")pushTell("arrived",r.id);
       if(r.status==="completed"){S.toll="";S.last=r;S.ride=null;S.view="ddone";render();keepAwake();}
       else{S.ride=r;home();sendLocation(true);}
     });
@@ -3315,7 +3422,7 @@ sheet.addEventListener("keydown",function(ev){
 });
 langBox.addEventListener("click",function(ev){
   var b=ev.target.closest("[data-lang]");
-  if(b)setLang(b.getAttribute("data-lang"));
+  if(b){setLang(b.getAttribute("data-lang"));if(S.user&&pushState()==="granted")pushSetup(false);}
 });
 document.getElementById("listBtn").addEventListener("click",function(){if(!S.busy)loadList();});
 document.getElementById("locBtn").addEventListener("click",function(){
@@ -3332,7 +3439,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="740385da6445",upAt=0;
+var BUILD="8fff6386646b",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
