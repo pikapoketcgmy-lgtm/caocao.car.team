@@ -45,6 +45,8 @@ public class MainActivity extends Activity {
 
     private static final int ASK_LOCATION = 1;
     private static final int ASK_NOTIFY = 2;
+    private static final int ASK_MIC = 3;
+    private android.webkit.PermissionRequest micRequest;        // the page waiting to hear whether it may use the microphone
 
     private static volatile MainActivity current;
     /** True while the app is on screen. Then the page makes the alert sounds itself and the watching service stays quiet. */
@@ -256,6 +258,21 @@ public class MainActivity extends Activity {
         } else if (code == ASK_NOTIFY) {
             ShareService.showAgain();       // the notification was put up before the driver allowed notifications
             WatchService.showAgain();
+        } else if (code == ASK_MIC) {
+            answerMic(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
+        }
+    }
+
+    /** Tell the page whether it may use the microphone for an in-app call. Main thread. */
+    private void answerMic(boolean allowed) {
+        android.webkit.PermissionRequest r = micRequest;
+        micRequest = null;
+        if (r == null) return;
+        try {
+            if (allowed) r.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            else r.deny();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "could not answer the page about the microphone: " + e);
         }
     }
 
@@ -289,6 +306,36 @@ public class MainActivity extends Activity {
         @Override
         public void onGeolocationPermissionsHidePrompt() {
             geoCallback = null;
+        }
+
+        /**
+         * The page asks for the microphone, for a voice call between driver and passenger inside the app. Only the
+         * company's own site may have it, only the microphone (never the camera), and only once the phone's owner
+         * has allowed this app to record sound.
+         */
+        @Override
+        public void onPermissionRequest(final android.webkit.PermissionRequest request) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    boolean audioOnly = false;
+                    String[] wants = request.getResources();
+                    if (wants != null && wants.length == 1 && android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(wants[0])) audioOnly = true;
+                    if (!audioOnly || !isSite(request.getOrigin())) {
+                        request.deny();
+                        return;
+                    }
+                    if (micRequest != null) answerMic(false);
+                    micRequest = request;
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) answerMic(true);
+                    else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, ASK_MIC);
+                }
+            });
+        }
+
+        @Override
+        public void onPermissionRequestCanceled(android.webkit.PermissionRequest request) {
+            if (micRequest == request) micRequest = null;
         }
 
         /** The page asks for a photo (a driver's IC, licence, car): offer the phone's own photo chooser, and its camera. */
@@ -370,7 +417,7 @@ public class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface
         public int version() {
-            return 4;
+            return 5;
         }
 
         /**
