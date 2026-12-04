@@ -619,7 +619,7 @@ var T={
   "wait.d.credit":["等候费 {0} 已从乘客的余额支付，不用收取，会从你欠公司的款项中扣除。","The waiting fee of {0} was paid from the passenger's ride credit. Do not collect it. It is taken off what you owe the company."],
   "wait.p.cash":["等候费 {0} 请以现金付给司机。","Please pay the waiting fee of {0} to the driver in cash."],
   "ns.btn":["乘客没出现，取消行程","Passenger did not come: cancel the ride"],
-  "ns.sure":["确定以“乘客没出现”取消？乘客会被收取消费，你不会被扣分。","Cancel as \"passenger did not come\"? The passenger is charged the cancellation fee and it does not count against you."],
+  "ns.sure":["确定以“乘客没出现”取消？乘客会被收取消费，以及你的远程接载费和等候费，你不会被扣分。","Cancel as \"passenger did not come\"? The passenger is charged the cancellation fee, plus your far-pickup and waiting fees, and it does not count against you."],
   "ns.yes":["确定取消","Yes, cancel"],
   "ns.in":["再等 {0} 后，可以用“乘客没出现”取消行程。","In {0} you can cancel the ride as \"passenger did not come\"."],
   "ns.done":["已取消：乘客没出现。","Cancelled: the passenger did not come."],
@@ -642,6 +642,7 @@ var T={
   "toll.note":["如行程经过收费公路，过路费另计。","If the trip uses a tolled road, the toll is added."],
   "fee.next":["包含之前行程的取消费 {0}。","Includes a {0} cancellation fee from an earlier ride."],
   "fee.warn":["现在取消要收取消费 {0}，会加在你下一趟的车资里。","Cancelling now costs {0}. It is added to your next ride."],
+  "fee.warn.far":["司机已到达。现在取消要付 {0}：取消费、司机远程前来的接载费和已产生的等候费，会加在你下一趟的车资里。","Your driver has arrived. Cancelling now costs {0}: the cancellation fee, plus the far-pickup and waiting fees the driver has already earned. It is added to your next ride."],
   "fee.yes":["仍然取消","Cancel anyway"],
   "fee.no":["继续行程","Keep my ride"],
   "t.fee":["已取消。取消费 {0} 会加在下一趟。","Cancelled. A {0} fee is added to your next ride."],
@@ -896,8 +897,9 @@ function noshowLeft(r){var n=waitSecs(r);return n===null?null:Math.max(0,FARE.no
 function isBooked(r){return !!(r&&r.status==="requested"&&r.scheduled_for&&new Date(r.scheduled_for).getTime()-Date.now()>15*60000);}
 /* The fee a passenger would pay for cancelling this ride right now; 0 when cancelling is free. */
 function cancelFee(r){
-  if(isDriver()||!r||!(FARE.cancelFee>0)||(r.status!=="accepted"&&r.status!=="arrived"))return 0;
-  if(r.status==="arrived")return FARE.cancelFee;
+  if(isDriver()||!r||(r.status!=="accepted"&&r.status!=="arrived"))return 0;
+  /* the driver is at the pickup: what the driver has earned by coming (from far away, and by waiting) is owed too */
+  if(r.status==="arrived")return r2(FARE.cancelFee+Number(r.far_fee||0)+waitSoFar(r));
   return r.accepted_at&&Date.now()-new Date(r.accepted_at).getTime()>FARE.cancelFree*60000?FARE.cancelFee:0;
 }
 /* Hand something to the phone's own share sheet; where there is none (inside the Android app), to WhatsApp. */
@@ -2514,7 +2516,7 @@ function viewPRide(){
   h+=rideTools(r);
   h+='<div><div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div><div class="kv"><span>'+t("ride.pay")+'</span><span>'+payName(r.payment_method)+'</span></div>'+priceLines(r)+'</div>';
   if(r.status!=="in_trip"){
-    if(S.sure)h+='<p class="warn">'+t("fee.warn",rm(cancelFee(r)||FARE.cancelFee))+'</p><button class="btn danger" type="button" data-act="cancel">'+t("fee.yes")+'</button><button class="btn" type="button" data-act="keep">'+t("fee.no")+'</button>';
+    if(S.sure)h+='<p class="warn">'+t(cancelFee(r)>FARE.cancelFee+0.004?"fee.warn.far":"fee.warn",rm(cancelFee(r)||FARE.cancelFee))+'</p><button class="btn danger" type="button" data-act="cancel">'+t("fee.yes")+'</button><button class="btn" type="button" data-act="keep">'+t("fee.no")+'</button>';
     else h+='<button class="btn danger" type="button" data-act="cancel">'+t("ride.cancel")+'</button>';
   }
   return h;
@@ -3459,7 +3461,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="aa8cec7a6c60",upAt=0;
+var BUILD="f51f47ead766",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
