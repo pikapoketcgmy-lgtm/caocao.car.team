@@ -496,6 +496,12 @@ function viewPrices(){
     '<label>Driver may cancel as a no-show after (minutes)<input name="noshow" type="number" inputmode="numeric" step="1" min="1" max="120" value="'+esc(f.noshow_min!=null?f.noshow_min:10)+'"></label></div>'+
     '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button>'+
     '<p class="muted small">Counting starts when the driver taps "I\'ve arrived". After the free minutes, the fee is added for each whole minute until the trip starts. The driver keeps all of it; the company takes no share. It is taken from the passenger\'s ride credit when that is enough, otherwise paid to the driver in cash. Set the fee to 0 to switch it off. A no-show counts as the passenger cancelling: the cancellation fee applies and the driver is not marked down.</p>';
+  h+='</form><form class="f" id="farform"><h2>Driver comes from far away</h2><div class="grid2">'+
+    '<label>Free distance to the pickup (km)<input name="free" type="number" inputmode="decimal" step="0.1" min="0" max="100" value="'+esc(f.far_free_km!=null?Number(f.far_free_km):5)+'"></label>'+
+    '<label>Fee per km after that (RM)<input name="per" type="number" inputmode="decimal" step="0.01" min="0" max="20" value="'+esc(f.far_per_km!=null?Number(f.far_per_km):0.5)+'"></label>'+
+    '<label>Furthest driver who is offered a ride (km)<input name="max" type="number" inputmode="decimal" step="1" min="1" max="500" value="'+esc(f.far_max_km!=null?Number(f.far_max_km):75)+'"></label></div>'+
+    '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button>'+
+    '<p class="muted small">The nearest free driver is always offered a ride first. When the driver who accepts is further from the pickup than the free distance (in a straight line), the fee is added for each km beyond it. The driver keeps all of it; the company takes no share. It is taken from the passenger\'s ride credit when that is enough, otherwise paid to the driver in cash. Drivers further away than the furthest distance are not offered the ride. Set the fee to 0 to switch it off.</p>';
   h+='</form><form class="f" id="tollform"><h2>Tolls</h2><div class="grid2">'+
     '<label>Highest toll a driver can add (RM)<input name="max" type="number" inputmode="decimal" step="0.01" min="0" max="500" value="'+esc(f.toll_max!=null?Number(f.toll_max):50)+'"></label></div>'+
     '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button>'+
@@ -719,6 +725,18 @@ app.addEventListener("submit",function(ev){
       S.busy=false;
       if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
       S.msg={text:"Ride credit changed by "+rm(camt)+". They now have "+rm(res.data)+"."};load();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+    return;
+  }
+  if(ev.target.id==="farform"){
+    var fe=ev.target.elements,ff=Number(fe.free.value),fp=Number(fe.per.value),fm=Number(fe.max.value);
+    if(fe.free.value===""||fe.per.value===""||fe.max.value===""||!(ff>=0&&ff<=100)||!(fp>=0&&fp<=20)||!(fm>=1&&fm<=500)){S.msg={bad:true,text:"Far pickup: free distance 0 to 100 km, fee RM 0 to 20, furthest driver 1 to 500 km."};render();return;}
+    S.busy=true;S.msg=null;render();
+    sb.rpc("admin_set_far",{p_free:ff,p_per:fp,p_max:fm}).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      if(res.data)S.fares=res.data;
+      S.msg={text:(fp>0?"Far pickup: "+ff+" km free, then RM "+fp.toFixed(2)+" a km.":"The far-pickup fee is switched off.")+" Drivers up to "+fm+" km away are offered rides."};render();
     },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
     return;
   }
