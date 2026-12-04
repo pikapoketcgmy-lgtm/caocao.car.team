@@ -321,7 +321,7 @@ public class MainActivity extends Activity {
                     boolean audioOnly = false;
                     String[] wants = request.getResources();
                     if (wants != null && wants.length == 1 && android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(wants[0])) audioOnly = true;
-                    if (!audioOnly || !isSite(request.getOrigin())) {
+                    if (!audioOnly || request.getOrigin() == null || !isSiteOrigin(request.getOrigin().toString())) {
                         request.deny();
                         return;
                     }
