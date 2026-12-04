@@ -23,3 +23,5 @@ jobs:
               echo "LOOK AGAIN $ref: $(curl -sS -m 60 -X POST -H 'Content-Type: application/json' -d "{\"data\":{\"merchant_reference\":\"$ref\"}}" https://wxdvzqgewrtotnxkjwkx.supabase.co/functions/v1/pay/callback)"
             done < check/refs.txt
           fi
+          echo "PUSH KEY: $(curl -sS -m 40 https://wxdvzqgewrtotnxkjwkx.supabase.co/functions/v1/push/key | cut -c1-120)"
+          echo "PUSH NO LOGIN: $(curl -sS -m 40 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"event":"test"}' https://wxdvzqgewrtotnxkjwkx.supabase.co/functions/v1/push)"
