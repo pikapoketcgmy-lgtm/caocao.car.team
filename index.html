@@ -252,6 +252,12 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 .legal{margin:14px 0 0;text-align:center;font-size:13px;opacity:.7}.legal a{color:inherit}
 .contact{display:flex;gap:10px}
 .contact a{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;text-decoration:none}
+/* an in-app voice call */
+.contact button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;font-size:15px}
+.callbox{border:2px solid var(--accent);background:var(--tint);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.callbox b{font-family:var(--display);font-size:18px}
+.callbox .row{gap:10px}.callbox .row .btn{flex:1;margin:0}
+.btn.green{background:#2f9e5f;color:#fff;border-color:#2f9e5f}
 .contact.nav a{border-color:var(--accent);color:var(--accent)}
 .contact a.wa{color:#7FCB9B;border-color:#2f5a3f}
 /* the company mark, in front of the name */
@@ -279,6 +285,7 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
       <button type="button" data-lang="en" aria-pressed="false">English</button>
     </div>
     <div class="toast" id="toast" role="status"></div>
+    <audio id="callAudio" autoplay playsinline hidden></audio>
   </div>
   <section class="sheet" id="sheet" aria-live="polite"></section>
   <div id="human"></div>
@@ -416,9 +423,28 @@ var T={
   "ride.fresh0":["刚刚更新","updated just now"],
   "ride.fresh":["{0}前更新","updated {0} ago"],
   "ride.pay":["付款","Payment"],
-  "c.call":["打电话","Call"],
-  "c.wa":["WhatsApp","WhatsApp"],
-  "c.none":["对方没有留下手机号码","No phone number on their account"],
+  "c.call":["打电话给乘客","Call the guest"],
+  "call.btn":["语音通话","Call in the app"],
+  "call.note":["通话和聊天都在应用内进行，双方看不到对方的电话号码。","Calls and chat stay inside the app. Neither side sees the other's phone number."],
+  "call.dial":["正在接通…","Connecting…"],
+  "call.ring.d":["正在呼叫司机…","Calling the driver…"],
+  "call.ring.p":["正在呼叫乘客…","Calling the passenger…"],
+  "call.in.d":["司机来电","The driver is calling"],
+  "call.in.p":["乘客来电","The passenger is calling"],
+  "call.join":["正在接通…","Connecting the call…"],
+  "call.live":["通话中 {0}","On the call {0}"],
+  "call.yes":["接听","Answer"],
+  "call.no":["拒接","Decline"],
+  "call.end":["挂断","Hang up"],
+  "call.mute":["静音","Mute"],
+  "call.unmute":["取消静音","Unmute"],
+  "call.ended":["通话已结束","The call has ended"],
+  "call.declined":["对方没有接听，可以改用聊天。","They did not take the call. Try the chat instead."],
+  "call.noanswer":["没有人接听，可以改用聊天。","No answer. Try the chat instead."],
+  "call.fail":["通话接不通，请再试一次或改用聊天。","The call could not connect. Try again, or use the chat."],
+  "call.mic":["需要允许使用麦克风才能通话。","Allow the microphone to make a call."],
+  "call.none":["这部手机或浏览器不支持应用内通话，请用聊天。","This phone or browser cannot make in-app calls. Please use the chat."],
+  "call.app":["请先更新司机应用（1.8 或以上）才能通话。","Update the driver app (1.8 or newer) to make calls."],
   "m.banned":["这个手机号码或电邮不能注册。如有疑问请联系 support@caocaocarteam.com","This phone number or email can't be used to sign up. Questions: support@caocaocarteam.com"],
   "ride.cancel":["取消行程","Cancel ride"],
   "w.driver":["司机","Driver"],
@@ -1923,7 +1949,7 @@ function viewChat(){
 /* The row of buttons on both ride screens: chat, share the trip, SOS. */
 function rideTools(r){
   if(DRIVING.indexOf(r.status)<0)return "";
-  var h='<div class="tools"><button class="chip" type="button" data-act="chat">💬 '+t("chat.btn")+(S.unread?'<b class="badge">'+S.unread+'</b>':'')+'</button>'+
+  var h='<div class="tools">'+
         '<button class="chip" type="button" data-act="sharetrip">📍 '+t("safe.share")+'</button>'+
         '<button class="chip sos" type="button" data-act="sos">🆘 '+t("safe.sos")+'</button></div>';
   if(S.sos)h+='<div class="sosbox"><b>'+t("safe.h")+'</b><span class="sub">'+t("safe.p")+'</span>'+
@@ -2172,19 +2198,154 @@ function navHtml(r){
   return '<p class="sub">'+t(r.status==="in_trip"?"nav.dest":"nav.pick")+'</p><div class="contact nav"><a href="https://waze.com/ul?ll='+ll+'&amp;navigate=yes" target="_blank" rel="noopener">'+t("nav.waze")+'</a>'+
          '<a href="https://www.google.com/maps/dir/?api=1&amp;destination='+ll+'&amp;travelmode=driving&amp;dir_action=navigate" target="_blank" rel="noopener">'+t("nav.gmaps")+'</a></div>';
 }
+/* ---------- An in-app voice call between the two people on a ride ----------
+   Neither sees the other's phone number. The sound goes straight from phone to phone (WebRTC); the database only
+   carries the few short messages that set a call up: an offer, an answer, and "declined" or "ended".
+   CALL.st: idle, dialing (getting the microphone and the offer ready), ringing (offer sent), incoming, joining
+   (answering), live. */
+var CALL={st:"idle",pc:null,mic:null,ride:null,last:0,offer:null,at:0,liveAt:0,muted:false,pollAt:0,ringAt:0};
+var ICE=[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun.cloudflare.com:3478"}];
+function callCan(){return !!(window.RTCPeerConnection&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);}
+function callOldApp(){try{return NATIVE_OS==="android"&&NATIVE.version()<5;}catch(e){return false;}}
+function callSend(kind,sdp){
+  var a={p_ride_id:CALL.ride,p_kind:kind};
+  if(sdp)a.p_sdp=sdp;
+  return sb.rpc("call_send",a).then(function(res){if(res&&res.error)throw res.error;return res;});
+}
+function callClean(msg){
+  var pc=CALL.pc,m=CALL.mic,au=document.getElementById("callAudio");
+  CALL.pc=null;CALL.mic=null;CALL.offer=null;CALL.st="idle";CALL.muted=false;CALL.liveAt=0;
+  try{if(pc){pc.ontrack=null;pc.onconnectionstatechange=null;pc.close();}}catch(e){}
+  try{if(m)m.getTracks().forEach(function(x){x.stop();});}catch(e){}
+  try{if(au){au.pause();au.srcObject=null;}}catch(e){}
+  if(msg)toast(t(msg));
+  if(S.ride)keepRender();
+}
+function callHang(){
+  if(CALL.st==="idle")return;
+  var was=CALL.st;
+  if(CALL.ride)callSend(was==="incoming"?"decline":"end").then(function(){},function(){});
+  callClean(was==="incoming"?null:"call.ended");
+}
+function callMic(){return navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});}
+function callPc(stream){
+  var pc=new RTCPeerConnection({iceServers:ICE});
+  stream.getTracks().forEach(function(x){pc.addTrack(x,stream);});
+  pc.ontrack=function(ev){
+    var au=document.getElementById("callAudio");
+    try{au.srcObject=ev.streams&&ev.streams[0]?ev.streams[0]:new MediaStream([ev.track]);var pl=au.play();if(pl&&pl.catch)pl.catch(function(){});}catch(e){}
+  };
+  pc.onconnectionstatechange=function(){
+    if(CALL.pc!==pc)return;
+    if(pc.connectionState==="connected"&&CALL.st!=="live"){CALL.st="live";CALL.liveAt=Date.now();keepRender();}
+    else if(pc.connectionState==="failed"){callSend("end").then(function(){},function(){});callClean("call.fail");}
+    else if(pc.connectionState==="disconnected"||pc.connectionState==="closed"){if(CALL.st==="live")callClean("call.ended");}
+  };
+  CALL.pc=pc;CALL.mic=stream;
+  return pc;
+}
+/* wait until the phone has listed the ways it can be reached, so the whole description goes in one message */
+function callReady(pc){
+  return new Promise(function(done){
+    if(pc.iceGatheringState==="complete"){done();return;}
+    var t0=setTimeout(done,3000);
+    pc.onicegatheringstatechange=function(){if(pc.iceGatheringState==="complete"){clearTimeout(t0);done();}};
+  });
+}
+function callStart(){
+  var r=S.ride;
+  if(!r||CALL.st!=="idle"||DRIVING.indexOf(r.status)<0)return;
+  if(callOldApp()){toast(t("call.app"));return;}
+  if(!callCan()){toast(t("call.none"));return;}
+  CALL.st="dialing";CALL.ride=r.id;CALL.at=Date.now();keepRender();
+  callMic().then(function(stream){
+    if(CALL.st!=="dialing"){stream.getTracks().forEach(function(x){x.stop();});return;}
+    var pc=callPc(stream);
+    return pc.createOffer({offerToReceiveAudio:true}).then(function(o){return pc.setLocalDescription(o);}).then(function(){return callReady(pc);}).then(function(){
+      if(CALL.pc!==pc)return;
+      return callSend("offer",pc.localDescription.sdp).then(function(){if(CALL.pc===pc){CALL.st="ringing";CALL.at=Date.now();keepRender();}});
+    });
+  }).then(function(){},function(e){
+    callClean(e&&(e.name==="NotAllowedError"||e.name==="SecurityError"||e.name==="PermissionDeniedError")?"call.mic":"call.fail");
+  });
+}
+function callAnswer(){
+  if(CALL.st!=="incoming"||!CALL.offer)return;
+  if(callOldApp()){toast(t("call.app"));return;}
+  if(!callCan()){toast(t("call.none"));return;}
+  var offer=CALL.offer;
+  CALL.st="joining";CALL.at=Date.now();keepRender();
+  callMic().then(function(stream){
+    if(CALL.st!=="joining"){stream.getTracks().forEach(function(x){x.stop();});return;}
+    var pc=callPc(stream);
+    return pc.setRemoteDescription({type:"offer",sdp:offer}).then(function(){return pc.createAnswer();}).then(function(a){return pc.setLocalDescription(a);})
+      .then(function(){return callReady(pc);}).then(function(){if(CALL.pc===pc)return callSend("answer",pc.localDescription.sdp);});
+  }).then(function(){},function(e){
+    callSend("decline").then(function(){},function(){});
+    callClean(e&&(e.name==="NotAllowedError"||e.name==="SecurityError"||e.name==="PermissionDeniedError")?"call.mic":"call.fail");
+  });
+}
+/* Every couple of seconds while on a ride (every second while a call is being set up): what has the other side sent? */
+function callTick(){
+  var r=S.ride,now=Date.now();
+  if(!r||DRIVING.indexOf(r.status)<0){if(CALL.st!=="idle")callClean(CALL.st==="live"?"call.ended":null);CALL.ride=null;return;}
+  if(CALL.ride!==r.id){if(CALL.st!=="idle")callClean(null);CALL.ride=r.id;CALL.last=0;}
+  if((CALL.st==="ringing"&&now-CALL.at>40000)||((CALL.st==="dialing"||CALL.st==="joining")&&now-CALL.at>25000)){
+    callSend("end").then(function(){},function(){});callClean(CALL.st==="ringing"?"call.noanswer":"call.fail");return;
+  }
+  if(CALL.st==="incoming"){
+    if(now-CALL.at>40000){callClean(null);return;}
+    if(now-CALL.ringAt>2600){CALL.ringAt=now;ping("request");}
+  }
+  if(now-CALL.pollAt<(CALL.st==="idle"||CALL.st==="live"?1900:900))return;
+  CALL.pollAt=now;
+  var rid=r.id;
+  sb.rpc("call_poll",{p_ride_id:rid,p_after:CALL.last}).then(function(res){
+    if(!res||res.error||!res.data||!S.ride||S.ride.id!==rid)return;
+    res.data.forEach(function(m){
+      if(m.id>CALL.last)CALL.last=m.id;
+      if(m.kind==="offer"){
+        if(CALL.st==="idle"&&Number(m.age)<40){CALL.st="incoming";CALL.offer=m.sdp;CALL.at=Date.now()-Number(m.age)*1000;CALL.ringAt=0;if(S.view!=="pride"&&S.view!=="djob")home();else keepRender();}
+        else if(CALL.st!=="idle"&&CALL.st!=="incoming"){/* both rang at once, or a second offer during a call: the one going on stays */}
+      }else if(m.kind==="answer"){
+        if(CALL.st==="ringing"&&CALL.pc){
+          var pc=CALL.pc;
+          pc.setRemoteDescription({type:"answer",sdp:m.sdp}).then(function(){},function(){if(CALL.pc===pc)callClean("call.fail");});
+        }
+      }else if(m.kind==="decline"){
+        if(CALL.st==="ringing"||CALL.st==="dialing")callClean("call.declined");
+      }else if(m.kind==="end"){
+        if(CALL.st!=="idle")callClean(CALL.st==="incoming"?null:"call.ended");
+      }
+    });
+  },function(){});
+}
+function callClock(){var n=Math.max(0,Math.floor((Date.now()-CALL.liveAt)/1000)),m=Math.floor(n/60),x=n%60;return m+":"+(x<10?"0":"")+x;}
+function callHtml(r){
+  if(DRIVING.indexOf(r.status)<0||CALL.st==="idle"||CALL.ride!==r.id)return "";
+  var d=isDriver(),h='<div class="callbox">';
+  if(CALL.st==="incoming")return h+'<b>📞 '+t(d?"call.in.p":"call.in.d")+'</b><div class="row"><button class="btn green" type="button" data-act="callyes">'+t("call.yes")+'</button><button class="btn red" type="button" data-act="callend">'+t("call.no")+'</button></div></div>';
+  if(CALL.st==="live")return h+'<b>📞 <span id="calltime">'+t("call.live",callClock())+'</span></b><div class="row"><button class="btn ghost" type="button" data-act="callmute">'+t(CALL.muted?"call.unmute":"call.mute")+'</button><button class="btn red" type="button" data-act="callend">'+t("call.end")+'</button></div></div>';
+  return h+'<b>📞 '+t(CALL.st==="dialing"?"call.dial":CALL.st==="joining"?"call.join":d?"call.ring.p":"call.ring.d")+'</b><div class="row"><button class="btn red" type="button" data-act="callend">'+t("call.end")+'</button></div></div>';
+}
+/* How the two people on a ride reach each other: a call and a chat inside the app. Phone numbers stay hidden.
+   The one exception is a ride a front desk booked for a guest, who has no app: the driver may ring that guest. */
 function contactHtml(r){
   if(DRIVING.indexOf(r.status)<0)return "";
-  if(CONTACT.id!==r.id){
-    CONTACT={id:r.id,phone:null,asked:false};
-    sb.rpc("ride_contact",{p_ride_id:r.id}).then(function(res){
-      if(CONTACT.id!==r.id)return;
-      CONTACT.asked=true;CONTACT.phone=res&&!res.error&&res.data?String(res.data):null;keepRender();
-    },function(){if(CONTACT.id===r.id){CONTACT.asked=true;keepRender();}});
+  var h=callHtml(r);
+  h+='<div class="contact"><button type="button" data-act="call"'+(CALL.st!=="idle"?" disabled":"")+'>📞 '+t("call.btn")+'</button><button type="button" data-act="chat">💬 '+t("chat.btn")+(S.unread?'<b class="badge">'+S.unread+'</b>':'')+'</button></div>';
+  if(isDriver()&&r.desk){
+    if(CONTACT.id!==r.id){
+      CONTACT={id:r.id,phone:null,asked:false};
+      sb.rpc("ride_contact",{p_ride_id:r.id}).then(function(res){
+        if(CONTACT.id!==r.id)return;
+        CONTACT.asked=true;CONTACT.phone=res&&!res.error&&res.data?String(res.data):null;keepRender();
+      },function(){if(CONTACT.id===r.id){CONTACT.asked=true;keepRender();}});
+    }
+    var d=(CONTACT.phone||"").replace(/[^\d+]/g,"");
+    if(d)h+='<div class="contact"><a href="tel:'+esc(d)+'">📞 '+t("c.call")+'</a></div>';
   }
-  if(!CONTACT.asked)return "";
-  var d=(CONTACT.phone||"").replace(/[^\d]/g,"");
-  if(!d)return '<p class="sub">'+t("c.none")+'</p>';
-  return '<div class="contact"><a href="tel:+'+d+'">📞 '+t("c.call")+'</a><a class="wa" href="https://wa.me/'+d+'" target="_blank" rel="noopener">💬 '+t("c.wa")+'</a></div>';
+  return h+'<p class="sub">'+t("call.note")+'</p>';
 }
 function viewPRide(){
   var r=S.ride,h=deskBar(r);
@@ -2521,6 +2682,7 @@ function listen(){
   }catch(e){channel=null;}
 }
 function toLogin(){
+  if(CALL.st!=="idle")callHang();
   if(channel){try{sb.removeChannel(channel);}catch(e){}channel=null;}
   stopGps();
   faresAt=0;
@@ -2630,6 +2792,12 @@ function pausedUntil(){
 }
 /* Count the seconds down on screen, and take an offer away the moment its time is up. */
 setInterval(function(){
+  if(!sb||!S.user||!S.profile)return;
+  if(CALL.st!=="idle")callTick();
+  var ct=document.getElementById("calltime");
+  if(ct&&CALL.st==="live")ct.textContent=t("call.live",callClock());
+},1000);
+setInterval(function(){
   if(S.view!=="dhome"||!S.open.length)return;
   var gone=false;
   S.open.forEach(function(r){
@@ -2653,6 +2821,7 @@ function tick(){
     liveText();loadChat(false);payTick();
   }
   else if(isDriver()&&S.driver&&S.driver.is_online&&S.view==="dhome")loadOpen();
+  callTick();
   bookedTick();docsTick();topTick();updateCheck(false);
   if(S.view==="dhome")loadStmt(false);          /* today's money on the driver's home, looked up again once a minute */
   nativeSync();nativeWatch();
@@ -2874,6 +3043,14 @@ sheet.addEventListener("click",function(ev){
   if(act==="gps"){clearWatch();startGps();keepRender();return;}
   if(act==="locfix"){try{NATIVE.openAppSettings();}catch(e){}return;}
   if(act==="veh"){S.veh=el.getAttribute("data-v");keepRender();return;}
+  if(act==="call"){callStart();return;}
+  if(act==="callyes"){callAnswer();return;}
+  if(act==="callend"){callHang();return;}
+  if(act==="callmute"){
+    CALL.muted=!CALL.muted;
+    try{CALL.mic.getAudioTracks().forEach(function(x){x.enabled=!CALL.muted;});}catch(e){}
+    keepRender();return;
+  }
   if(act==="tollway"){S.noToll=el.getAttribute("data-v")==="no";render();mapSync(true);return;}
   /* a tile on the home screen: remember the kind of ride (or "later"), then ask where to */
   if(act==="svc"){
@@ -3082,7 +3259,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="76090e923a58",upAt=0;
+var BUILD="2f82d86e90db",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
