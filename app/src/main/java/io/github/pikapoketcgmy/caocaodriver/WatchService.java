@@ -1,5 +1,6 @@
 package io.github.pikapoketcgmy.caocaodriver;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -7,9 +8,12 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.location.Location;
+import android.location.LocationListener;
 import android.location.LocationManager;
+import android.os.Bundle;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -33,6 +37,10 @@ import java.util.Set;
  *   "ride": a passenger has a ride going. Says when the driver accepts, arrives or cancels.
  * It asks the company's database every few seconds, with the login the page hands over. While the app is on screen
  * the page makes the sounds itself and this stays quiet.
+ *
+ * A waiting driver also reports where they are with every question, so a request can go to the nearest driver and the
+ * company can see its online drivers. For that the phone's positioning is kept running while the driver is online,
+ * also with the app closed or the screen off; it stops the moment the driver goes offline (this service ends).
  */
 public class WatchService extends Service {
     private static final String TAG = MainActivity.TAG;
@@ -58,6 +66,61 @@ public class WatchService extends Service {
     private String lastStatus;
     private long failingSince, askedLoginAt;
     private boolean oldDatabase;
+    // Positions while a driver waits. "latest" is written on the worker thread by the listener and read there too.
+    private static final long FIX_EVERY = 15000L;                   // ask for a position this often
+    private static final long FIX_GOOD_FOR = 2 * 60 * 1000L;        // a position older than this is no longer sent as fresh
+    private LocationManager places;
+    private volatile Location latest;
+    private volatile boolean hearing;
+    private final LocationListener fixes = new LocationListener() {
+        @Override
+        public void onLocationChanged(Location l) {
+            if (l == null) return;
+            Location had = latest;
+            // keep the newer one, unless it is much rougher than a still-recent one
+            if (had == null || l.getTime() - had.getTime() > 20000L || !l.hasAccuracy() || !had.hasAccuracy() || l.getAccuracy() <= had.getAccuracy() * 2f) latest = l;
+        }
+
+        @Override
+        public void onStatusChanged(String provider, int status, Bundle extras) {
+        }
+
+        @Override
+        public void onProviderEnabled(String provider) {
+        }
+
+        @Override
+        public void onProviderDisabled(String provider) {
+        }
+    };
+
+    /** Start (or stop) the phone's positioning for a waiting driver. Worker thread. */
+    private void hear(boolean on) {
+        if (hearing) {
+            try {
+                places.removeUpdates(fixes);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "could not stop positions: " + e);
+            }
+            hearing = false;
+        }
+        if (!on) return;
+        boolean fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!fine && !coarse) return;
+        if (places == null) places = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        for (String provider : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, "fused"}) {
+            try {
+                if (LocationManager.GPS_PROVIDER.equals(provider) && !fine) continue;
+                if (!places.getAllProviders().contains(provider)) continue;
+                places.requestLocationUpdates(provider, FIX_EVERY, 0f, fixes, thread.getLooper());
+                hearing = true;
+            } catch (RuntimeException e) {
+                Log.w(TAG, "no positions from " + provider + ": " + e);
+            }
+        }
+        Log.i(TAG, "positions while waiting: " + (hearing ? "on" : "not available"));
+    }
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -111,6 +174,7 @@ public class WatchService extends Service {
                 lastStatus = status;
                 failingSince = 0;
                 askedLoginAt = 0;
+                hear(wait);            // a waiting driver's position is kept fresh; a passenger following a ride needs none
             }
         });
         worker.postDelayed(beat, 1000);
@@ -200,8 +264,15 @@ public class WatchService extends Service {
         return false;
     }
 
-    /** Where the phone last knew it was, if that is recent: lets the database offer a request to the nearest driver. */
+    /**
+     * Where the phone is: the position its own positioning gave a moment ago, or failing that the last place it knew
+     * of, if that is recent. Lets the database offer a request to the nearest driver and show the company its drivers.
+     */
     private String whereAmI() {
+        Location now = latest;
+        if (now != null && System.currentTimeMillis() - now.getTime() < FIX_GOOD_FOR) {
+            return "{\"p_lat\":" + now.getLatitude() + ",\"p_lng\":" + now.getLongitude() + "}";
+        }
         try {
             LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
             Location best = null;
@@ -311,6 +382,14 @@ public class WatchService extends Service {
     public void onDestroy() {
         if (running == this) running = null;
         worker.removeCallbacksAndMessages(null);
+        if (hearing) {
+            try {
+                places.removeUpdates(fixes);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "could not stop positions: " + e);
+            }
+            hearing = false;
+        }
         thread.quitSafely();
         if (awake.isHeld()) awake.release();
         Alerts.clear(this, Alerts.NEW_RIDE);
@@ -360,6 +439,7 @@ public class WatchService extends Service {
                 o.put("mode", s.mode);
                 o.put("okAge", s.okAt == 0 ? -1 : now - s.okAt);
                 o.put("alerts", s.alerts);
+                o.put("positions", s.hearing);
             }
             return o.toString();
         } catch (JSONException e) {

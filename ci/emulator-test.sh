@@ -143,6 +143,7 @@ js "CaocaoNative.startWatch(JSON.stringify({mode:'wait',token:'not-a-real-login'
 sleep 4
 st=$(js 'CaocaoNative.watchStatus()'); echo "watching in front: $st"
 echo "$st" | grep -q '"running":true' || bad "watching did not start"
+echo "$st" | grep -q '"positions":true' || bad "a waiting driver's position is not being followed"
 adb shell input keyevent KEYCODE_HOME
 sleep 14
 adb shell dumpsys activity services $PKG | grep -E "ServiceRecord|isForeground=|types=" | head -6
