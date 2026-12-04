@@ -2653,7 +2653,7 @@ function tick(){
     liveText();loadChat(false);payTick();
   }
   else if(isDriver()&&S.driver&&S.driver.is_online&&S.view==="dhome")loadOpen();
-  bookedTick();docsTick();topTick();
+  bookedTick();docsTick();topTick();updateCheck(false);
   if(S.view==="dhome")loadStmt(false);          /* today's money on the driver's home, looked up again once a minute */
   nativeSync();nativeWatch();
 }
@@ -3075,8 +3075,31 @@ document.getElementById("locBtn").addEventListener("click",function(){
 document.addEventListener("pointerdown",wakeAudio,true);
 document.addEventListener("keydown",wakeAudio,true);
 document.addEventListener("visibilitychange",function(){
-  if(document.visibilityState==="visible"){keepAwake();tick();}
+  if(document.visibilityState==="visible"){keepAwake();tick();updateCheck(true);}
 });
+/* ---------- A newer version of this page ----------
+   The page stays open for hours inside the apps and on home screens, and the phone keeps a copy of it for a while,
+   so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
+   looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
+   loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
+var BUILD="76090e923a58",upAt=0;
+function quietNow(){
+  var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
+  return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
+}
+function updateCheck(soon){
+  if(!/^[0-9a-f]{12}$/.test(BUILD)||!window.fetch||Date.now()-upAt<(soon?20000:180000))return;
+  upAt=Date.now();
+  try{
+    fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r&&r.ok&&r.text?r.text():"";}).then(function(v){
+      v=String(v||"").replace(/\s+/g,"");
+      if(!/^[0-9a-f]{12}$/.test(v)||v===BUILD||!quietNow())return;
+      /* once per version only, should the new page somehow not arrive */
+      try{if(sessionStorage.getItem("caocao-updated")===v)return;sessionStorage.setItem("caocao-updated",v);}catch(e){return;}
+      location.replace(location.pathname+"?v="+v);      /* the changed address makes the phone fetch the page afresh */
+    },function(){});
+  }catch(e){}
+}
 if(window.ResizeObserver)new ResizeObserver(function(){if(E)E.resize();}).observe(document.getElementById("map"));
 
 /* ---------- Start ---------- */
