@@ -171,6 +171,7 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 #human{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);z-index:2147483000}
 #human:empty{display:none}
 /* the passenger's home screen */
+.seg.wide{display:flex;width:100%}.seg.wide button{flex:1;white-space:normal;line-height:1.25;padding-top:8px;padding-bottom:8px}
 .where{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--raise);border:2px solid var(--accent);border-radius:16px;padding:16px 16px;color:var(--ink)}
 .where svg{flex:none;width:22px;height:22px;color:var(--accent)}
 .where b{font-family:var(--display);font-size:20px;font-weight:700}
@@ -529,6 +530,11 @@ var T={
   "toll.d.credit":["过路费 {0} 已从乘客的余额支付，不用向乘客收取，会从你欠公司的款项中扣除。","The toll of {0} was paid from the passenger's ride credit. Do not collect it. It is taken off what you owe the company."],
   "toll.d.own":["过路费归你所有，公司不抽成。","The toll is all yours. The company takes no share of it."],
   "toll.p.cash":["过路费 {0} 请以现金付给司机。","Please pay the toll of {0} to the driver in cash."],
+  "tr.fast":["最快 · {0} 分钟 · 过路费另计","Fastest · {0} min · toll extra"],
+  "tr.free":["不走收费路 · {0} 分钟","No tolls · {0} min"],
+  "tr.d.no":["乘客选择不走收费公路。请勿走收费路，这趟行程不能加过路费。","The passenger chose a route without tolls. Do not use toll roads; no toll can be added to this ride."],
+  "tr.d.yes":["乘客选择最快路线，可走收费公路，过路费由乘客支付。","The passenger chose the fastest route. Toll roads are fine; the passenger pays the toll."],
+  "toll.no":["这趟行程不能加过路费。","No toll can be added to this ride."],
   "toll.note":["如行程经过收费公路，过路费另计。","If the trip uses a tolled road, the toll is added."],
   "fee.next":["包含之前行程的取消费 {0}。","Includes a {0} cancellation fee from an earlier ride."],
   "fee.warn":["现在取消要收取消费 {0}，会加在你下一趟的车资里。","Cancelling now costs {0}. It is added to your next ride."],
@@ -726,7 +732,7 @@ var S={view:"loading",user:null,profile:null,driver:null,ride:null,last:null,
        gq:"",gres:null,gbusy:false,gerr:false,
        promo:null,later:false,whenVal:"",booked:[],feeOwed:0,sure:false,
        docs:{},docUp:null,recent:[],rate:null,offerSecs:20,
-       banks:null,bank:"",payPicked:false,toll:"",
+       banks:null,bank:"",payPicked:false,toll:"",noToll:false,
        desk:false,gname:"",gphone:"",topAmt:100,topWait:0,
        credit:0,payType:"tng",paying:false,payUrl:null,payFor:null,
        stmt:null,chat:[],unread:0,chatSeen:0,chatHeard:0,chatRide:null,sos:false,rec:null};
@@ -805,7 +811,7 @@ function km(a,b){return gap(a,b)*ROAD_FACTOR;}
 function quote(){
   var a=S.from,b=S.to;
   if(!a||!b)return null;
-  var rt=routeFor(a,b);                      /* the road route, when Google has given one */
+  var rt=rideRoute(a,b,S.noToll&&tollRoute(a,b)===true);      /* the road route, when Google has given one */
   if(rt)return {km:rt.km,min:rt.min,real:true};
   var d=km(a,b);
   return {km:d,min:Math.max(1,Math.round(d/28*60+3)),real:false};
@@ -866,6 +872,7 @@ var ERR={
   "ONLINE_OFF":"e.online.off",
   "ONLINE_MIN":"e.online.min",
   "TOLL_MAX":"toll.err",
+  "TOLL_NO":"toll.no",
   "DESK_CREDIT":"dk.low",
   "DESK_GUEST":"dk.need"
 };
@@ -1129,14 +1136,16 @@ var routes={},searchSeq=0;           /* routes: remembered, so each pair of poin
 function coord(o,k){return typeof o[k]==="function"?o[k]():o[k];}
 function words(x){return !x?"":typeof x==="string"?x:typeof x.text==="string"?x.text:"";}
 /* The road route between two points if Google has given one, otherwise null. Asks Google once per pair. */
-function routeFor(a,b){
+function routeFor(a,b,noToll){
   if(!a||!b)return null;
-  var k=a.lat.toFixed(4)+","+a.lng.toFixed(4)+">"+b.lat.toFixed(4)+","+b.lng.toFixed(4),c=routes[k];
+  var k=a.lat.toFixed(4)+","+a.lng.toFixed(4)+">"+b.lat.toFixed(4)+","+b.lng.toFixed(4)+(noToll?"|free":""),c=routes[k];
   if(c===undefined&&G.routes){
     routes[k]=false;
     try{
-      G.routes.Route.computeRoutes({origin:{lat:a.lat,lng:a.lng},destination:{lat:b.lat,lng:b.lng},travelMode:"DRIVING",
-        routingPreference:"TRAFFIC_UNAWARE",fields:["distanceMeters","durationMillis","path"]}).then(function(res){
+      var ask={origin:{lat:a.lat,lng:a.lng},destination:{lat:b.lat,lng:b.lng},travelMode:"DRIVING",
+        routingPreference:"TRAFFIC_UNAWARE",fields:["distanceMeters","durationMillis","path"]};
+      if(noToll)ask.routeModifiers={avoidTolls:true};
+      G.routes.Route.computeRoutes(ask).then(function(res){
         var r=res&&res.routes&&res.routes[0];
         if(!r||!(r.distanceMeters>0))return;
         var d=r.distanceMeters/1000;
@@ -1147,6 +1156,19 @@ function routeFor(a,b){
     }catch(e){}
   }
   return c||null;
+}
+/* Does the fastest road route between two points use a toll road? Google gives no toll prices for Malaysia, so the
+   fastest route is compared with one that keeps off toll roads: where the two differ, the fastest one has a toll.
+   true / false, or null while either route is not known (then nothing is promised either way). */
+function tollRoute(a,b){
+  var f=routeFor(a,b),n=routeFor(a,b,true);
+  if(!f||!n)return null;
+  return n.km-f.km>Math.max(0.3,f.km*0.03)||n.min-f.min>=2||f.km-n.km>Math.max(0.3,f.km*0.03);
+}
+/* The route a ride follows: without tolls when the passenger asked for that. */
+function rideRoute(a,b,noToll){
+  var n=noToll?routeFor(a,b,true):null;
+  return n||routeFor(a,b);
 }
 /* Give a GPS position or a spot picked on the map a street address, when Google can name it. */
 function nameLater(p){
@@ -1262,7 +1284,7 @@ function mapSync(refit){
   E.mark("car",car,who("car","d",(drv?" self":"")+(stale?" stale":"")));
   E.mark("me",(drv&&car)?null:S.me,who("me",drv?"d":"p"," self"));
   if(a&&b){
-    rt=routeFor(a,b);
+    rt=rideRoute(a,b,S.ride?S.ride.toll_ok===false&&FARE.tollMax>0:S.noToll&&tollRoute(a,b)===true);
     if(rt&&rt.line.length>1)E.line(rt.line,true);
     else E.line([a,b],false);
   }else E.line([],false);
@@ -1622,6 +1644,12 @@ function viewPlan(){
   else if(q.km<0.1)h+='<button class="btn" type="button" disabled>'+t("plan.same")+'</button>';
   else if(q.km>=500)h+='<button class="btn" type="button" disabled>'+t("plan.far")+'</button>';
   else{
+    /* where the fastest way uses a toll road, the passenger chooses: fastest with the toll on top, or a way without tolls */
+    var tr=FARE.tollMax>0?tollRoute(a,b):null,rf,rn;
+    if(tr===true){
+      rf=routeFor(a,b);rn=routeFor(a,b,true);
+      h+='<div class="seg wide"><button type="button" data-act="tollway" data-v="yes" aria-pressed="'+!S.noToll+'">'+t("tr.fast",rf.min)+'</button><button type="button" data-act="tollway" data-v="no" aria-pressed="'+!!S.noToll+'">'+t("tr.free",rn.min)+'</button></div>';
+    }
     h+='<p class="sub">'+t(q.real?"plan.real":"plan.est",q.km.toFixed(1),q.min)+'</p><div class="vehs">';
     if(!canBook(S.veh))S.veh="std";
     /* paying online comes first and is the choice to begin with, wherever the company has it switched on */
@@ -1656,7 +1684,7 @@ function viewPlan(){
     if(S.promo)h+='<div class="row"><span class="sub grow">'+t("promo.on",esc(S.promo.code),S.promo.off==null?"…":rm(off))+'</span><button class="chip" type="button" data-act="promox">'+t("promo.x")+'</button></div>';
     else h+='<div class="row"><input class="inl" id="f_promo" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="'+esc(t("promo.ph"))+'"><button class="chip" type="button" data-act="promo">'+t("promo.use")+'</button></div>';
     if(S.feeOwed>0)h+='<p class="sub">'+t("fee.next",rm(S.feeOwed))+'</p>';
-    if(FARE.tollMax>0)h+='<p class="sub">'+t("toll.note")+'</p>';
+    if(FARE.tollMax>0&&(tr===null||(tr===true&&!S.noToll)))h+='<p class="sub">'+t("toll.note")+'</p>';
     if(S.desk&&low)h+='<button class="btn" type="button" data-act="topup">'+t("dk.low")+'</button>';
     else if(S.later)h+='<button class="btn" type="button" data-act="book"'+(wt&&!tooMany()&&!low?"":" disabled")+'>'+(wt?t("when.book",when(wt),rm(S.desk?before:tot)):t("when.pick"))+'</button>';
     else if(S.desk)h+='<button class="btn" type="button" data-act="book">'+t("dk.book",rm(before))+'</button>';
@@ -2266,7 +2294,9 @@ function viewDJob(){
   if(r.payment_method==="online")h+='<p class="sub"><b class="gold">'+t("op.nocash")+'</b></p>';
   else if(due(r)<=0)h+='<p class="sub"><b class="gold">'+t("op.free")+'</b></p>';
   else if(r.status==="in_trip"&&r.payment_method==="cash")h+='<p class="sub">'+t("d.collect",'<b class="gold" id="collect">'+rm(due(r)+tollTyped())+'</b>')+'</p>';
-  if(r.status==="in_trip"&&FARE.tollMax>0)h+='<input class="inl" id="f_toll" type="number" inputmode="decimal" min="0" max="'+FARE.tollMax+'" step="0.01" placeholder="'+esc(t("toll.in"))+'" aria-label="'+esc(t("toll.in"))+'" value="'+(S.toll||"")+'">';
+  if(FARE.tollMax>0&&r.toll_ok===false)h+='<p class="sub">'+t("tr.d.no")+'</p>';
+  else if(FARE.tollMax>0&&r.toll_ok===true&&r.status!=="in_trip")h+='<p class="sub">'+t("tr.d.yes")+'</p>';
+  if(r.status==="in_trip"&&FARE.tollMax>0&&r.toll_ok!==false)h+='<input class="inl" id="f_toll" type="number" inputmode="decimal" min="0" max="'+FARE.tollMax+'" step="0.01" placeholder="'+esc(t("toll.in"))+'" aria-label="'+esc(t("toll.in"))+'" value="'+(S.toll||"")+'">';
   h+='<button class="btn" type="button" data-act="advance">'+t(btn)+'</button>';
   if(r.status!=="in_trip")h+='<button class="btn danger" type="button" data-act="cancel">'+t("d.cancel")+'</button>';
   return h;
@@ -2756,6 +2786,7 @@ sheet.addEventListener("click",function(ev){
   }
   if(act==="gps"){clearWatch();startGps();keepRender();return;}
   if(act==="veh"){S.veh=el.getAttribute("data-v");keepRender();return;}
+  if(act==="tollway"){S.noToll=el.getAttribute("data-v")==="no";render();mapSync(true);return;}
   /* a tile on the home screen: remember the kind of ride (or "later"), then ask where to */
   if(act==="svc"){
     a=el.getAttribute("data-v");
@@ -2836,6 +2867,10 @@ sheet.addEventListener("click",function(ev){
     q=quote();if(!q||q.km<0.1||q.km>=500){render();return;}
     var shown=estimate(q,veh(S.veh)),row={pickup_name:a.n?a.n[L]:a.name,pickup_lat:a.lat,pickup_lng:a.lng,dest_name:b.n?b.n[L]:b.name,dest_lat:b.lat,dest_lng:b.lng,
       vehicle_type:S.veh,distance_km:r2(q.km),duration_min:q.min,payment_method:S.pay},wt=whenTime();
+    /* may the driver add a toll? yes on the fastest route where it has one; no where the route has none or the passenger chose to keep off tolls;
+       left unsaid (the database takes that as yes) while the routes are not known */
+    var trk=FARE.tollMax>0?tollRoute(a,b):null;
+    if(trk!==null)row.toll_ok=trk&&!S.noToll;
     if(S.later){
       if(!wt||wt<Date.now()+25*60000||wt>Date.now()+7*86400000){toast(t("e.sched"));return;}
       if(tooMany()){toast(t("when.max"));return;}
@@ -2909,7 +2944,7 @@ sheet.addEventListener("click",function(ev){
     });
   }
   else if(act==="advance"){
-    var step={p_ride_id:S.ride.id},tl=S.ride.status==="in_trip"&&FARE.tollMax>0?tollTyped():0;
+    var step={p_ride_id:S.ride.id},tl=S.ride.status==="in_trip"&&FARE.tollMax>0&&S.ride.toll_ok!==false?tollTyped():0;
     if(tl>FARE.tollMax){toast(t("toll.max",rm(FARE.tollMax)));return;}
     if(tl>0)step.p_toll=tl;
     run(sb.rpc("advance_ride",step)).then(function(r){
