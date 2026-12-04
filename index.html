@@ -396,6 +396,8 @@ var T={
   "gps.none":["这个设备或浏览器不支持定位。","This device or browser doesn't support location."],
   "gps.error":["暂时取得不到你的位置。","Can't get your location right now."],
   "gps.retry":["再试一次","Try again"],
+  "loc.coarse":["手机只给了这个应用“大概位置”，没有用 GPS，乘客看不到你的准确位置。请到 权限 → 位置，开启“使用确切位置”。","Precise location is off for this app, so it gets no GPS and passengers cannot see where you really are. In Permissions → Location, turn on \"Use precise location\"."],
+  "loc.fix":["打开设置","Open settings"],
   "gps.wait":["还在取得你的位置，请稍等","Still finding your location, please wait"],
 
   "ride.search":["正在为你寻找司机…","Finding you a driver…"],
@@ -1533,6 +1535,7 @@ function shareState(){
   if(n&&n.running){
     /* inside the driver app: go by what the app reports, which also holds with this page out of sight */
     if(!n.perm)return {warn:true,text:t("d.notsharing")};
+    if(locKind()==="coarse")return {warn:true,text:t("loc.coarse"),fix:true};
     if(n.failFor>10000)return {warn:true,text:t("d.netbad")};
     if(n.fixAge<0)return n.runFor<20000?{warn:false,text:t("gps.wait")}:{warn:true,text:t("d.gpsold.app",ago(n.runFor))};
     if(n.fixAge>20000)return {warn:true,text:t("d.gpsold.app",ago(n.fixAge))};
@@ -1588,9 +1591,18 @@ function outBtn(){return '<button class="textbtn" type="button" data-act="logout
 function backRow(titleKey){
   return '<div class="row"><h2 class="grow">'+t(titleKey)+'</h2><button class="chip" type="button" data-act="back">'+t("nav.back")+'</button></div>';
 }
+/* Inside the Android driver app: may it ask the phone for an exact (GPS) position, or only a rough area? "" where the app cannot say. */
+function locKind(){
+  try{return NATIVE&&NATIVE_OS==="android"&&typeof NATIVE.locationKind==="function"?String(NATIVE.locationKind()):"";}catch(e){return "";}
+}
+/* A driver whose phone gives this app only a rough area is told so plainly, with a button to the setting that fixes it. */
+function coarseNote(){
+  if(!S.profile||!isDriver()||locKind()!=="coarse")return "";
+  return '<p class="warn">'+t("loc.coarse")+' <button class="textbtn" type="button" data-act="locfix">'+t("loc.fix")+'</button></p>';
+}
 function gpsNote(){
   var k=S.gps==="denied"?(NATIVE?"gps.denied.app":"gps.denied"):S.gps==="unsupported"?"gps.none":S.gps==="error"?"gps.error":"";
-  if(!k)return "";
+  if(!k)return coarseNote();
   return '<p class="warn">'+t(k)+(S.gps==="unsupported"?"":' <button class="textbtn" type="button" data-act="gps">'+t("gps.retry")+'</button>')+'</p>';
 }
 
@@ -2340,6 +2352,7 @@ function viewDJob(){
   h+='<div class="status"><div><span class="pill'+st[1]+'">'+t(st[0])+'</span></div><div class="big">'+rm(r.fare)+'</div></div>';
   var sh=shareState();
   h+='<p id="share" class="'+(sh.warn?"warn":"sub")+'">'+esc(sh.text)+'</p>';
+  if(sh.fix)h+='<button class="btn ghost" type="button" data-act="locfix">'+t("loc.fix")+'</button>';
   h+='<div class="driver"><span class="avatar">'+esc((r.passenger_name||t("ini.p")).charAt(0))+'</span><span class="info"><b>'+esc(r.passenger_name||t("w.passenger"))+'</b><small>'+payName(r.payment_method)+' · '+vehName(r.vehicle_type)+'</small></span><span class="plate">'+rm(net(r))+'</span></div>';
   h+=contactHtml(r);
   h+=rideTools(r);
@@ -2841,6 +2854,7 @@ sheet.addEventListener("click",function(ev){
     S[S.field]={lat:S.pin.lat,lng:S.pin.lng,name:gpsName(S.pin)};nameLater(S[S.field]);S.pin=null;S.view="plan";render();return;
   }
   if(act==="gps"){clearWatch();startGps();keepRender();return;}
+  if(act==="locfix"){try{NATIVE.openAppSettings();}catch(e){}return;}
   if(act==="veh"){S.veh=el.getAttribute("data-v");keepRender();return;}
   if(act==="tollway"){S.noToll=el.getAttribute("data-v")==="no";render();mapSync(true);return;}
   /* a tile on the home screen: remember the kind of ride (or "later"), then ask where to */
