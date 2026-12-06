@@ -2064,6 +2064,17 @@ function newId(){
   for(i=0;i<16;i++)h+=(b[i]<16?"0":"")+b[i].toString(16)+(i===3||i===5||i===7||i===9?"-":"");
   return h;
 }
+/* The photo chooser for the chat. It lives outside the sheet: the sheet is redrawn while the camera is open, and a
+   chooser that was redrawn away would never report the photo. */
+function picPick(){
+  var el=document.getElementById("f_pic");
+  if(!el){
+    el=document.createElement("input");el.type="file";el.accept="image/*";el.id="f_pic";el.hidden=true;
+    el.addEventListener("change",function(){var f=el.files&&el.files[0];try{el.value="";}catch(e){}if(f)sendPic(f);});
+    document.body.appendChild(el);
+  }
+  el.click();
+}
 /* A promise that gives up after a while, so a phone that never answers cannot leave the page waiting for ever. */
 function within(ms,p,what){
   return new Promise(function(done,no){
@@ -2081,9 +2092,10 @@ function sendPic(file){
   var r=S.ride,step="start",path,kind;
   if(!file||!r||S.picUp||!sb||!S.user)return;
   if(file.type&&file.type.indexOf("image/")!==0){toast(t("pic.bad"));return;}
-  S.picUp=true;keepRender();
+  S.picUp=true;
   function end(msg){S.picUp=false;if(msg)toast(msg);if(S.view==="chat")keepRender();}
   try{
+    keepRender();
     path=r.id+"/"+newId()+".jpg";kind=(file.type||"?")+" "+Math.round((file.size||0)/1024)+"kB";
     step="shrink";
     within(20000,shrink(file),"shrink").then(function(b){return b;},function(e){
@@ -2117,7 +2129,7 @@ function viewChat(){
   });
   h+='</div>';
   if(S.picUp)h+='<p class="sub" id="picwait">'+t("pic.sending")+'</p>';
-  h+='<form class="row" id="chatForm"><label class="chip" title="'+esc(t("pic.add"))+'" aria-label="'+esc(t("pic.add"))+'">\ud83d\udcf7<input type="file" accept="image/*" id="f_pic"'+(S.picUp?' disabled':'')+' hidden></label><input class="inl" id="f_msg" type="text" maxlength="500" autocomplete="off" placeholder="'+esc(t("chat.ph"))+'"><button class="chip gold" type="submit">'+t("chat.send")+'</button></form>';
+  h+='<form class="row" id="chatForm"><button class="chip" type="button" data-act="pic" title="'+esc(t("pic.add"))+'" aria-label="'+esc(t("pic.add"))+'"'+(S.picUp?' disabled':'')+'>\ud83d\udcf7</button><input class="inl" id="f_msg" type="text" maxlength="500" autocomplete="off" placeholder="'+esc(t("chat.ph"))+'"><button class="chip gold" type="submit">'+t("chat.send")+'</button></form>';
   return h;
 }
 /* The row of buttons on both ride screens: chat, share the trip, SOS. */
@@ -2879,7 +2891,8 @@ function render(){
 /* Redraw the screen without losing what the person has typed. */
 function keepRender(){
   var keep={},els=sheet.querySelectorAll("input[id]"),i,el,id;
-  for(i=0;i<els.length;i++)keep[els[i].id]=els[i].value;
+  /* not a file box: its value cannot be put back, and trying to is an error that would stop whatever called this */
+  for(i=0;i<els.length;i++)if(els[i].type!=="file")keep[els[i].id]=els[i].value;
   render();
   for(id in keep){el=document.getElementById(id);if(el)el.value=keep[id];}
   el=document.getElementById("q");
@@ -3207,7 +3220,6 @@ sheet.addEventListener("input",function(ev){
 sheet.addEventListener("change",function(ev){
   var kind=ev.target.getAttribute&&ev.target.getAttribute("data-doc");
   if(kind){uploadDoc(kind,ev.target.files&&ev.target.files[0]);return;}
-  if(ev.target.id==="f_pic"){sendPic(ev.target.files&&ev.target.files[0]);return;}
   if(ev.target.id==="f_when"&&S.whenVal!==ev.target.value){S.whenVal=ev.target.value;keepRender();}
   if(ev.target.id==="f_bank"){S.bank=ev.target.value;keepRender();}
 });
@@ -3329,6 +3341,7 @@ sheet.addEventListener("click",function(ev){
   if(act==="gps"){clearWatch();startGps();keepRender();return;}
   if(act==="locfix"){try{NATIVE.openAppSettings();}catch(e){}return;}
   if(act==="veh"){S.veh=el.getAttribute("data-v");keepRender();return;}
+  if(act==="pic"){picPick();return;}
   if(act==="picbig"){picBig(el.getAttribute("data-p"));return;}
   if(act==="pushon"){
     if(PUSH.busy)return;
@@ -3574,7 +3587,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="87f98bc9063d",upAt=0;
+var BUILD="70e3594814ab",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
