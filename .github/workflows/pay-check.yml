@@ -49,3 +49,7 @@ jobs:
           echo "SITE HEADERS: $(curl -sS -m 30 -D - -o /dev/null https://caocaocarteam.com/ | grep -iE '^(strict-transport|x-frame|x-content-type|content-security|referrer-policy|permissions-policy|server|access-control)' | tr -d '\r' | tr '\n' '|')"
           echo "HTTP REDIRECT: $(curl -sS -m 30 -o /dev/null -w '%{http_code} %{redirect_url}' http://caocaocarteam.com/)"
           echo "RELAY NO SIGNATURE: $(curl -sS -m 30 -w ' [%{http_code}]' https://caocao-pay-relay.fly.dev/api/v1/banks)"
+          for f in lib/supabase-2.120.0.js lib/maplibre-gl-5.24.1/maplibre-gl.js lib/maplibre-gl-5.24.1/maplibre-gl.css; do
+            echo "LIB $f: $(curl -sS -m 60 https://caocaocarteam.com/$f | openssl dgst -sha384 -binary | openssl base64 -A)"
+          done
+          echo "PAGE USES: $(curl -sS -m 30 https://caocaocarteam.com/ | grep -o 'src="/lib/[^>]*' | head -2 | tr '\n' ' ')"
