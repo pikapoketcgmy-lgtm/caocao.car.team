@@ -431,6 +431,10 @@ var T={
   "ride.fresh":["{0}前更新","updated {0} ago"],
   "ride.pay":["付款","Payment"],
   "c.call":["打电话给乘客","Call the guest"],
+  "getapp.h":["请安装司机应用","Install the driver app"],
+  "getapp.p":["你现在是用浏览器打开的。手机一熄屏，浏览器就会停止运作：收不到新订单，也不会响铃。安装司机应用后，熄屏也能接单。","You are using the browser. When the phone's screen goes off, the browser stops working: you get no ride requests and nothing rings. With the driver app, requests ring even when the screen is off."],
+  "getapp.go":["下载司机应用","Get the driver app"],
+  "getapp.ios":["你现在是用浏览器打开的。手机一熄屏就收不到新订单，上线接单时请保持屏幕亮着、停留在这个页面。","You are using the browser. When the screen goes off you get no ride requests, so keep the screen on and this page open while you are online."],
   "pic.add":["拍照或选照片","Take or choose a photo"],
   "pic.sending":["正在发送照片…","Sending the photo…"],
   "pic.bad":["这张照片发不出去，请再试一次。","That photo could not be sent. Please try again."],
@@ -1882,7 +1886,7 @@ function viewSettings(){
   if(ln)h+='<p class="sub">'+t("set.login",esc(ln))+'</p>';
   h+=pushCard();
   if(pushState()==="granted")h+='<p class="sub">🔔 '+t("push.ok")+'</p><button class="btn ghost" type="button" data-act="pushtest">'+t("push.test")+'</button>';
-  return h+'<button class="btn ghost" type="button" data-act="pw">'+t("pw.h")+'</button>'+outBtn();
+  return h+'<button class="btn ghost" type="button" data-act="pw">'+t("pw.h")+'</button>'+outBtn()+'<p class="sub" id="buildno" style="text-align:center;opacity:.6">v '+esc(BUILD.slice(0,6))+'</p>';
 }
 function tooMany(){return !S.desk&&S.booked.length>=3;}
 /* ---------- Front desk: staff booking rides for guests, paid from the desk's ride credit ----------
@@ -2084,7 +2088,7 @@ function within(ms,p,what){
 }
 /* A short technical note to the company when something fails on this phone (which step, the error, the browser). */
 function noteProblem(what){
-  try{if(sb&&S.user)sb.rpc("note_problem",{p_what:String(what).slice(0,300)+" | "+String(navigator.userAgent||"").slice(0,90)}).then(function(){},function(){});}catch(e){}
+  try{if(sb&&S.user)sb.rpc("note_problem",{p_what:String(what).slice(0,280)+" | "+BUILD.slice(0,6)+" | "+String(navigator.userAgent||"").slice(0,90)}).then(function(){},function(){});}catch(e){}
 }
 /* Send a photo in the chat: made small (or, where the phone cannot do that, sent as it is), put in the ride's private
    folder, then sent as a message. Every step has a time limit. */
@@ -2232,6 +2236,15 @@ function pushTell(event,rideId){
     if(!x||!x.access_token)return null;
     return fetch(SB_URL+"/functions/v1/push",{method:"POST",headers:{"Authorization":"Bearer "+x.access_token,"apikey":SB_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){return r.json();});
   }).then(function(v){return v;},function(){return null;});
+}
+/* A driver working in a phone's browser: the browser sleeps with the screen, so no requests arrive. Android has the
+   driver app for that; on an iPhone the screen has to stay on. */
+function appCard(){
+  if(NATIVE||!isDriver())return "";
+  var ua=String(navigator.userAgent||"");
+  if(/Android/i.test(ua))return '<div class="pushbox" id="getapp"><b>\u26a0\ufe0f '+t("getapp.h")+'</b><span class="sub">'+t("getapp.p")+'</span><a class="btn" href="https://caocaocarteam.com/driver/">'+t("getapp.go")+'</a></div>';
+  if(isIphone())return '<p class="sub warn" id="getapp">\u26a0\ufe0f '+t("getapp.ios")+'</p>';
+  return "";
 }
 /* The card that offers notifications, where they are possible and not yet decided; a line of advice where they are not. */
 function pushCard(){
@@ -2687,12 +2700,12 @@ function dHomeBody(){
     var pz=pausedUntil();
     return '<button class="power" type="button" data-act="online" aria-label="'+esc(t("d.on"))+'"'+(pz?" disabled":"")+'><span class="knob">'+POWER+'</span><span><b>'+(nm?t("d.off.h.name",esc(nm)):t("d.off.h"))+'</b><small>'+t("dh.off.s")+'</small></span></button>'+
            (pz?'<p class="warn">'+t("o.paused",when(new Date(pz).toISOString()))+'</p>':'')+gpsNote()+
-           '<p class="sub">'+esc(S.driver.car_model)+' · '+esc(S.driver.plate)+'</p>'+dMoney()+pushCard()+'<p class="sub">'+t("d.off.p")+'</p>';
+           '<p class="sub">'+esc(S.driver.car_model)+' · '+esc(S.driver.plate)+'</p>'+dMoney()+appCard()+pushCard()+'<p class="sub">'+t("d.off.p")+'</p>';
   }
   h+='<button class="power on" type="button" data-act="offline" aria-label="'+esc(t("d.off"))+'"><span class="knob">'+POWER+'</span><span><b>'+t("dh.on")+'</b><small>'+t("dh.on.s")+'</small></span></button>';
   h+=gpsNote();
   if(alertsOff())h+='<p class="sub warn">'+t("n.off")+'</p>';
-  h+=pushCard();
+  h+=appCard()+pushCard();
   var tail=pollOld?'':'<p class="sub">'+t("o.rule",S.offerSecs||20)+(S.rate&&S.rate.offers?' '+t("o.rate",S.rate.accepted,S.rate.offers)+'.':'')+'</p>';
   if(!S.open.length)return h+'<p class="sub"><span class="on-dot"></span>'+t("d.wait")+' · '+t("d.none")+'</p>'+dMoney()+tail;
   S.open.forEach(function(r){
@@ -3587,18 +3600,19 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="70e3594814ab",upAt=0;
+var BUILD="0d5ace3cd1f5",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
 }
-function updateCheck(soon){
-  if(!/^[0-9a-f]{12}$/.test(BUILD)||!window.fetch||Date.now()-upAt<(soon?20000:180000))return;
+/* first: the page has only just opened, so nothing can be lost by fetching it afresh, whatever is on screen */
+function updateCheck(soon,first){
+  if(!/^[0-9a-f]{12}$/.test(BUILD)||!window.fetch||(!first&&Date.now()-upAt<(soon?20000:180000)))return;
   upAt=Date.now();
   try{
     fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r&&r.ok&&r.text?r.text():"";}).then(function(v){
       v=String(v||"").replace(/\s+/g,"");
-      if(!/^[0-9a-f]{12}$/.test(v)||v===BUILD||!quietNow())return;
+      if(!/^[0-9a-f]{12}$/.test(v)||v===BUILD||(!first&&!quietNow()))return;
       /* once per version only, should the new page somehow not arrive */
       try{if(sessionStorage.getItem("caocao-updated")===v)return;sessionStorage.setItem("caocao-updated",v);}catch(e){return;}
       location.replace(location.pathname+"?v="+v);      /* the changed address makes the phone fetch the page afresh */
@@ -3612,6 +3626,7 @@ L=readLang()==="en"?1:0;
 startMap();
 if(!sb){S.view="nolib";render();return;}
 render();
+updateCheck(true,true);
 /* Follow log-ins and log-outs made in another tab of the same browser. */
 sb.auth.onAuthStateChange(function(event,session){
   if(S.leaving||!S.user)return;
