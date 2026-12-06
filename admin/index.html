@@ -165,8 +165,17 @@ function since(){
   if(S.period==="today")return d;
   if(S.period==="week"){d.setDate(d.getDate()-6);return d;}
   if(S.period==="month"){d.setDate(1);return d;}
+  if(S.period==="dates")return dayOf(S.pfrom,false);
   return null;
 }
+/* the dates the owner chose: a day written as 2026-12-06, as the start or the very end of that day on this device */
+function dayOf(v,end){
+  var m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(v||"");
+  if(!m)return null;
+  return end?new Date(+m[1],+m[2]-1,+m[3],23,59,59,999):new Date(+m[1],+m[2]-1,+m[3]);
+}
+function until(){return S.period==="dates"?dayOf(S.pto,true):null;}
+function ymd(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
 
 /* ---------- loading ---------- */
 function load(){
@@ -226,10 +235,11 @@ function userName(id){var u=(S.users||[]).filter(function(x){return x.id===id;})
 function login(u){return u.phone||u.email||"—";}
 
 function viewMoney(){
-  var from=since(),done=[],cancelled=0,h="";
+  if(!S.pfrom){var d0=new Date();S.pto=ymd(d0);d0.setDate(1);S.pfrom=ymd(d0);}
+  var from=since(),to=until(),done=[],cancelled=0,h="";
   (S.rides||[]).forEach(function(r){
     var t=new Date(r.completed_at||r.created_at);
-    if(from&&t<from)return;
+    if((from&&t<from)||(to&&t>to))return;
     if(r.status==="completed")done.push(r);else if(r.status==="cancelled")cancelled++;
   });
   var fares=0,tips=0,company=0,drivers=0,by={},disc=0,paidOn=0,credUsed=0;
@@ -240,7 +250,8 @@ function viewMoney(){
     b.rides++;b.fares+=Number(r.fare);b.tips+=Number(r.tip||0);b.company+=companyCut(r);b.gets+=driverGets(r);
     if(r.rating){b.stars+=r.rating;b.rated++;}
   });
-  h+=chips("period",S.period,[["today","Today"],["week","Last 7 days"],["month","This month"],["all","All time"]]);
+  h+=chips("period",S.period,[["today","Today"],["week","Last 7 days"],["month","This month"],["all","All time"],["dates","Choose dates"]]);
+  if(S.period==="dates")h+='<div class="grid2" id="pdates"><label>From<input id="pfrom" type="date" value="'+esc(S.pfrom)+'" max="'+esc(S.pto)+'"></label><label>To<input id="pto" type="date" value="'+esc(S.pto)+'" min="'+esc(S.pfrom)+'"></label></div>';
   h+='<div class="cards">'+
     card("Completed rides",done.length)+card("Fares",rm(fares))+card("Company's share",rm(company))+
     card("Tips (to drivers)",rm(tips))+card("Drivers earn",rm(drivers))+card("Promo discounts",rm(disc))+card("Paid online",rm(paidOn))+card("Paid with ride credit",rm(credUsed))+card("Cancelled",cancelled)+'</div>';
@@ -700,6 +711,13 @@ app.addEventListener("click",function(ev){
   if(b.dataset.rf){S.rideFilter=b.dataset.rf;S.sure=null;render();return;}
   if(b.dataset.do){act(b.dataset.do);return;}
   if(b.dataset.cls){setClass(b.dataset.id,b.dataset.cls);return;}
+});
+app.addEventListener("change",function(ev){
+  var id=ev.target.id,v=ev.target.value;
+  if((id!=="pfrom"&&id!=="pto")||!dayOf(v,false))return;
+  S[id]=v;
+  if(S.pfrom>S.pto){if(id==="pfrom")S.pto=v;else S.pfrom=v;}        /* the other end follows, so the range is never backwards */
+  render();
 });
 app.addEventListener("input",function(ev){if(ev.target.id==="q"){S.q=ev.target.value;S.sure=null;render();}});
 app.addEventListener("submit",function(ev){
