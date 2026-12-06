@@ -2064,23 +2064,45 @@ function newId(){
   for(i=0;i<16;i++)h+=(b[i]<16?"0":"")+b[i].toString(16)+(i===3||i===5||i===7||i===9?"-":"");
   return h;
 }
-/* Send a photo in the chat: made small, put in the ride's private folder, then sent as a message. */
+/* A promise that gives up after a while, so a phone that never answers cannot leave the page waiting for ever. */
+function within(ms,p,what){
+  return new Promise(function(done,no){
+    var tm=setTimeout(function(){no(new Error(what+" timeout"));},ms);
+    p.then(function(v){clearTimeout(tm);done(v);},function(e){clearTimeout(tm);no(e);});
+  });
+}
+/* A short technical note to the company when something fails on this phone (which step, the error, the browser). */
+function noteProblem(what){
+  try{if(sb&&S.user)sb.rpc("note_problem",{p_what:String(what).slice(0,300)+" | "+String(navigator.userAgent||"").slice(0,90)}).then(function(){},function(){});}catch(e){}
+}
+/* Send a photo in the chat: made small (or, where the phone cannot do that, sent as it is), put in the ride's private
+   folder, then sent as a message. Every step has a time limit. */
 function sendPic(file){
-  var r=S.ride;
+  var r=S.ride,step="start",path,kind;
   if(!file||!r||S.picUp||!sb||!S.user)return;
   if(file.type&&file.type.indexOf("image/")!==0){toast(t("pic.bad"));return;}
   S.picUp=true;keepRender();
   function end(msg){S.picUp=false;if(msg)toast(msg);if(S.view==="chat")keepRender();}
-  var path=r.id+"/"+newId()+".jpg";
-  shrink(file).then(function(blob){
-    return sb.storage.from("chat-photos").upload(path,blob,{contentType:"image/jpeg",cacheControl:"3600"});
-  }).then(function(res){
-    if(res&&res.error)throw res.error;
-    return sb.rpc("send_message",{p_ride_id:r.id,p_body:"",p_photo:path});
-  }).then(function(res){
-    if(res&&res.error)throw res.error;
-    end();loadChat(true);pushTell("chat",r.id);
-  }).then(function(){},function(){end(t("pic.bad"));});
+  try{
+    path=r.id+"/"+newId()+".jpg";kind=(file.type||"?")+" "+Math.round((file.size||0)/1024)+"kB";
+    step="shrink";
+    within(20000,shrink(file),"shrink").then(function(b){return b;},function(e){
+      /* the phone could not make it smaller: a JPEG that is not huge goes as it is */
+      noteProblem("chat photo: shrink failed ("+kind+"): "+(e&&e.message||e));
+      if((!file.type||file.type==="image/jpeg")&&file.size<=10*1024*1024)return file;
+      throw e;
+    }).then(function(blob){
+      step="upload";
+      return within(90000,sb.storage.from("chat-photos").upload(path,blob,{contentType:"image/jpeg",cacheControl:"3600"}),"upload");
+    }).then(function(res){
+      if(res&&res.error)throw res.error;
+      step="message";
+      return within(20000,sb.rpc("send_message",{p_ride_id:r.id,p_body:"",p_photo:path}),"message");
+    }).then(function(res){
+      if(res&&res.error)throw res.error;
+      end();loadChat(true);pushTell("chat",r.id);
+    }).then(function(){},function(e){noteProblem("chat photo: "+step+" failed ("+kind+"): "+(e&&e.message||e));end(t("pic.bad"));});
+  }catch(e){noteProblem("chat photo: "+step+" threw: "+(e&&e.message||e));end(t("pic.bad"));}
 }
 function chatBottom(){var el=document.getElementById("chatlog");if(el)el.scrollTop=el.scrollHeight;}
 function viewChat(){
@@ -2720,19 +2742,27 @@ function shrink(file){
   return new Promise(function(done,no){
     function plain(){if(file.type==="image/jpeg"&&file.size<=4*1024*1024)done(file);else no(new Error("not a photo"));}
     var url,img;
-    try{url=URL.createObjectURL(file);}catch(e){plain();return;}
-    img=new Image();
-    img.onload=function(){
+    function draw(src,w,h,after){
+      var k=Math.min(1,1600/Math.max(w,h)),c=document.createElement("canvas");
+      c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
+      c.getContext("2d").drawImage(src,0,0,c.width,c.height);
+      if(after)after();
+      c.toBlob(function(b){if(b)done(b);else plain();},"image/jpeg",0.82);
+    }
+    function byImg(){
+      try{url=URL.createObjectURL(file);}catch(e){plain();return;}
+      img=new Image();
+      img.onload=function(){try{draw(img,img.naturalWidth,img.naturalHeight,function(){URL.revokeObjectURL(url);});}catch(e){plain();}};
+      img.onerror=function(){try{URL.revokeObjectURL(url);}catch(e){}no(new Error("not a photo"));};
+      img.src=url;
+    }
+    if(typeof createImageBitmap==="function"){
       try{
-        var w=img.naturalWidth,h=img.naturalHeight,k=Math.min(1,1600/Math.max(w,h)),c=document.createElement("canvas");
-        c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
-        c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-        URL.revokeObjectURL(url);
-        c.toBlob(function(b){if(b)done(b);else plain();},"image/jpeg",0.82);
-      }catch(e){plain();}
-    };
-    img.onerror=function(){try{URL.revokeObjectURL(url);}catch(e){}no(new Error("not a photo"));};
-    img.src=url;
+        createImageBitmap(file).then(function(bm){try{draw(bm,bm.width,bm.height,function(){if(bm.close)bm.close();});}catch(e){byImg();}},byImg);
+        return;
+      }catch(e){}
+    }
+    byImg();
   });
 }
 function uploadDoc(kind,file){
@@ -3544,7 +3574,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="2bafc923e7f7",upAt=0;
+var BUILD="87f98bc9063d",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
