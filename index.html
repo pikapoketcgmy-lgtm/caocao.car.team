@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
+<script>
+/* This page is never shown inside another site's frame (a trick used to steal taps). */
+if(window.top!==window.self){try{window.top.location=window.location.href;}catch(e){document.documentElement.style.display="none";}}
+</script>
 <title>曹操车队 Caocao Car Team</title>
 <script>
 /* The company's own address is only ever used over https: GPS and logins need it. */
@@ -298,7 +304,7 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
   <div id="human"></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/lib/supabase-2.120.0.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"></script>
 <script>
 (function(){
 "use strict";
@@ -317,7 +323,8 @@ var FARE={start:2.5,km:0.95,min:0.25,least:5,xl:1.5,lux:2.1,company:15,cancelFee
 var GMAPS_KEY="AIzaSyDKoRTab70AKnKcahCJANDix7uiObhA_gU";   /* Google Maps key (demo key: for testing, about 100 uses a day per service) */
 var MAP_STYLE="https://tiles.openfreemap.org/styles/dark";
 var MAP_STYLE_BACKUP="https://tiles.openfreemap.org/styles/positron";
-var LIBRE="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/";
+/* the map library is served from this site itself, and checked against a fingerprint before it runs */
+var LIBRE="/lib/maplibre-gl-5.24.1/",LIBRE_JS="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL",LIBRE_CSS="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK";
 var APP_PAGE="driver/";                 /* the page that explains and offers the Android driver app */
 var HOME={lat:3.139,lng:101.6869};                              /* Kuala Lumpur */
 var ROAD_FACTOR=1.35;                                           /* straight-line distance -> rough road distance */
@@ -876,7 +883,7 @@ function rm(v){return "RM "+Number(v).toFixed(2);}
 function ago(ms){var s=Math.max(0,Math.round(ms/1000));return s<90?t("u.sec",s<20?s:Math.round(s/5)*5):t("u.min",Math.round(s/60));}
 /* "8 m", "350 m", "2.4 km": a GPS accuracy */
 function metres(m){return m<1000?t("u.m",m<20?Math.round(m):Math.round(m/5)*5):t("u.km",(m/1000).toFixed(1));}
-function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
 function isDriver(){return !!(S.profile&&S.profile.role==="driver");}
 function when(ts){
   var d=new Date(ts),hm=("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2);
@@ -1068,9 +1075,10 @@ var ICON={
 };
 /* One round icon. cls: which marker it is (a, me, car); kind: p = passenger, d = driver. */
 function who(cls,kind,extra){return '<span class="pin '+cls+' who '+kind+(extra||"")+'">'+ICON[kind]+'</span>';}
-function addScript(src){
+function addScript(src,sri){
   return new Promise(function(res,rej){
     var el=document.createElement("script");
+    if(sri)el.integrity=sri;
     el.src=src;el.async=true;
     el.onload=function(){res();};
     el.onerror=function(){rej(new Error("load failed"));};
@@ -1085,9 +1093,9 @@ function pads(h){return {top:Math.min(78,h*0.3),bottom:Math.min(60,h*0.22),left:
 function loadLibre(){
   if(window.maplibregl)return Promise.resolve();
   var css=document.createElement("link");
-  css.rel="stylesheet";css.href=LIBRE+"maplibre-gl.css";
+  css.rel="stylesheet";css.integrity=LIBRE_CSS;css.href=LIBRE+"maplibre-gl.css";
   document.head.appendChild(css);
-  return addScript(LIBRE+"maplibre-gl.js");
+  return addScript(LIBRE+"maplibre-gl.js",LIBRE_JS);
 }
 function libreEngine(){
   var lib=window.maplibregl,MK={},pts0=[],real0=false,key0="",ready=false,triedBackup=false;
@@ -3600,7 +3608,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="0d5ace3cd1f5",upAt=0;
+var BUILD="70b952a2963b",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");

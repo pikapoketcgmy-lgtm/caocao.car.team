@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
+<script>
+/* This page is never shown inside another site's frame (a trick used to steal taps). */
+if(window.top!==window.self){try{window.top.location=window.location.href;}catch(e){document.documentElement.style.display="none";}}
+</script>
 <meta name="theme-color" content="#0E0E10">
 <meta name="robots" content="noindex">
 <title>Follow a trip · Caocao Car Team</title>
@@ -11,7 +17,7 @@
 if(location.protocol==="http:"&&/(^|\.)caocaocarteam\.com$/i.test(location.hostname))location.replace("https:"+location.href.slice(5));
 </script>
 <link rel="icon" type="image/png" href="../icon-192.png">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="/lib/maplibre-gl-5.24.1/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK">
 <style>
 :root{--bg:#0E0E10;--surface:#17171A;--ink:#F3EEE2;--muted:#A09A8D;--line:#302D29;--accent:#D4AF5A;--accent-ink:#17120A;--good:#7BC48A;--bad:#E8806C;
   --body:system-ui,-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif}
@@ -47,7 +53,7 @@ h1{font:800 19px/1.3 var(--body);margin:2px 0 0}
   <div id="rows"></div>
   <p class="muted" id="foot"></p>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script src="/lib/maplibre-gl-5.24.1/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL"></script>
 <script>
 (function(){
 "use strict";
