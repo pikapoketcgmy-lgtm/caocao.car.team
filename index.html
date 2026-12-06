@@ -164,6 +164,11 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 .btn.red{background:var(--bad);color:#fff}
 .chat{display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow-y:auto;padding:4px 0}
 .bub{align-self:flex-start;max-width:82%;background:var(--raise);border:1px solid var(--line);border-radius:14px 14px 14px 4px;padding:8px 12px;font-size:15px;overflow-wrap:anywhere}
+.bub.pic{padding:4px;line-height:0}
+.bub.pic img{display:block;width:190px;max-width:100%;height:150px;object-fit:cover;border-radius:10px;background:var(--line);cursor:zoom-in}
+.bub.pic span{display:block;line-height:1.3;padding:6px 8px 4px}
+.picbig{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:12px;cursor:zoom-out}
+.picbig img{max-width:100%;max-height:100%;border-radius:8px}
 .bub.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-color:var(--accent);border-radius:14px 14px 4px 14px}
 .owe{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--accent);border-radius:14px;padding:12px 14px}
 .owe b{font-family:var(--display);font-size:20px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -426,6 +431,11 @@ var T={
   "ride.fresh":["{0}前更新","updated {0} ago"],
   "ride.pay":["付款","Payment"],
   "c.call":["打电话给乘客","Call the guest"],
+  "pic.add":["拍照或选照片","Take or choose a photo"],
+  "pic.sending":["正在发送照片…","Sending the photo…"],
+  "pic.bad":["这张照片发不出去，请再试一次。","That photo could not be sent. Please try again."],
+  "pic.alt":["聊天里的照片","Photo in the chat"],
+  "pic.close":["关闭照片","Close the photo"],
   "push.h":["开启通知","Turn on notifications"],
   "push.p":["司机接单、到达、来电或发消息时，即使没打开应用，手机也会提醒你。","Your phone tells you when the driver accepts, arrives, calls or writes, even when the app is not open."],
   "push.p.d":["乘客取消、来电或发消息时，即使没打开应用，手机也会提醒你。","Your phone tells you about new requests, cancellations, calls and messages, even when the app is not open."],
@@ -2013,6 +2023,7 @@ function loadChat(force){
       if(Number(rows[i].id)>S.chatHeard)newest=rows[i];
     }
     changed=rows.length!==S.chat.length;
+    picUrls(rows);
     S.chat=rows;S.chatHeard=Math.max(S.chatHeard,last);
     if(S.view==="chat"){
       S.chatSeen=last;S.unread=0;
@@ -2020,8 +2031,56 @@ function loadChat(force){
       return;
     }
     if(newest){toast(t("chat.new",String(newest.body).slice(0,60)));ping("msg");}
+    
     if(unread!==S.unread){S.unread=unread;if(S.view==="pride"||S.view==="djob")keepRender();}
   },function(){chatBusy=false;});
+}
+/* Photos in the chat are kept privately; the page asks for a short-lived address to show each one (PICS: path -> address). */
+var PICS={},PICASK={};
+function picUrls(rows){
+  var want=[];
+  rows.forEach(function(m){if(m.photo&&!PICS[m.photo]&&!PICASK[m.photo]){PICASK[m.photo]=true;want.push(m.photo);}});
+  if(!want.length||!sb)return;
+  sb.storage.from("chat-photos").createSignedUrls(want,3600).then(function(res){
+    var got=false;
+    want.forEach(function(k){delete PICASK[k];});
+    if(res&&!res.error&&res.data)res.data.forEach(function(x){if(x&&x.signedUrl&&x.path){PICS[x.path]=x.signedUrl;got=true;}});
+    if(got&&S.view==="chat"){keepRender();chatBottom();}
+  },function(){want.forEach(function(k){delete PICASK[k];});});
+}
+/* A chat photo, large, over the whole screen (it sits outside the sheet so nothing clips it); a tap anywhere closes it. */
+function picBig(path){
+  var old=document.getElementById("picbig"),d,im;
+  if(old)old.parentNode.removeChild(old);
+  if(!path||!PICS[path])return;
+  d=document.createElement("div");d.id="picbig";d.className="picbig";d.setAttribute("role","button");d.setAttribute("aria-label",t("pic.close"));
+  im=document.createElement("img");im.src=PICS[path];im.alt=t("pic.alt");d.appendChild(im);
+  d.addEventListener("click",function(){picBig(null);});
+  document.body.appendChild(d);
+}
+function newId(){
+  var b=new Uint8Array(16),h="",i;
+  crypto.getRandomValues(b);b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+  for(i=0;i<16;i++)h+=(b[i]<16?"0":"")+b[i].toString(16)+(i===3||i===5||i===7||i===9?"-":"");
+  return h;
+}
+/* Send a photo in the chat: made small, put in the ride's private folder, then sent as a message. */
+function sendPic(file){
+  var r=S.ride;
+  if(!file||!r||S.picUp||!sb||!S.user)return;
+  if(file.type&&file.type.indexOf("image/")!==0){toast(t("pic.bad"));return;}
+  S.picUp=true;keepRender();
+  function end(msg){S.picUp=false;if(msg)toast(msg);if(S.view==="chat")keepRender();}
+  var path=r.id+"/"+newId()+".jpg";
+  shrink(file).then(function(blob){
+    return sb.storage.from("chat-photos").upload(path,blob,{contentType:"image/jpeg",cacheControl:"3600"});
+  }).then(function(res){
+    if(res&&res.error)throw res.error;
+    return sb.rpc("send_message",{p_ride_id:r.id,p_body:"",p_photo:path});
+  }).then(function(res){
+    if(res&&res.error)throw res.error;
+    end();loadChat(true);pushTell("chat",r.id);
+  }).then(function(){},function(){end(t("pic.bad"));});
 }
 function chatBottom(){var el=document.getElementById("chatlog");if(el)el.scrollTop=el.scrollHeight;}
 function viewChat(){
@@ -2029,8 +2088,15 @@ function viewChat(){
   if(!r)return "";
   h='<div class="row"><h2 class="grow">'+t("chat.h",esc(isDriver()?(r.passenger_name||t("w.passenger")):(r.driver_name||t("w.driver"))))+'</h2><button class="chip" type="button" data-act="unchat">'+t("nav.back")+'</button></div><div class="chat" id="chatlog">';
   if(!S.chat.length)h+='<p class="sub">'+t("chat.none")+'</p>';
-  S.chat.forEach(function(m){h+='<div class="bub'+(m.sender_id===S.user.id?" me":"")+'">'+esc(m.body)+'</div>';});
-  return h+'</div><form class="row" id="chatForm"><input class="inl" id="f_msg" type="text" maxlength="500" autocomplete="off" placeholder="'+esc(t("chat.ph"))+'"><button class="chip gold" type="submit">'+t("chat.send")+'</button></form>';
+  S.chat.forEach(function(m){
+    var me=m.sender_id===S.user.id?" me":"",words=m.photo&&m.body==="\ud83d\udcf7"?"":m.body;
+    if(m.photo)h+='<div class="bub pic'+me+'">'+(PICS[m.photo]?'<img src="'+esc(PICS[m.photo])+'" alt="'+esc(t("pic.alt"))+'" data-act="picbig" data-p="'+esc(m.photo)+'">':'<span>\ud83d\udcf7 …</span>')+(words?'<span>'+esc(words)+'</span>':'')+'</div>';
+    else h+='<div class="bub'+me+'">'+esc(m.body)+'</div>';
+  });
+  h+='</div>';
+  if(S.picUp)h+='<p class="sub" id="picwait">'+t("pic.sending")+'</p>';
+  h+='<form class="row" id="chatForm"><label class="chip" title="'+esc(t("pic.add"))+'" aria-label="'+esc(t("pic.add"))+'">\ud83d\udcf7<input type="file" accept="image/*" id="f_pic"'+(S.picUp?' disabled':'')+' hidden></label><input class="inl" id="f_msg" type="text" maxlength="500" autocomplete="off" placeholder="'+esc(t("chat.ph"))+'"><button class="chip gold" type="submit">'+t("chat.send")+'</button></form>';
+  return h;
 }
 /* The row of buttons on both ride screens: chat, share the trip, SOS. */
 function rideTools(r){
@@ -3111,6 +3177,7 @@ sheet.addEventListener("input",function(ev){
 sheet.addEventListener("change",function(ev){
   var kind=ev.target.getAttribute&&ev.target.getAttribute("data-doc");
   if(kind){uploadDoc(kind,ev.target.files&&ev.target.files[0]);return;}
+  if(ev.target.id==="f_pic"){sendPic(ev.target.files&&ev.target.files[0]);return;}
   if(ev.target.id==="f_when"&&S.whenVal!==ev.target.value){S.whenVal=ev.target.value;keepRender();}
   if(ev.target.id==="f_bank"){S.bank=ev.target.value;keepRender();}
 });
@@ -3232,6 +3299,7 @@ sheet.addEventListener("click",function(ev){
   if(act==="gps"){clearWatch();startGps();keepRender();return;}
   if(act==="locfix"){try{NATIVE.openAppSettings();}catch(e){}return;}
   if(act==="veh"){S.veh=el.getAttribute("data-v");keepRender();return;}
+  if(act==="picbig"){picBig(el.getAttribute("data-p"));return;}
   if(act==="pushon"){
     if(PUSH.busy)return;
     PUSH.busy=true;keepRender();
@@ -3289,7 +3357,7 @@ sheet.addEventListener("click",function(ev){
   if(act==="promox"){S.promo=null;render();return;}
   if(act==="keep"){S.sure=false;render();return;}
   if(act==="chat"){S.view="chat";S.unread=0;if(S.chat.length)S.chatSeen=Number(S.chat[S.chat.length-1].id);render();chatBottom();loadChat(true);return;}
-  if(act==="unchat"){home();return;}
+  if(act==="unchat"){picBig(null);home();return;}
   if(act==="sos"){S.sos=true;keepRender();return;}
   if(act==="sosx"){S.sos=false;keepRender();return;}
   if(act==="sos999"||act==="sostell"){sendSos();return;}       /* the 999 link itself still opens the phone's dialler */
@@ -3476,7 +3544,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="dc52cb45670f",upAt=0;
+var BUILD="2bafc923e7f7",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
