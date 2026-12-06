@@ -25,3 +25,27 @@ jobs:
           fi
           echo "PUSH KEY: $(curl -sS -m 40 https://wxdvzqgewrtotnxkjwkx.supabase.co/functions/v1/push/key | cut -c1-120)"
           echo "PUSH NO LOGIN: $(curl -sS -m 40 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"event":"test"}' https://wxdvzqgewrtotnxkjwkx.supabase.co/functions/v1/push)"
+      - name: Security probes from outside (nobody logged in)
+        run: |
+          SB=https://wxdvzqgewrtotnxkjwkx.supabase.co
+          KEY=sb_publishable_cfkopJTYzWNrPkUXplfdcQ_WxSgBgwy
+          echo "PAY NO LOGIN: $(curl -sS -m 40 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"action":"banks"}' $SB/functions/v1/pay)"
+          for f in pay push; do
+            echo "CORS $f evil: $(curl -sS -m 40 -D - -o /dev/null -X OPTIONS -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: POST' $SB/functions/v1/$f | grep -i '^access-control-allow-origin' | tr -d '\r')"
+            echo "CORS $f site: $(curl -sS -m 40 -D - -o /dev/null -X OPTIONS -H 'Origin: https://caocaocarteam.com' -H 'Access-Control-Request-Method: POST' $SB/functions/v1/$f | grep -i '^access-control-allow-origin' | tr -d '\r')"
+          done
+          for t in profiles drivers rides payments credits messages push_subs client_notes admins promos settlements pay_events ride_guests fares; do
+            echo "ANON TABLE $t: $(curl -sS -m 30 -w ' [%{http_code}]' -H "apikey: $KEY" "$SB/rest/v1/$t?select=*&limit=3" | cut -c1-140)"
+          done
+          for r in admin_users admin_driver_money my_credit driver_poll; do
+            echo "ANON RPC $r: $(curl -sS -m 30 -w ' [%{http_code}]' -X POST -H "apikey: $KEY" -H 'Content-Type: application/json' -d '{}' "$SB/rest/v1/rpc/$r" | cut -c1-140)"
+          done
+          echo "ANON STORAGE LIST: $(curl -sS -m 30 -w ' [%{http_code}]' -X POST -H "apikey: $KEY" -H 'Content-Type: application/json' -d '{"prefix":"","limit":5}' "$SB/storage/v1/object/list/driver-docs" | cut -c1-140)"
+          echo "ANON BUCKETS: $(curl -sS -m 30 -w ' [%{http_code}]' -H "apikey: $KEY" "$SB/storage/v1/bucket" | cut -c1-140)"
+          echo "AUTH SETTINGS: $(curl -sS -m 30 -H "apikey: $KEY" "$SB/auth/v1/settings" | cut -c1-600)"
+          for p in .git/config .env .env.local README.md package.json config.json backup.sql admin/ lib/supabase-2.120.0.js .github/workflows/pay-check.yml caocao-app-signing-key.p12; do
+            echo "SITE /$p: $(curl -sS -m 30 -o /dev/null -w '%{http_code}' https://caocaocarteam.com/$p)"
+          done
+          echo "SITE HEADERS: $(curl -sS -m 30 -D - -o /dev/null https://caocaocarteam.com/ | grep -iE '^(strict-transport|x-frame|x-content-type|content-security|referrer-policy|permissions-policy|server|access-control)' | tr -d '\r' | tr '\n' '|')"
+          echo "HTTP REDIRECT: $(curl -sS -m 30 -o /dev/null -w '%{http_code} %{redirect_url}' http://caocaocarteam.com/)"
+          echo "RELAY NO SIGNATURE: $(curl -sS -m 30 -w ' [%{http_code}]' https://caocao-pay-relay.fly.dev/api/v1/banks)"
