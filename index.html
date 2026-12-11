@@ -1557,7 +1557,8 @@ function ping(kind){
 /* The driver's list of open requests has been read: ring for any that were not there before. */
 function hearOpen(rows){
   var now={},fresh=false;
-  rows.forEach(function(r){now[r.id]=1;if(!heard[r.id])fresh=true;});
+  /* a request that comes back to this driver after nobody took it is a new offer, with a new time limit: it rings again */
+  rows.forEach(function(r){var k=r.id+"|"+(r.offer_expires||"");now[k]=1;if(!heard[k])fresh=true;});
   heard=now;
   if(fresh)ping("new");
 }
@@ -3608,7 +3609,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="70b952a2963b",upAt=0;
+var BUILD="e41bb850f030",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
