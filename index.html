@@ -438,6 +438,9 @@ var T={
   "ride.fresh":["{0}前更新","updated {0} ago"],
   "ride.pay":["付款","Payment"],
   "c.call":["打电话给乘客","Call the guest"],
+  "newapp.h":["请更新司机应用","Update the driver app"],
+  "newapp.p":["有新版本（1.9）：订单再次派给你时会再次响铃，熄屏时也一样。旧版本只响第一次。","A new version (1.9) is out: a request that is offered to you again rings again, also with the screen off. The old version rings only the first time."],
+  "newapp.go":["下载新版本","Get the new version"],
   "getapp.h":["请安装司机应用","Install the driver app"],
   "getapp.p":["你现在是用浏览器打开的。手机一熄屏，浏览器就会停止运作：收不到新订单，也不会响铃。安装司机应用后，熄屏也能接单。","You are using the browser. When the phone's screen goes off, the browser stops working: you get no ride requests and nothing rings. With the driver app, requests ring even when the screen is off."],
   "getapp.go":["下载司机应用","Get the driver app"],
@@ -2249,7 +2252,12 @@ function pushTell(event,rideId){
 /* A driver working in a phone's browser: the browser sleeps with the screen, so no requests arrive. Android has the
    driver app for that; on an iPhone the screen has to stay on. */
 function appCard(){
-  if(NATIVE||!isDriver())return "";
+  if(!isDriver())return "";
+  if(NATIVE){
+    var old=false;
+    try{old=NATIVE_OS==="android"&&NATIVE.version()<6;}catch(e){}
+    return old?'<div class="pushbox" id="newapp"><b>\u2b06\ufe0f '+t("newapp.h")+'</b><span class="sub">'+t("newapp.p")+'</span><a class="btn" href="'+SB_URL+'/functions/v1/push/app">'+t("newapp.go")+'</a></div>':"";
+  }
   var ua=String(navigator.userAgent||"");
   if(/Android/i.test(ua))return '<div class="pushbox" id="getapp"><b>\u26a0\ufe0f '+t("getapp.h")+'</b><span class="sub">'+t("getapp.p")+'</span><a class="btn" href="https://caocaocarteam.com/driver/">'+t("getapp.go")+'</a></div>';
   if(isIphone())return '<p class="sub warn" id="getapp">\u26a0\ufe0f '+t("getapp.ios")+'</p>';
@@ -3609,7 +3617,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="e41bb850f030",upAt=0;
+var BUILD="528126636559",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
