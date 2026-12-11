@@ -53,3 +53,6 @@ jobs:
             echo "LIB $f: $(curl -sS -m 60 https://caocaocarteam.com/$f | openssl dgst -sha384 -binary | openssl base64 -A)"
           done
           echo "PAGE USES: $(curl -sS -m 30 https://caocaocarteam.com/ | grep -o 'src="/lib/[^>]*' | head -2 | tr '\n' ' ')"
+          echo "APP LINK: $(curl -sS -m 40 -o /dev/null -w '%{http_code} %{redirect_url}' https://wxdvzqgewrtotnxkjwkx.supabase.co/functions/v1/push/app)"
+          echo "APK: $(curl -sS -m 60 -o /tmp/a.apk -w '%{http_code} %{size_download}' https://caocaocarteam.com/caocao-driver.apk) $(sha256sum /tmp/a.apk | cut -c1-16)"
+          echo "SITE VERSION: $(curl -sS -m 30 https://caocaocarteam.com/version.txt)"
