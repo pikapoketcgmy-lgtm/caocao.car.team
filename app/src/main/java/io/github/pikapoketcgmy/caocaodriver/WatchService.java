@@ -317,8 +317,10 @@ public class WatchService extends Service {
             for (int i = 0; i < rows.length(); i++) {
                 String id = rows.getJSONObject(i).optString("id");
                 if (id.isEmpty()) continue;
-                now.add(id);
-                if (!seen.contains(id)) fresh = true;
+                // a request that comes straight back to this driver is a new offer with a new time limit: it rings again
+                String offer = id + "|" + rows.getJSONObject(i).optString("offer_expires");
+                now.add(offer);
+                if (!seen.contains(offer)) fresh = true;
             }
         } catch (JSONException e) {
             return true;

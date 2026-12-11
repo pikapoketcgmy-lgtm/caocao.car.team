@@ -66,6 +66,8 @@ final class Alerts {
             if (ring) b.setTimeoutAfter(RING_FOR);
             Notification n = b.build();
             if (ring) n.flags |= Notification.FLAG_INSISTENT;      // keep ringing, not just once
+            // a ring that is already showing is taken down first, so a new offer starts the ringing afresh
+            if (ring) c.getSystemService(NotificationManager.class).cancel(NEW_RIDE);
             c.getSystemService(NotificationManager.class).notify(ring ? NEW_RIDE : RIDE_NEWS, n);
             Log.i(MainActivity.TAG, "alert shown: " + (ring ? "new request" : "ride news"));
         } catch (RuntimeException e) {

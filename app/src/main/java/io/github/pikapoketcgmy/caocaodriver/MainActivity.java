@@ -417,7 +417,7 @@ public class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface
         public int version() {
-            return 5;
+            return 6;
         }
 
         /**

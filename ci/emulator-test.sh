@@ -66,7 +66,7 @@ echo "user agent: $(js 'navigator.userAgent')"
 say "2. the page can reach the app; nothing is allowed yet"
 bridge=$(js 'typeof CaocaoNative + " version " + CaocaoNative.version() + " " + CaocaoNative.status()')
 echo "bridge: $bridge"
-echo "$bridge" | grep -q 'object version 5 {"running":false,"perm":false}' || bad "the helper is missing or gave an unexpected answer"
+echo "$bridge" | grep -q 'object version 6 {"running":false,"perm":false}' || bad "the helper is missing or gave an unexpected answer"
 kind=$(js 'String(CaocaoNative.locationKind())'); echo "location allowed: $kind"
 echo "$kind" | grep -qE '^"?(fine|coarse|none)"?$' || bad "the app did not say how exact a position it may use"
 mark=$(js 'document.documentElement.getAttribute("data-app") + " " + typeof window.caocaoNativeWake + " " + typeof CaocaoNative.startRide + " " + typeof CaocaoNative.status + " " + typeof CaocaoNative.keepScreenOn')
