@@ -170,6 +170,13 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 .btn.red{background:var(--bad);color:#fff}
 .chat{display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow-y:auto;padding:4px 0}
 .bub{align-self:flex-start;max-width:82%;background:var(--raise);border:1px solid var(--line);border-radius:14px 14px 14px 4px;padding:8px 12px;font-size:15px;overflow-wrap:anywhere}
+.avatar.photo{padding:0;overflow:hidden;cursor:zoom-in}
+.avatar.photo img{width:100%;height:100%;object-fit:cover;display:block}
+.driver.who .avatar{width:64px;height:64px;font-size:26px}
+.driver.who .plate{font-size:17px}
+.eta{font-size:16px;font-weight:700;color:var(--ink)}
+.facerow{display:flex;align-items:center;gap:12px}
+.facerow .avatar{width:52px;height:52px}
 .bub.pic{padding:4px;line-height:0}
 .bub.pic img{display:block;width:190px;max-width:100%;height:150px;object-fit:cover;border-radius:10px;background:var(--line);cursor:zoom-in}
 .bub.pic span{display:block;line-height:1.3;padding:6px 8px 4px}
@@ -445,6 +452,15 @@ var T={
   "getapp.p":["你现在是用浏览器打开的。手机一熄屏，浏览器就会停止运作：收不到新订单，也不会响铃。安装司机应用后，熄屏也能接单。","You are using the browser. When the phone's screen goes off, the browser stops working: you get no ride requests and nothing rings. With the driver app, requests ring even when the screen is off."],
   "getapp.go":["下载司机应用","Get the driver app"],
   "getapp.ios":["你现在是用浏览器打开的。手机一熄屏就收不到新订单，上线接单时请保持屏幕亮着、停留在这个页面。","You are using the browser. When the screen goes off you get no ride requests, so keep the screen on and this page open while you are online."],
+  "face.h":["加上你的照片","Add your photo"],
+  "face.p":["乘客在你接单后会看到你的照片、车型和车牌，方便认出你。请用一张清楚的正面照。","After you accept, the passenger sees your photo with your car and plate, so they can recognise you. Use a clear photo of your face."],
+  "face.add":["拍照或选照片","Take or choose a photo"],
+  "face.have":["乘客会看到这张照片","Passengers see this photo of you"],
+  "face.change":["更换","Change"],
+  "face.sending":["正在保存照片…","Saving your photo…"],
+  "face.ok":["照片已保存","Your photo is saved"],
+  "face.fail":["照片保存不了，请再试一次。","Your photo could not be saved. Please try again."],
+  "face.alt":["司机的照片","Photo of the driver"],
   "pic.add":["拍照或选照片","Take or choose a photo"],
   "pic.sending":["正在发送照片…","Sending the photo…"],
   "pic.bad":["这张照片发不出去，请再试一次。","That photo could not be sent. Please try again."],
@@ -2068,9 +2084,10 @@ function picUrls(rows){
 function picBig(path){
   var old=document.getElementById("picbig"),d,im;
   if(old)old.parentNode.removeChild(old);
-  if(!path||!PICS[path])return;
+  var src=path&&(PICS[path]||(/^https:/.test(path)?path:""));
+  if(!src)return;
   d=document.createElement("div");d.id="picbig";d.className="picbig";d.setAttribute("role","button");d.setAttribute("aria-label",t("pic.close"));
-  im=document.createElement("img");im.src=PICS[path];im.alt=t("pic.alt");d.appendChild(im);
+  im=document.createElement("img");im.src=src;im.alt=t("pic.alt");d.appendChild(im);
   d.addEventListener("click",function(){picBig(null);});
   document.body.appendChild(d);
 }
@@ -2082,14 +2099,70 @@ function newId(){
 }
 /* The photo chooser for the chat. It lives outside the sheet: the sheet is redrawn while the camera is open, and a
    chooser that was redrawn away would never report the photo. */
-function picPick(){
+var PICKFOR=null;
+function picPick(then){
   var el=document.getElementById("f_pic");
+  PICKFOR=then||sendPic;
   if(!el){
     el=document.createElement("input");el.type="file";el.accept="image/*";el.id="f_pic";el.hidden=true;
-    el.addEventListener("change",function(){var f=el.files&&el.files[0];try{el.value="";}catch(e){}if(f)sendPic(f);});
+    el.addEventListener("change",function(){var f=el.files&&el.files[0];try{el.value="";}catch(e){}if(f&&PICKFOR)PICKFOR(f);});
     document.body.appendChild(el);
   }
   el.click();
+}
+/* ---------- The driver's own photo ----------
+   Kept privately; the database lets only the driver, the passenger of a ride that driver is on, and admins see it.
+   FACE: driver id -> a short-lived address for the photo, or "none". */
+var FACE={},FACEASK={};
+function faceOf(id){
+  if(!id||!sb)return null;
+  if(FACE[id])return FACE[id]==="none"?null:FACE[id];
+  if(FACEASK[id])return null;
+  FACEASK[id]=true;
+  sb.storage.from("driver-faces").createSignedUrl(id+"/face.jpg",3600).then(function(res){
+    delete FACEASK[id];
+    FACE[id]=res&&!res.error&&res.data&&res.data.signedUrl?res.data.signedUrl:"none";
+    if(FACE[id]!=="none")keepRender();
+  },function(){delete FACEASK[id];FACE[id]="none";});
+  return null;
+}
+function faceHtml(id,name){
+  var u=faceOf(id);
+  return u?'<span class="avatar photo" data-act="facebig" data-u="'+esc(u)+'"><img src="'+esc(u)+'" alt="'+esc(t("face.alt"))+'"></span>':'<span class="avatar">'+esc((name||t("ini.d")).charAt(0))+'</span>';
+}
+/* The driver's home: add a photo, or see and change the one passengers are shown. */
+function faceCard(){
+  if(!isDriver()||!S.driver||!S.user)return "";
+  if(S.faceUp)return '<p class="sub" id="facewait">'+t("face.sending")+'</p>';
+  if(!S.driver.face_at)return '<div class="pushbox" id="facebox"><b>\ud83d\udcf8 '+t("face.h")+'</b><span class="sub">'+t("face.p")+'</span><button class="btn" type="button" data-act="face">'+t("face.add")+'</button></div>';
+  return '<div class="facerow" id="facebox">'+faceHtml(S.user.id,S.profile&&S.profile.full_name)+'<span class="sub grow">'+t("face.have")+'</span><button class="chip" type="button" data-act="face">'+t("face.change")+'</button></div>';
+}
+function sendFace(file){
+  var step="start",id=S.user&&S.user.id;
+  if(!file||S.faceUp||!sb||!id||!S.driver)return;
+  if(file.type&&file.type.indexOf("image/")!==0){toast(t("pic.bad"));return;}
+  S.faceUp=true;
+  function end(msg){S.faceUp=false;if(msg)toast(msg);keepRender();}
+  try{
+    keepRender();
+    step="shrink";
+    within(20000,shrink(file),"shrink").then(function(b){return b;},function(e){
+      if((!file.type||file.type==="image/jpeg")&&file.size<=10*1024*1024)return file;
+      throw e;
+    }).then(function(blob){
+      step="upload";
+      return within(90000,sb.storage.from("driver-faces").upload(id+"/face.jpg",blob,{upsert:true,contentType:"image/jpeg",cacheControl:"0"}),"upload");
+    }).then(function(res){
+      if(res&&res.error)throw res.error;
+      step="save";
+      return within(20000,sb.rpc("driver_face_saved"),"save");
+    }).then(function(res){
+      if(res&&res.error)throw res.error;
+      if(res&&res.data&&res.data.id)S.driver=res.data;
+      delete FACE[id];
+      end(t("face.ok"));
+    }).then(function(){},function(e){noteProblem("driver photo: "+step+" failed: "+(e&&e.message||e));end(t("face.fail"));});
+  }catch(e){noteProblem("driver photo: "+step+" threw: "+(e&&e.message||e));end(t("face.fail"));}
 }
 /* A promise that gives up after a while, so a phone that never answers cannot leave the page waiting for ever. */
 function within(ms,p,what){
@@ -2459,7 +2532,9 @@ function viewPickMap(){
   return h;
 }
 function driverCard(r){
-  return '<div class="driver"><span class="avatar">'+esc((r.driver_name||t("ini.d")).charAt(0))+'</span><span class="info"><b>'+esc(r.driver_name||t("w.driver"))+'</b><small>'+esc(r.driver_car||"")+'</small></span><span class="plate">'+esc(r.driver_plate||"—")+'</span></div>';
+  /* the passenger of a ride that is going on is shown the driver's photo; everywhere else the first letter of the name */
+  var live=!isDriver()&&r.driver_id&&DRIVING.indexOf(r.status)>=0;
+  return '<div class="driver'+(live?' who':'')+'">'+(live?faceHtml(r.driver_id,r.driver_name):'<span class="avatar">'+esc((r.driver_name||t("ini.d")).charAt(0))+'</span>')+'<span class="info"><b>'+esc(r.driver_name||t("w.driver"))+'</b><small>'+esc(r.driver_car||"")+'</small></span><span class="plate">'+esc(r.driver_plate||"—")+'</span></div>';
 }
 /* "Driver is about 1.2 km from the pickup", while the driver is on the way */
 /* Passenger: where the driver is, and how fresh that position is. */
@@ -2651,7 +2726,7 @@ function viewPRide(){
   if(r.status==="accepted")h+=pushCard();
   var st=r.status==="accepted"?["ride.coming",""]:r.status==="arrived"?["ride.here"," good"]:["ride.ontrip"," good"];
   h+='<div class="status"><div><span class="pill'+st[1]+'">'+t(st[0])+'</span></div><div class="big">'+rm(S.desk?Number(r.credit_used):due(r))+'</div></div>';
-  h+='<p class="sub" id="away">'+esc(awayText())+'</p>';
+  h+='<p class="'+(r.status==="accepted"?"eta":"sub")+'" id="away">'+esc(awayText())+'</p>';
   if(r.status==="arrived"&&waitText(r))h+='<p class="'+(waitSoFar(r)>0?"warn":"sub")+'" id="waitline">'+esc(waitText(r))+'</p>';
   if((r.status==="accepted"||r.status==="arrived")&&Number(r.far_fee)>0)h+='<p class="warn" id="farline">'+t("far.p",Number(r.far_km).toFixed(1),rm(r.far_fee))+'</p>';
   if(r.status==="in_trip"&&farCash(r)>0&&(r.payment_method!=="cash"||due(r)-waitCash(r)-tollCash(r)-farCash(r)<=0.004))h+='<p class="warn">'+t("far.p.cash",rm(farCash(r)))+'</p>';
@@ -2717,12 +2792,12 @@ function dHomeBody(){
     var pz=pausedUntil();
     return '<button class="power" type="button" data-act="online" aria-label="'+esc(t("d.on"))+'"'+(pz?" disabled":"")+'><span class="knob">'+POWER+'</span><span><b>'+(nm?t("d.off.h.name",esc(nm)):t("d.off.h"))+'</b><small>'+t("dh.off.s")+'</small></span></button>'+
            (pz?'<p class="warn">'+t("o.paused",when(new Date(pz).toISOString()))+'</p>':'')+gpsNote()+
-           '<p class="sub">'+esc(S.driver.car_model)+' · '+esc(S.driver.plate)+'</p>'+dMoney()+appCard()+pushCard()+'<p class="sub">'+t("d.off.p")+'</p>';
+           '<p class="sub">'+esc(S.driver.car_model)+' · '+esc(S.driver.plate)+'</p>'+dMoney()+appCard()+faceCard()+pushCard()+'<p class="sub">'+t("d.off.p")+'</p>';
   }
   h+='<button class="power on" type="button" data-act="offline" aria-label="'+esc(t("d.off"))+'"><span class="knob">'+POWER+'</span><span><b>'+t("dh.on")+'</b><small>'+t("dh.on.s")+'</small></span></button>';
   h+=gpsNote();
   if(alertsOff())h+='<p class="sub warn">'+t("n.off")+'</p>';
-  h+=appCard()+pushCard();
+  h+=appCard()+faceCard()+pushCard();
   var tail=pollOld?'':'<p class="sub">'+t("o.rule",S.offerSecs||20)+(S.rate&&S.rate.offers?' '+t("o.rate",S.rate.accepted,S.rate.offers)+'.':'')+'</p>';
   if(!S.open.length)return h+'<p class="sub"><span class="on-dot"></span>'+t("d.wait")+' · '+t("d.none")+'</p>'+dMoney()+tail;
   S.open.forEach(function(r){
@@ -3371,7 +3446,9 @@ sheet.addEventListener("click",function(ev){
   if(act==="gps"){clearWatch();startGps();keepRender();return;}
   if(act==="locfix"){try{NATIVE.openAppSettings();}catch(e){}return;}
   if(act==="veh"){S.veh=el.getAttribute("data-v");keepRender();return;}
-  if(act==="pic"){picPick();return;}
+  if(act==="pic"){picPick(sendPic);return;}
+  if(act==="face"){picPick(sendFace);return;}
+  if(act==="facebig"){picBig(el.getAttribute("data-u"));return;}
   if(act==="picbig"){picBig(el.getAttribute("data-p"));return;}
   if(act==="pushon"){
     if(PUSH.busy)return;
@@ -3617,7 +3694,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="528126636559",upAt=0;
+var BUILD="0737f53764a5",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");

@@ -315,6 +315,8 @@ function docsHtml(u){
       var url=S.photos.urls[k[0]];
       h+='<div><div class="small muted">'+k[1]+'</div>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener"><img alt="'+k[1]+' of '+esc(u.full_name||"driver")+'" src="'+esc(url)+'"></a>':'<div class="small">'+(have[k[0]]?"could not load":"not uploaded")+'</div>')+'</div>';
     });
+    var fu=S.photos.urls.face;
+    h+='<div><div class="small muted">Photo shown to passengers</div>'+(fu?'<a href="'+esc(fu)+'" target="_blank" rel="noopener"><img alt="Photo of '+esc(u.full_name||"driver")+'" src="'+esc(fu)+'"></a><div><button class="btn ghost" type="button" data-do="noface:'+u.id+'"'+(S.busy?" disabled":"")+'>Remove this photo</button></div>':'<div class="small">'+(S.photos.faceAsked?"none added":"…")+'</div>')+'</div>';
     h+='</div><p class="muted small">Tap a photo to see it full size. Check the name matches, the licence is valid, and the plate matches '+esc(u.plate||"the one typed")+'.</p>';
   }
   if(!u.approved&&u.docs_status!=="rejected")h+='<form class="reject" data-id="'+u.id+'"><input name="why" maxlength="120" placeholder="Why not? (the driver sees this)" aria-label="Reason for rejecting"><button class="btn danger" type="submit"'+(S.busy?" disabled":"")+'>Reject photos</button></form>';
@@ -325,6 +327,13 @@ function showPhotos(u){
   var paths=[],kinds=[];
   DOCS.forEach(function(k){if(u.docs[k[0]]){paths.push(u.docs[k[0]]);kinds.push(k[0]);}});
   S.photos={id:u.id,urls:{}};render();
+  /* the driver's own photo, which passengers are shown */
+  sb.storage.from("driver-faces").createSignedUrl(u.id+"/face.jpg",600).then(function(res){
+    if(!S.photos||S.photos.id!==u.id)return;
+    S.photos.faceAsked=true;
+    if(res&&!res.error&&res.data&&res.data.signedUrl)S.photos.urls.face=res.data.signedUrl;
+    render();
+  },function(){if(S.photos&&S.photos.id===u.id){S.photos.faceAsked=true;render();}});
   sb.storage.from("driver-docs").createSignedUrls(paths,600).then(function(res){
     if(!S.photos||S.photos.id!==u.id)return;
     if(res.error||!res.data){S.msg={bad:true,text:errText(res.error)};render();return;}
@@ -666,6 +675,20 @@ function act(key){
   if(what==="fleetgo"){
     var fp=fleetPins[id];
     if(fleetMap&&fp){try{fleetMap.flyTo({center:fp.getLngLat(),zoom:15});fp.togglePopup();document.getElementById("fleetmap").scrollIntoView({block:"center"});}catch(e){}}
+    return;
+  }
+  if(what==="noface"){
+    if(S.busy)return;
+    S.busy=true;S.msg=null;render();
+    sb.storage.from("driver-faces").remove([id+"/face.jpg"]).then(function(r0){
+      if(r0&&r0.error)throw r0.error;
+      return sb.rpc("admin_clear_face",{p_id:id});
+    }).then(function(r1){
+      S.busy=false;
+      if(r1&&r1.error){S.msg={bad:true,text:errText(r1.error)};render();return;}
+      if(S.photos&&S.photos.id===id)delete S.photos.urls.face;
+      S.msg={text:"The driver's photo was removed. The driver is asked to add a new one."};render();
+    }).then(null,function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
     return;
   }
   if(what==="photos"){var pu=(S.users||[]).filter(function(x){return x.id===id;})[0];if(pu)showPhotos(pu);return;}
