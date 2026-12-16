@@ -376,6 +376,8 @@ var T={
   "f.plate.ph":["例如 VAB 1234","e.g. VAB 1234"],
   "f.email":["手机号码或电邮","Phone number or email"],
   "l.about":["关于我们","About us"],
+  "l.support":["客服支援","Support"],
+  "l.who":["曹操车队是马来西亚的叫车服务，由 Cao Cao Transport Sdn Bhd 经营。如需帮助，请电邮 support@caocaocarteam.com。","Caocao Car Team is a ride-hailing service in Malaysia, run by Cao Cao Transport Sdn Bhd. For help, email support@caocaocarteam.com."],
   "l.privacy":["隐私政策","Privacy policy"],
   "f.email.ph":["例如 012 345 6789","e.g. 012 345 6789"],
   "f.pass":["密码","Password"],
@@ -1790,7 +1792,9 @@ function viewAuth(){
   h+=msgHtml();
   h+='<button class="btn" type="submit">'+t(up?"auth.up":"auth.in")+'</button></form>';
   if(!up)h+='<p class="sub">'+t("auth.forgot",'<a href="mailto:'+SUPPORT+'">'+SUPPORT+'</a>')+'</p>';
-  h+='<p class="legal"><a href="about/">'+t("l.about")+'</a> · <a href="privacy/">'+t("l.privacy")+'</a></p>';
+  /* shown to everyone before logging in: who runs this, and where to get help */
+  h+='<p class="sub" id="who">'+t("l.who")+'</p>';
+  h+='<p class="legal"><a href="about/">'+t("l.about")+'</a> · <a href="support/">'+t("l.support")+'</a> · <a href="privacy/">'+t("l.privacy")+'</a></p>';
   return h;
 }
 
@@ -3694,7 +3698,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="0737f53764a5",upAt=0;
+var BUILD="e5f74acbadc6",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
