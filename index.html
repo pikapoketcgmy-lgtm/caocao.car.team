@@ -50,7 +50,7 @@ button{cursor:pointer}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block}
 .topbar{position:absolute;top:12px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none}
 .brand{pointer-events:auto;font-family:var(--display);font-weight:800;font-size:18px;letter-spacing:.02em;background:var(--accent);color:var(--accent-ink);padding:6px 12px;border-radius:8px}
-.chip{pointer-events:auto;border:1px solid var(--line);background:var(--surface);padding:7px 12px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+.chip{pointer-events:auto;border:1px solid var(--line);background:var(--surface);padding:7px 12px;min-height:40px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
 .chip.gold{border-color:var(--accent);color:var(--accent)}
 .demo{position:absolute;left:16px;bottom:10px;font-size:11px;color:var(--muted);background:var(--surface);border:1px solid var(--line);padding:2px 8px;border-radius:999px}
 
@@ -73,7 +73,7 @@ h2{margin:0;font-family:var(--display);letter-spacing:-.01em;text-wrap:balance;f
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .grow{flex:1;min-width:0}
 .seg{display:flex;border:1px solid var(--line);border-radius:999px;padding:3px;gap:3px}
-.seg button{border:0;background:none;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:600;color:var(--muted)}
+.seg button{border:0;background:none;padding:6px 14px;min-height:38px;border-radius:999px;font-size:13px;font-weight:600;color:var(--muted)}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 select,.field{border:1px solid var(--line);background:var(--raise);border-radius:12px;padding:10px 12px;min-width:0}
 .field{flex:1}
@@ -243,7 +243,7 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 .mapwrap{overflow:hidden}                 /* nothing drawn on the map may spill onto the sheet below */
 #map{z-index:0;background:var(--map)}
 .langpick{position:absolute;right:16px;bottom:8px;background:var(--surface);z-index:5}
-.langpick button{padding:4px 10px;font-size:12px}
+.langpick button{padding:8px 12px;font-size:12px}
 .locbtn{position:absolute;right:16px;bottom:48px;z-index:5;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--accent);display:grid;place-items:center;padding:0}
 .locbtn svg{width:20px;height:20px}
 .toast{z-index:6;white-space:normal;text-align:center;border-radius:14px;width:max-content;max-width:88%}
@@ -359,6 +359,7 @@ var T={
   "nav.out":["登出","Log out"],
   "nav.back":["返回","Back"],
   "app.loading":["正在连接…","Connecting…"],
+  "app.retry":["网络不稳，正在重新连接…","Weak connection. Trying again…"],
   "app.nolib.h":["无法连接","Can't connect"],
   "app.nolib.p":["应用程序载入不完整。请检查网络后重新打开这个页面。","The app didn't load fully. Check your internet connection and open this page again."],
 
@@ -689,6 +690,8 @@ var T={
   "fee.warn":["现在取消要收取消费 {0}，会加在你下一趟的车资里。","Cancelling now costs {0}. It is added to your next ride."],
   "fee.warn.far":["司机已到达。现在取消要付 {0}：取消费、司机远程前来的接载费和已产生的等候费，会加在你下一趟的车资里。","Your driver has arrived. Cancelling now costs {0}: the cancellation fee, plus the far-pickup and waiting fees the driver has already earned. It is added to your next ride."],
   "fee.yes":["仍然取消","Cancel anyway"],
+  "c.free":["确定要取消吗？现在取消不收费。","Cancel this ride? There is no charge right now."],
+  "c.driver":["确定要取消这单吗？乘客需要重新叫车。","Cancel this ride? The passenger will have to book again."],
   "fee.no":["继续行程","Keep my ride"],
   "t.fee":["已取消。取消费 {0} 会加在下一趟。","Cancelled. A {0} fee is added to your next ride."],
   "when.h":["出发时间","When"],
@@ -717,6 +720,7 @@ var T={
   "safe.tell":["只通知曹操车队","Alert Caocao Car Team only"],
   "safe.close":["关闭","Close"],
   "safe.sent":["已通知曹操车队","Caocao Car Team has been alerted"],
+  "safe.retry":["求救讯息还没送到，正在重新发送… 有危险请直接打 999。","SOS not sent yet. Trying again… If you are in danger, call 999 now."],
   "share.text":["我正在搭乘曹操车队，点开可以看到我的实时位置：","I'm on a Caocao Car Team ride. Follow my trip live:"],
   "rc.h":["收据","Receipt"],
   "rc.share":["分享收据","Share receipt"],
@@ -802,6 +806,9 @@ var T={
   "t.accepted":["司机已接单","A driver accepted your ride"],
   "t.pcancel":["乘客取消了订单","The passenger cancelled the ride"],
   "t.dcancel":["司机取消了订单，请重新叫车","The driver cancelled. Please book again."],
+  "t.acancel":["客服取消了这个订单","Our team cancelled this ride."],
+  "bk.sure":["再按一次取消这个预约","Tap again to cancel this booking"],
+  "bk.again":["确认取消","Confirm cancel"],
   "t.cancelled":["已取消","Cancelled"],
   "t.thanks":["谢谢乘搭曹操车队","Thanks for riding with Caocao Car Team"],
   "t.online":["你已上线","You're online"],
@@ -811,6 +818,7 @@ var T={
   "e.exists":["这个电邮已经注册过，请直接登录","This email is already registered. Please log in."],
   "e.unconfirmed":["请先到电邮信箱点确认链接，再回来登录","Open the confirmation link in your email first, then log in."],
   "e.taken":["这张订单已经被其他司机接走了","Another driver already took this ride"],
+  "e.notthere":["你离上车点还太远。到了上车点再按，并保持定位开着。","You are still too far from the pickup. Tap this when you are there, with location on."],
   "e.busy":["请先完成目前的行程","Finish your current ride first"],
   "e.unapproved":["你的司机账号还没通过审核","Your driver account isn't approved yet"],
   "e.started":["行程已经开始，不能取消","The trip has started and can't be cancelled"],
@@ -1064,6 +1072,7 @@ var ERR={
   "User already registered":"e.exists",
   "Email not confirmed":"e.unconfirmed",
   "This ride is no longer available":"e.taken",
+  "NOT_AT_PICKUP":"e.notthere",
   "Finish your current ride first":"e.busy",
   "Only approved drivers can accept rides":"e.unapproved",
   "This ride cannot be cancelled":"e.started",
@@ -1787,7 +1796,7 @@ function gpsNote(){
 }
 
 /* ---------- Views: sign in ---------- */
-function viewLoading(){return '<div class="center"><div class="pulse"></div><p class="sub">'+t("app.loading")+'</p></div>';}
+function viewLoading(){return '<div class="center"><div class="pulse"></div><p class="sub">'+t(S.loadTries?"app.retry":"app.loading")+'</p></div>';}
 function viewNoLib(){return '<h2>'+t("app.nolib.h")+'</h2><p class="sub">'+t("app.nolib.p")+'</p>';}
 function msgHtml(){
   if(!S.msg)return "";
@@ -1955,7 +1964,7 @@ function deskHtml(){
   if(!S.booked.length)return h+'<p class="sub">'+t("dk.none")+'</p>';
   S.booked.forEach(function(r){
     h+='<div class="trip"><span><b>'+esc(r.guest_name||r.passenger_name||"")+' · '+esc(pickName(r))+' → '+esc(destName(r))+'</b><small>'+esc(deskState(r))+' · '+vehName(r.vehicle_type)+' · '+rm(r.credit_used)+(r.driver_name?' · '+esc(r.driver_name)+' '+esc(r.driver_plate||""):'')+'</small></span>'+
-       (isBooked(r)?'<button class="chip" type="button" data-act="bkx" data-id="'+r.id+'">'+t("bk.x")+'</button>':'<button class="chip" type="button" data-act="dkopen" data-id="'+r.id+'">'+t("dk.open")+'</button>')+'</div>';
+       (isBooked(r)?'<button class="chip" type="button" data-act="bkx" data-id="'+r.id+'">'+t(S.bkSure===r.id?"bk.again":"bk.x")+'</button>':'<button class="chip" type="button" data-act="dkopen" data-id="'+r.id+'">'+t("dk.open")+'</button>')+'</div>';
   });
   return h;
 }
@@ -2027,7 +2036,7 @@ function bookedHtml(){
   if(!S.booked.length)return "";
   var h='<p class="sec">'+t("bk.h")+'</p>';
   S.booked.forEach(function(r){
-    h+='<div class="trip"><span><b>'+esc(pickName(r))+' → '+esc(destName(r))+'</b><small>'+when(r.scheduled_for)+' · '+vehName(r.vehicle_type)+' · '+rm(due(r))+'</small></span><button class="chip" type="button" data-act="bkx" data-id="'+r.id+'">'+t("bk.x")+'</button></div>';
+    h+='<div class="trip"><span><b>'+esc(pickName(r))+' → '+esc(destName(r))+'</b><small>'+when(r.scheduled_for)+' · '+vehName(r.vehicle_type)+' · '+rm(due(r))+'</small></span><button class="chip" type="button" data-act="bkx" data-id="'+r.id+'">'+t(S.bkSure===r.id?"bk.again":"bk.x")+'</button></div>';
   });
   return h;
 }
@@ -2072,20 +2081,23 @@ function loadChat(force){
   var now=Date.now(),id=S.ride.id;
   if(chatBusy||(!force&&now-chatAt<(S.view==="chat"?1900:5900)))return;
   chatAt=now;chatBusy=true;
-  sb.from("messages").select("*").eq("ride_id",id).order("id",{ascending:true}).limit(200).then(function(res){
+  /* the newest 200 messages (not the first 200), shown oldest first */
+  sb.from("messages").select("*").eq("ride_id",id).order("id",{ascending:false}).limit(200).then(function(res){
     chatBusy=false;
     if(res.error||!res.data||!S.ride||S.ride.id!==id)return;
-    var rows=res.data,last=rows.length?Number(rows[rows.length-1].id):0,unread=0,newest=null,changed,i;
-    if(S.chatRide!==id){S.chatRide=id;S.chatSeen=0;S.chatHeard=0;S.chat=[];}
+    var rows=res.data.slice().reverse(),last=rows.length?Number(rows[rows.length-1].id):0,unread=0,newest=null,changed,i,fresh=S.chatRide!==id;
+    /* first look at this ride's chat since the app opened: what was already read stays read, and old messages are not announced again */
+    if(fresh){S.chatRide=id;S.chatSeen=chatSeenGet(id);S.chatHeard=0;S.chat=[];}
     for(i=0;i<rows.length;i++)if(rows[i].sender_id!==S.user.id){
       if(Number(rows[i].id)>S.chatSeen)unread++;
       if(Number(rows[i].id)>S.chatHeard)newest=rows[i];
     }
-    changed=rows.length!==S.chat.length;
+    changed=rows.length!==S.chat.length||(S.chat.length&&Number(S.chat[S.chat.length-1].id))!==last;
     picUrls(rows);
+    if(fresh)newest=null;
     S.chat=rows;S.chatHeard=Math.max(S.chatHeard,last);
     if(S.view==="chat"){
-      S.chatSeen=last;S.unread=0;
+      S.chatSeen=last;S.unread=0;chatSeenPut(id,last);
       if(changed){keepRender();chatBottom();}
       return;
     }
@@ -2094,16 +2106,19 @@ function loadChat(force){
     if(unread!==S.unread){S.unread=unread;if(S.view==="pride"||S.view==="djob")keepRender();}
   },function(){chatBusy=false;});
 }
-/* Photos in the chat are kept privately; the page asks for a short-lived address to show each one (PICS: path -> address). */
-var PICS={},PICASK={};
+function chatSeenGet(id){try{return Number(localStorage.getItem("cc.seen."+id))||0;}catch(e){return 0;}}
+function chatSeenPut(id,n){try{localStorage.setItem("cc.seen."+id,String(n));}catch(e){}}
+/* Photos in the chat are kept privately; the page asks for a short-lived address to show each one (PICS: path -> address).
+   The address works for an hour, so it is asked for again after 50 minutes (PICT: path -> when it was got). */
+var PICS={},PICASK={},PICT={};
 function picUrls(rows){
-  var want=[];
-  rows.forEach(function(m){if(m.photo&&!PICS[m.photo]&&!PICASK[m.photo]){PICASK[m.photo]=true;want.push(m.photo);}});
+  var want=[],old=Date.now()-50*60000;
+  rows.forEach(function(m){if(m.photo&&(!PICS[m.photo]||(PICT[m.photo]||0)<old)&&!PICASK[m.photo]){PICASK[m.photo]=true;want.push(m.photo);}});
   if(!want.length||!sb)return;
   sb.storage.from("chat-photos").createSignedUrls(want,3600).then(function(res){
     var got=false;
     want.forEach(function(k){delete PICASK[k];});
-    if(res&&!res.error&&res.data)res.data.forEach(function(x){if(x&&x.signedUrl&&x.path){PICS[x.path]=x.signedUrl;got=true;}});
+    if(res&&!res.error&&res.data)res.data.forEach(function(x){if(x&&x.signedUrl&&x.path){PICS[x.path]=x.signedUrl;PICT[x.path]=Date.now();got=true;}});
     if(got&&S.view==="chat"){keepRender();chatBottom();}
   },function(){want.forEach(function(k){delete PICASK[k];});});
 }
@@ -2254,17 +2269,28 @@ function rideTools(r){
   var h='<div class="tools">'+
         '<button class="chip" type="button" data-act="sharetrip">📍 '+t("safe.share")+'</button>'+
         '<button class="chip sos" type="button" data-act="sos">🆘 '+t("safe.sos")+'</button></div>';
-  if(S.sos)h+='<div class="sosbox"><b>'+t("safe.h")+'</b><span class="sub">'+t("safe.p")+'</span>'+
+  if(S.sos)h+='<div class="sosbox"><b>'+t("safe.h")+'</b><span class="sub">'+t("safe.p")+'</span>'+(S.sosWait?'<span class="warn">'+t("safe.retry")+'</span>':'')+
         '<a class="btn red" href="tel:999" data-act="sos999">'+t("safe.call")+'</a>'+
         '<button class="btn ghost" type="button" data-act="sostell">'+t("safe.tell")+'</button>'+
         '<button class="textbtn" type="button" data-act="sosx">'+t("safe.close")+'</button></div>';
   return h;
 }
-function sendSos(){
+/* An SOS that did not reach the company is sent again every 5 seconds (for up to 3 minutes) and says so on screen. */
+var sosTimer=null;
+function sendSos(tries){
   var r=S.ride;if(!r)return;
+  tries=tries||0;clearTimeout(sosTimer);
+  function again(e){
+    if(tries>=36||!S.ride||S.ride.id!==r.id){S.sosWait=false;keepRender();toast(errText(e));return;}
+    if(!S.sosWait){S.sosWait=true;keepRender();}
+    sosTimer=setTimeout(function(){sendSos(tries+1);},5000);
+  }
   sb.rpc("sos",{p_ride_id:r.id,p_lat:S.me?S.me.lat:null,p_lng:S.me?S.me.lng:null}).then(function(res){
-    toast(res&&res.error?errText(res.error):t("safe.sent"));
-  },function(e){toast(errText(e));});
+    /* the database itself said no (a real error code): trying again will not help */
+    if(res&&res.error&&/^[0-9A-Z]{5}$/.test(res.error.code||"")){S.sosWait=false;keepRender();toast(errText(res.error));return;}
+    if(res&&res.error){again(res.error);return;}
+    S.sosWait=false;keepRender();toast(t("safe.sent"));
+  },again);
 }
 function shareTrip(){
   var r=S.ride;if(!r)return;
@@ -2736,6 +2762,11 @@ function contactHtml(r){
   }
   return h+'<p class="sub">'+t("call.note")+'</p>';
 }
+/* The second step of every cancel: what it costs (or that it is free), then cancel or keep. */
+function cancelSure(r,ask){
+  var fee=isDriver()?0:cancelFee(r);
+  return '<p class="warn">'+(fee>0?t(fee>FARE.cancelFee+0.004?"fee.warn.far":"fee.warn",rm(fee)):t(ask))+'</p><button class="btn danger" type="button" data-act="cancel">'+t("fee.yes")+'</button><button class="btn" type="button" data-act="keep">'+t("fee.no")+'</button>';
+}
 function viewPRide(){
   var r=S.ride,h=deskBar(r);
   if(r.status==="unpaid"){
@@ -2744,11 +2775,11 @@ function viewPRide(){
     var bx=S.payType==="fpx",bLow=bx&&due(r)<FPX_MIN;
     return h+'</div>'+(bLow?'<p class="warn">'+t("op.fpxmin",rm(FPX_MIN))+'</p>':bx?bankHtml():'')+'<p class="sub">'+t("op.p")+'</p>'+
       '<button class="btn" type="button" data-act="paynow"'+(S.paying||bLow||(bx&&!S.bank)?" disabled":"")+'>'+(S.paying?t("op.wait"):t("op.now",rm(due(r))))+'</button>'+
-      '<button class="btn danger" type="button" data-act="cancel"'+(S.paying?" disabled":"")+'>'+t("op.cancel")+'</button>';
+      (S.sure&&!S.paying?cancelSure(r,"c.free"):'<button class="btn danger" type="button" data-act="cancel"'+(S.paying?" disabled":"")+'>'+t("op.cancel")+'</button>');
   }
   if(r.status==="requested"){
     return h+pushCard()+'<div class="center"><div class="pulse"></div><h2>'+t("ride.search")+'</h2><p class="sub">'+esc(pickName(r))+' → '+esc(destName(r))+' · '+rm(S.desk?Number(r.credit_used):due(r))+'</p></div>'+
-           '<button class="btn danger" type="button" data-act="cancel">'+t("ride.cancelreq")+'</button>';
+           (S.sure?cancelSure(r,"c.free"):'<button class="btn danger" type="button" data-act="cancel">'+t("ride.cancelreq")+'</button>');
   }
   if(r.status==="accepted")h+=pushCard();
   var st=r.status==="accepted"?["ride.coming",""]:r.status==="arrived"?["ride.here"," good"]:["ride.ontrip"," good"];
@@ -2763,7 +2794,7 @@ function viewPRide(){
   h+=rideTools(r);
   h+='<div><div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div><div class="kv"><span>'+t("ride.pay")+'</span><span>'+payName(r.payment_method)+'</span></div>'+priceLines(r)+'</div>';
   if(r.status!=="in_trip"){
-    if(S.sure)h+='<p class="warn">'+t(cancelFee(r)>FARE.cancelFee+0.004?"fee.warn.far":"fee.warn",rm(cancelFee(r)||FARE.cancelFee))+'</p><button class="btn danger" type="button" data-act="cancel">'+t("fee.yes")+'</button><button class="btn" type="button" data-act="keep">'+t("fee.no")+'</button>';
+    if(S.sure)h+=cancelSure(r,"c.free");
     else h+='<button class="btn danger" type="button" data-act="cancel">'+t("ride.cancel")+'</button>';
   }
   return h;
@@ -2960,7 +2991,7 @@ function viewDJob(){
   else if(FARE.tollMax>0&&r.toll_ok===true&&r.status!=="in_trip")h+='<p class="sub">'+t("tr.d.yes")+'</p>';
   if(r.status==="in_trip"&&FARE.tollMax>0&&r.toll_ok!==false)h+='<input class="inl" id="f_toll" type="number" inputmode="decimal" min="0" max="'+FARE.tollMax+'" step="0.01" placeholder="'+esc(t("toll.in"))+'" aria-label="'+esc(t("toll.in"))+'" value="'+(S.toll||"")+'">';
   h+='<button class="btn" type="button" data-act="advance">'+t(btn)+'</button>';
-  if(r.status!=="in_trip")h+='<button class="btn danger" type="button" data-act="cancel">'+t("d.cancel")+'</button>';
+  if(r.status!=="in_trip")h+=S.sure?cancelSure(r,"c.driver"):'<button class="btn danger" type="button" data-act="cancel">'+t("d.cancel")+'</button>';
   return h;
 }
 /* The toll the driver has typed for the ride in progress (0 when the box is empty or holds nonsense). */
@@ -3065,21 +3096,24 @@ function afterLogin(user,fresh){
   S.user=user;S.msg=null;aliveAt=Date.now();
   /* typed the password just now: this device takes over from any other */
   if(fresh){try{sb.rpc("claim_device").then(function(){},function(){});}catch(e){}}
-  return run(sb.from("profiles").select("*").eq("id",user.id).maybeSingle()).then(function(p){
+  /* a weak signal at start-up is not "no account": keep the session and try again */
+  var must=function(q){return Promise.resolve(q).then(function(res){if(res&&res.error)throw res.error;return res?res.data:null;});};
+  return must(sb.from("profiles").select("*").eq("id",user.id).maybeSingle()).then(function(p){
     if(!p){
       S.msg={k:"m.noprofile"};S.msgOk=false;S.leaving=true;
       return sb.auth.signOut({scope:"local"}).then(function(){S.leaving=false;S.user=null;S.view="auth";render();});
     }
     S.profile=p;
     var next=Promise.resolve(null);
-    if(p.role==="driver")next=run(sb.from("drivers").select("*").eq("id",user.id).maybeSingle());
+    if(p.role==="driver")next=must(sb.from("drivers").select("*").eq("id",user.id).maybeSingle());
     /* is this a front-desk account? (an older database without front desks simply says no) */
     else next=sb.rpc("is_desk").then(function(res){S.desk=!!(res&&!res.error&&res.data===true);return null;},function(){S.desk=false;return null;});
     return next.then(function(d){
       S.driver=d||(p.role==="driver"?{car_model:"",plate:"",is_online:false}:null);
       var col=p.role==="driver"?"driver_id":"passenger_id";
-      return run(sb.from("rides").select("*").eq(col,user.id).in("status",ACTIVE).order("created_at",{ascending:false}).limit(p.role==="driver"?1:S.desk?30:6));
+      return must(sb.from("rides").select("*").eq(col,user.id).in("status",ACTIVE).order("created_at",{ascending:false}).limit(p.role==="driver"?1:S.desk?30:6));
     }).then(function(rows){
+      S.loadTries=0;
       rows=rows||[];
       /* a passenger's rides booked for later wait on the side until their time comes */
       if(p.role!=="driver"){S.booked=rows.filter(isBooked);rows=rows.filter(function(x){return !isBooked(x);});S.booked=S.booked.concat(rows.slice(1));}
@@ -3092,6 +3126,11 @@ function afterLogin(user,fresh){
       if(pushState()==="granted")pushSetup(false).then(function(ok){if(ok)keepRender();});
       if(isDriver()&&S.driver&&S.driver.is_online&&!S.ride)loadOpen();
     });
+  }).catch(function(){
+    /* could not reach the server: stay signed in, show "trying again" and retry, a little slower each time */
+    if(S.user!==user||S.ready)return;
+    S.loadTries=(S.loadTries||0)+1;S.view="loading";render();
+    setTimeout(function(){if(S.user===user&&!S.ready)afterLogin(user,false);},Math.min(15000,2000*S.loadTries));
   });
 }
 function listen(){
@@ -3108,6 +3147,7 @@ function toLogin(){
   faresAt=0;
   S.user=null;S.profile=null;S.driver=null;S.ride=null;S.ready=false;S.last=null;S.from=null;S.to=null;S.pin=null;
   S.open=[];S.openKey="";S.msg=null;S.authMode="login";S.view="auth";S.gq="";S.gres=null;S.gbusy=false;S.gerr=false;
+  clearTimeout(sosTimer);S.bkSure=null;S.sosWait=false;S.loadTries=0;
   S.promo=null;S.later=false;S.whenVal="";S.booked=[];S.feeOwed=0;S.sure=false;S.stmt=null;S.chat=[];S.unread=0;S.sos=false;S.rec=null;
   S.docs={};S.docUp=null;S.recent=[];S.rate=null;S.credit=0;S.paying=false;S.payUrl=null;S.payFor=null;
   S.desk=false;S.gname="";S.gphone="";S.topWait=0;S.payPicked=false;
@@ -3129,6 +3169,7 @@ function refreshRide(){
   sb.from("rides").select("*").eq("id",id).maybeSingle().then(function(res){
     if(res.error||!res.data||!S.ride||S.ride.id!==id)return;
     var r=res.data,cur=S.ride;
+    old=cur.status;                          /* another refresh may have moved the ride on while this one waited */
     /* the request has just gone to a driver: that driver's phone is told, in case the app there is not on screen */
     if(!isDriver()&&r.status==="requested"&&r.offered_to&&PUSH.offer!==r.id+r.offered_to){PUSH.offer=r.id+r.offered_to;pushTell("offer",r.id);}
     if(r.status===old){
@@ -3143,7 +3184,7 @@ function refreshRide(){
     }
     S.ride=r;S.sure=false;
     if(r.status==="cancelled"){
-      toast(t(isDriver()?"t.pcancel":r.noshow?"ns.p":"t.dcancel"));ping("cancelled");S.nsSure=false;
+      toast(t(r.cancelled_by==="admin"?"t.acancel":isDriver()?(r.cancelled_by==="passenger"?"t.pcancel":"t.cancelled"):r.noshow?"ns.p":r.cancelled_by==="driver"?"t.dcancel":"t.cancelled"));ping("cancelled");S.nsSure=false;
       S.ride=null;home();if(isDriver())loadOpen();
     }else if(r.status==="completed"&&S.desk){
       S.ride=null;toast(t("dk.fin",r.guest_name||""));loadCredit();home();
@@ -3534,7 +3575,7 @@ sheet.addEventListener("click",function onSheet(ev){
   }
   if(act==="promox"){S.promo=null;render();return;}
   if(act==="keep"){S.sure=false;render();return;}
-  if(act==="chat"){S.view="chat";S.unread=0;if(S.chat.length)S.chatSeen=Number(S.chat[S.chat.length-1].id);render();chatBottom();loadChat(true);return;}
+  if(act==="chat"){S.view="chat";S.unread=0;if(S.chat.length){S.chatSeen=Number(S.chat[S.chat.length-1].id);if(S.chatRide)chatSeenPut(S.chatRide,S.chatSeen);}render();chatBottom();loadChat(true);return;}
   if(act==="unchat"){picBig(null);home();return;}
   if(act==="sos"){S.sos=true;keepRender();return;}
   if(act==="sosx"){S.sos=false;keepRender();return;}
@@ -3643,7 +3684,7 @@ sheet.addEventListener("click",function onSheet(ev){
   }
   else if(act==="cancel"){
     /* a late cancel costs the passenger a fee: say so first, and cancel on the second tap */
-    if(!S.sure&&cancelFee(S.ride)>0){S.sure=true;render();return;}
+    if(!S.sure){S.sure=true;render();return;}
     S.sure=false;
     run(sb.rpc("cancel_ride",{p_ride_id:S.ride.id})).then(function(r){
       if(!r){refreshRide();return;}
@@ -3658,14 +3699,19 @@ sheet.addEventListener("click",function onSheet(ev){
   }
   else if(act==="bkx"){
     p=el.getAttribute("data-id");
+    /* a booking for later is cancelled on the second tap, and only taken off the list once the server agreed */
+    if(S.bkSure!==p){S.bkSure=p;toast(t("bk.sure"));render();return;}
+    S.bkSure=null;
     run(sb.rpc("cancel_ride",{p_ride_id:p})).then(function(r){
-      if(r)toast(t("t.cancelled"));
+      if(!r){render();return;}
+      toast(t("t.cancelled"));
       S.booked=S.booked.filter(function(x){return x.id!==p;});render();loadFee();loadCredit();
     });
   }
   else if(act==="finish"){
     var id=S.last.id;
-    (S.rating||S.tip?run(sb.rpc("rate_ride",{p_ride_id:id,p_rating:S.rating||null,p_tip:S.tip})):Promise.resolve(true)).then(function(){
+    (S.rating||S.tip?run(sb.rpc("rate_ride",{p_ride_id:id,p_rating:S.rating||null,p_tip:S.tip})):Promise.resolve(true)).then(function(ok){
+      if(ok===null)return;
       S.from=null;S.to=null;S.last=null;home();toast(t("t.thanks"));loadFee();
     });
   }
@@ -3748,10 +3794,10 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="50c087f34bd6",upAt=0;
+var BUILD="399af5c85a8b",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
-  return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
+  return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="auth"||S.view==="plist"||S.view==="dlist");
 }
 /* first: the page has only just opened, so nothing can be lost by fetching it afresh, whatever is on screen */
 function updateCheck(soon,first){
@@ -3763,7 +3809,9 @@ function updateCheck(soon,first){
       if(!/^[0-9a-f]{12}$/.test(v)||v===BUILD||(!first&&!quietNow()))return;
       /* once per version only, should the new page somehow not arrive */
       try{if(sessionStorage.getItem("caocao-updated")===v)return;sessionStorage.setItem("caocao-updated",v);}catch(e){return;}
-      location.replace(location.pathname+"?v="+v);      /* the changed address makes the phone fetch the page afresh */
+      /* the changed address makes the phone fetch the page afresh; anything else in it (such as ?paid= after paying) stays */
+      var q="";try{var u=new URLSearchParams(location.search);u.set("v",v);q=u.toString();}catch(e){q="v="+v;}
+      location.replace(location.pathname+"?"+q);
     },function(){});
   }catch(e){}
 }
