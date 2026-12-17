@@ -6,14 +6,12 @@ self.addEventListener("activate", function (e) { e.waitUntil(self.clients.claim(
 self.addEventListener("push", function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = {}; }
-  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
-    /* with the app on screen it makes its own sound and shows the news itself: the notification stays quiet */
-    var inFront = list.some(function (c) { return c.visibilityState === "visible"; });
-    return self.registration.showNotification(d.title || "Caocao Car Team", {
-      body: d.body || "", tag: d.tag || "ride", renotify: !inFront, silent: inFront,
-      icon: "/icon-192.png", badge: "/icon-192.png", data: { url: d.url || "/" },
-      vibrate: inFront ? [] : d.ring ? [300, 150, 300, 150, 300] : [200], requireInteraction: !!d.ring && !inFront
-    });
+  /* Always with sound, also when the app seems to be on screen: a locked iPhone still reports the app as visible,
+     and a quiet notification there is one the driver never notices. */
+  e.waitUntil(self.registration.showNotification(d.title || "Caocao Car Team", {
+    body: d.body || "", tag: d.tag || "ride", renotify: true, silent: false,
+    icon: "/icon-192.png", badge: "/icon-192.png", data: { url: d.url || "/" },
+    vibrate: d.ring ? [300, 150, 300, 150, 300] : [200], requireInteraction: !!d.ring
   }));
 });
 self.addEventListener("notificationclick", function (e) {

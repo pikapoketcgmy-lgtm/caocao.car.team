@@ -2320,6 +2320,7 @@ function pushSetup(ask){
   return perm.then(function(p){
     if(p!=="granted")return false;
     return navigator.serviceWorker.register("/sw.js").then(function(){return navigator.serviceWorker.ready;}).then(function(reg){
+      try{if(reg.update&&!PUSH.fresh){PUSH.fresh=true;reg.update();}}catch(e){}       /* pick up a newer notification worker */
       return reg.pushManager.getSubscription().then(function(sub){
         return sub||pushKey().then(function(k){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(k)});});
       });
@@ -3748,7 +3749,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="fe12e4ca7de7",upAt=0;
+var BUILD="2e4581517cae",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
