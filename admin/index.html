@@ -165,42 +165,71 @@ function loginId(v){
 /* ---------- the money in a ride ---------- */
 function pct(r){var p=Number(r.company_percent);return isFinite(p)&&p>=0&&p<=100?p:(S.fares?Number(S.fares.company_percent):15);}
 function companyCut(r){return r2(Number(r.fare)*pct(r)/100);}
-function driverGets(r){return r2(Number(r.fare)-companyCut(r)+Number(r.tip||0));}
+/* toll, waiting fee and far-pickup fee: all of it the driver's, the company takes no share */
+function extras(r){return r2(Number(r.toll||0)+Number(r.wait_fee||0)+Number(r.far_fee||0));}
+function driverGets(r){return r2(Number(r.fare)-companyCut(r)+Number(r.tip||0)+extras(r));}
+/* Days and months are Malaysia's (UTC+8), whatever time zone the computer itself is set to. */
+var KL=8*3600000;
+function klNow(){return new Date(Date.now()+KL);}            /* read with getUTC…: the date and time in Malaysia */
+function klStart(y,m,d){return new Date(Date.UTC(y,m,d)-KL);}  /* midnight of that day in Malaysia */
 function since(){
-  var d=new Date();d.setHours(0,0,0,0);
-  if(S.period==="today")return d;
-  if(S.period==="week"){d.setDate(d.getDate()-6);return d;}
-  if(S.period==="month"){d.setDate(1);return d;}
+  var n=klNow(),y=n.getUTCFullYear(),m=n.getUTCMonth(),d=n.getUTCDate();
+  if(S.period==="today")return klStart(y,m,d);
+  if(S.period==="week")return klStart(y,m,d-6);
+  if(S.period==="month")return klStart(y,m,1);
   if(S.period==="dates")return dayOf(S.pfrom,false);
   return null;
 }
-/* the dates the owner chose: a day written as 2026-12-06, as the start or the very end of that day on this device */
+/* the dates the owner chose: a day written as 2026-12-06, as the start or the very end of that day in Malaysia */
 function dayOf(v,end){
   var m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(v||"");
   if(!m)return null;
-  return end?new Date(+m[1],+m[2]-1,+m[3],23,59,59,999):new Date(+m[1],+m[2]-1,+m[3]);
+  return end?new Date(Date.UTC(+m[1],+m[2]-1,+m[3],23,59,59,999)-KL):klStart(+m[1],+m[2]-1,+m[3]);
 }
 function until(){return S.period==="dates"?dayOf(S.pto,true):null;}
-function ymd(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
+function ymd(d){return d.getUTCFullYear()+"-"+("0"+(d.getUTCMonth()+1)).slice(-2)+"-"+("0"+d.getUTCDate()).slice(-2);}   /* d from klNow() */
 
 /* ---------- loading ---------- */
-function load(){
+/* Every row of a table, read 1000 at a time (the database never hands out more in one go), up to max rows.
+   make() builds the query afresh for each page. The answer says when max was reached and rows were left out. */
+var PAGE=1000;
+function allRows(make,max,plain){
+  var out=[];
+  function next(){
+    return make().range(out.length,out.length+PAGE-1).then(function(res){
+      /* the sort column is a guess for this table: if the database does not know it, read it unsorted as before */
+      if(res.error&&plain&&!out.length){make=plain;plain=null;return next();}
+      if(res.error)return {error:res.error,data:out};
+      var d=res.data||[];out=out.concat(d);
+      if(d.length<PAGE)return {data:out};
+      if(out.length>=max)return {data:out,capped:true};
+      return next();
+    });
+  }
+  return next();
+}
+var PARTS=["accounts","rides","prices","blocked numbers","money owed","promo codes","SOS alerts","driver positions","driver photos","driver answers","ride credit"];
+function load(auto){
   S.busy=true;
   return Promise.all([
     sb.rpc("admin_users"),
-    sb.from("rides").select("*").order("created_at",{ascending:false}).limit(2000),
+    allRows(function(){return sb.from("rides").select("*").order("created_at",{ascending:false}).order("id");},10000),
     sb.from("fares").select("*").eq("id",1).maybeSingle(),
     sb.rpc("admin_banned"),
     sb.rpc("admin_driver_money"),
     sb.rpc("admin_promos"),
     sb.from("sos_alerts").select("*").is("handled_at",null).order("created_at",{ascending:false}).limit(20),
-    sb.from("drivers").select("*").limit(1000),
-    sb.from("driver_docs").select("*").limit(5000),
+    allRows(function(){return sb.from("drivers").select("*").order("id");},5000),
+    allRows(function(){return sb.from("driver_docs").select("*").order("driver_id").order("kind");},10000),
     sb.rpc("admin_driver_offers"),
-    sb.from("credits").select("*").limit(20000)
+    allRows(function(){return sb.from("credits").select("*").order("id");},50000,function(){return sb.from("credits").select("*");})
   ]).then(function(res){
     S.busy=false;
-    for(var i=0;i<3;i++)if(res[i].error){S.msg={bad:true,text:errText(res[i].error)};}
+    var bad=[];
+    res.forEach(function(x,i){if(x&&x.error)bad.push(PARTS[i]);});
+    if(res[0].error||res[1].error||res[2].error)S.msg={bad:true,text:errText((res[0].error||res[1].error||res[2].error))};
+    else if(bad.length)S.msg={bad:true,text:"Could not load: "+bad.join(", ")+". The numbers below may be missing some of it. Reload the page to try again."};
+    S.capped=[];res.forEach(function(x,i){if(x&&x.capped)S.capped.push(PARTS[i]);});
     S.users=res[0].data||[];S.rides=res[1].data||[];S.fares=res[2].data||null;S.banned=res[3].error?[]:(res[3].data||[]);
     S.owed=res[4].error?[]:(res[4].data||[]);S.promos=res[5].error?[]:(res[5].data||[]);
     gotSos(res[6].error?[]:(res[6].data||[]));
@@ -216,11 +245,37 @@ function load(){
     S.users.forEach(function(u){u.offers=offers[u.id]||null;});
     S.users.forEach(function(u){var d=dmap[u.id];if(d){u.lat=d.lat;u.lng=d.lng;u.loc_at=d.loc_at;u.seen_at=d.seen_at;if(d.is_online!=null)u.is_online=d.is_online;}});
     S.users.forEach(function(u){var d=dmap[u.id];u.docs_status=d?d.docs_status:null;u.docs_note=d?d.docs_note:null;u.docs=docs[u.id]||{};});
-    render();
+    if(auto)renderSoft();else render();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
+function cappedHtml(){
+  return S.capped&&S.capped.length?'<p class="msg bad">Only the newest rows of '+esc(S.capped.join(", "))+' are loaded, so totals for older dates and "All time" are too low.</p>':"";
+}
 var reloadT=0;
-function reloadSoon(){clearTimeout(reloadT);reloadT=setTimeout(function(){if(S.user)load();},800);}
+function reloadSoon(){clearTimeout(reloadT);reloadT=setTimeout(function(){if(S.user)load(true);},800);}
+/* A ride's row changes every few seconds while its driver drives: only the driver's position. That needs no reload of
+   everything; the ride kept here takes the new position, and the map is drawn again if it is showing. */
+var MOVING=["driver_lat","driver_lng","driver_loc_at","driver_heading","driver_speed","driver_acc","updated_at"];
+function rideChanged(p){
+  var n=p&&p.new,cur=n&&p.eventType==="UPDATE"&&(S.rides||[]).filter(function(r){return r.id===n.id;})[0];
+  if(cur){
+    var other=Object.keys(n).some(function(k){return MOVING.indexOf(k)<0&&JSON.stringify(n[k])!==JSON.stringify(cur[k]);});
+    if(!other){
+      MOVING.forEach(function(k){if(k in n)cur[k]=n[k];});
+      if(S.tab==="map"&&typeof fleetDraw==="function")fleetDraw();
+      return;
+    }
+  }
+  reloadSoon();
+}
+/* A reload that the owner did not ask for waits while they are typing in a box, so what they typed is not wiped. */
+var typedAt=0;
+function typing(){
+  var a=document.activeElement;
+  if(a&&app.contains(a)&&a.id!=="q"&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return true;
+  return Date.now()-typedAt<90000;
+}
+function renderSoft(){if(typing()){S.later=true;return;}S.later=false;render();}
 
 /* ---------- screens ---------- */
 function viewLogin(){
@@ -241,17 +296,17 @@ function userName(id){var u=(S.users||[]).filter(function(x){return x.id===id;})
 function login(u){return u.phone||u.email||"—";}
 
 function viewMoney(){
-  if(!S.pfrom){var d0=new Date();S.pto=ymd(d0);d0.setDate(1);S.pfrom=ymd(d0);}
+  if(!S.pfrom){var d0=klNow();S.pto=ymd(d0);d0.setUTCDate(1);S.pfrom=ymd(d0);}
   var from=since(),to=until(),done=[],cancelled=0,h="";
   (S.rides||[]).forEach(function(r){
     var t=new Date(r.completed_at||r.created_at);
     if((from&&t<from)||(to&&t>to))return;
     if(r.status==="completed")done.push(r);else if(r.status==="cancelled")cancelled++;
   });
-  var fares=0,tips=0,company=0,drivers=0,by={},disc=0,paidOn=0,credUsed=0;
+  var fares=0,tips=0,company=0,drivers=0,by={},disc=0,paidOn=0,credUsed=0,extra=0;
   done.forEach(function(r){
     disc+=Number(r.discount||0);paidOn+=Number(r.paid_online||0);credUsed+=Number(r.credit_used||0);
-    fares+=Number(r.fare);tips+=Number(r.tip||0);company+=companyCut(r);drivers+=driverGets(r);
+    fares+=Number(r.fare);tips+=Number(r.tip||0);extra+=extras(r);company+=companyCut(r);drivers+=driverGets(r);
     var k=r.driver_id||"gone",b=by[k]||(by[k]={name:r.driver_name||userName(r.driver_id)||"Deleted account",rides:0,fares:0,tips:0,company:0,gets:0,stars:0,rated:0});
     b.rides++;b.fares+=Number(r.fare);b.tips+=Number(r.tip||0);b.company+=companyCut(r);b.gets+=driverGets(r);
     if(r.rating){b.stars+=r.rating;b.rated++;}
@@ -260,8 +315,8 @@ function viewMoney(){
   if(S.period==="dates")h+='<div class="grid2" id="pdates"><label>From<input id="pfrom" type="date" value="'+esc(S.pfrom)+'" max="'+esc(S.pto)+'"></label><label>To<input id="pto" type="date" value="'+esc(S.pto)+'" min="'+esc(S.pfrom)+'"></label></div>';
   h+='<div class="cards">'+
     card("Completed rides",done.length)+card("Fares",rm(fares))+card("Company's share",rm(company))+
-    card("Tips (to drivers)",rm(tips))+card("Drivers earn",rm(drivers))+card("Promo discounts",rm(disc))+card("Paid online",rm(paidOn))+card("Paid with ride credit",rm(credUsed))+card("Cancelled",cancelled)+'</div>';
-  h+='<p class="muted small">Company\'s share = fare × the company percent at the time of booking. Drivers earn the rest of the fare plus all tips. Promo discounts are paid by the company, out of its share. Money paid online and ride credit go to the company, not the driver, so for those rides the company owes the driver their earnings (see "Commission owed by drivers" below, where it shows as "Company owes"). Counted by the day a ride finished.</p>';
+    card("Tips (to drivers)",rm(tips))+card("Tolls, waiting, far pickup",rm(extra))+card("Drivers earn",rm(drivers))+card("Promo discounts",rm(disc))+card("Paid online",rm(paidOn))+card("Paid with ride credit",rm(credUsed))+card("Cancelled",cancelled)+'</div>';
+  h+='<p class="muted small">Company\'s share = fare × the company percent at the time of booking. Drivers earn the rest of the fare plus all tips, tolls, waiting fees and far-pickup fees. Promo discounts are paid by the company, out of its share. Money paid online and ride credit go to the company, not the driver, so for those rides the company owes the driver their earnings (see "Commission owed by drivers" below, where it shows as "Company owes"). Counted by the day a ride finished, in Malaysia time.</p>'+cappedHtml();
   h+=viewOwed();
   h+='<h2>Per driver</h2>';
   var rows=Object.keys(by).map(function(k){return by[k];}).sort(function(a,b){return b.fares-a.fares;});
@@ -468,7 +523,7 @@ function viewDrivers(){
       '<div class="muted small">'+esc(login(u))+' · '+(counts[u.id]||0)+' rides done · joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div>'+
       offersHtml(u)+
       (u.docs_status==="rejected"&&u.docs_note?'<div class="muted small">Rejected: '+esc(u.docs_note)+'</div>':'')+docsHtml(u)+'</div>'+
-      '<div class="btns">'+(u.approved?'':'<button class="btn" type="button" data-do="approve:'+u.id+'"'+(S.busy?" disabled":"")+'>Approve</button>')+
+      '<div class="btns">'+(u.approved?'':'<button class="btn'+(S.sure==="approve:"+u.id?" sure":"")+'" type="button" data-do="approve:'+u.id+'"'+(S.busy?" disabled":"")+'>'+(S.sure==="approve:"+u.id?"Tap again to approve":"Approve")+'</button>')+
       (u.is_admin||u.id===S.user.id?'':sureBtn("reset:"+u.id,"Reset password","Tap again to reset")+delBtns(u.id,"Delete driver"))+'</div></div>';
   });
   return h+'</div><p class="muted small">Car type: Standard drivers get Standard rides only. 6-seater and Premium drivers get their own kind of ride and Standard rides. Passengers can book 6-seater or Premium only while an approved driver has that kind of car.</p>'+
@@ -560,6 +615,7 @@ function example(f){
 
 function render(){
   var a=document.activeElement,keep=a&&a.id==="q"?{s:a.selectionStart}:null;
+  S.later=false;typedAt=0;
   outBtn.hidden=!S.user;whoEl.textContent=S.user?(S.me||""):"";
   if(!S.user){app.innerHTML=viewLogin();return;}
   if(S.notAdmin){app.innerHTML='<h1>Not an admin</h1><p class="msg bad">This account is not an admin of Caocao Car Team. Log out and log in with the company\'s admin account.</p>';return;}
@@ -692,7 +748,7 @@ function act(key){
     return;
   }
   if(what==="photos"){var pu=(S.users||[]).filter(function(x){return x.id===id;})[0];if(pu)showPhotos(pu);return;}
-  if(what!=="approve"&&what!=="ban"&&what!=="promoon"&&what!=="promooff"&&S.sure!==key){S.sure=key;render();return;}   /* first tap only asks */
+  if(what!=="ban"&&what!=="promoon"&&what!=="promooff"&&S.sure!==key){S.sure=key;render();return;}   /* first tap only asks */
   S.sure=null;S.busy=true;S.msg=null;render();
   if(what==="cancel")call=sb.rpc("admin_cancel_ride",{p_id:id});
   else if(what==="approve")call=sb.rpc("admin_set_driver",{p_id:id,p_approved:true});
@@ -700,6 +756,10 @@ function act(key){
     /* a driver's photos go first: the account's own files are not removed with it */
     var du=(S.users||[]).filter(function(x){return x.id===id;})[0],files=du&&du.docs?Object.keys(du.docs).map(function(k){return du.docs[k];}):[];
     call=(files.length?sb.storage.from("driver-docs").remove(files):Promise.resolve({error:null})).then(function(r0){
+      if(r0&&r0.error)return r0;
+      /* and the selfie the driver took at login; there may be none, so a failure here does not stop the delete */
+      return sb.storage.from("driver-faces").remove([id+"/face.jpg"]).then(function(){return null;},function(){return null;});
+    }).then(function(r0){
       if(r0&&r0.error)return r0;
       return sb.rpc("admin_delete_user",{p_id:id,p_ban:what==="ban"});
     });
@@ -711,6 +771,7 @@ function act(key){
   else if(what==="promodel")call=sb.rpc("admin_delete_promo",{p_code:id});
   else if(what==="promoon"||what==="promooff"){
     var pr=(S.promos||[]).filter(function(x){return x.code===id;})[0];
+    if(!pr){S.busy=false;S.msg={bad:true,text:"That code is no longer in the list. It may have been changed on another device."};load();return;}
     call=sb.rpc("admin_save_promo",{p_code:pr.code,p_kind:pr.kind,p_value:pr.value,p_max_discount:pr.max_discount,p_max_uses:pr.max_uses,p_per_user:pr.per_user,p_expires_at:pr.expires_at,p_active:what==="promoon"});
   }
   call.then(function(res){
@@ -917,15 +978,18 @@ function start(user){
   sb.from("admins").select("user_id").eq("user_id",user.id).maybeSingle().then(function(res){
     if(res.error||!res.data){S.notAdmin=true;render();return;}
     load();
-    if(!channel)channel=sb.channel("admin-rides").on("postgres_changes",{event:"*",schema:"public",table:"rides"},reloadSoon).subscribe();
+    if(!channel)channel=sb.channel("admin-rides").on("postgres_changes",{event:"*",schema:"public",table:"rides"},rideChanged).subscribe();
     sb.channel("admin-sos").on("postgres_changes",{event:"*",schema:"public",table:"sos_alerts"},reloadSoon).subscribe();
-    setInterval(function(){if(!document.hidden)load();},60000);
+    setInterval(function(){if(!document.hidden)load(true);},60000);
+    /* what typing held back is shown once the box is left alone */
+    app.addEventListener("input",function(ev){if(ev.target&&ev.target.id!=="q")typedAt=Date.now();});
+    setInterval(function(){if(S.later&&!typing())renderSoft();},3000);
     /* an SOS must not wait a minute: look for new ones every 15 seconds, also with the page in the background */
     setInterval(function(){
       sb.from("sos_alerts").select("*").is("handled_at",null).order("created_at",{ascending:false}).limit(20).then(function(res){
         if(res.error||!res.data)return;
         var was=(S.sos||[]).map(function(a){return a.id;}).join();gotSos(res.data);
-        if(was!==res.data.map(function(a){return a.id;}).join())render();
+        if(was!==res.data.map(function(a){return a.id;}).join()){if(res.data.length>(was?was.split(",").length:0))render();else renderSoft();}
       },function(){});
     },15000);
   },function(e){S.msg={bad:true,text:errText(e)};render();});
