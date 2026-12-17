@@ -1,0 +1,18 @@
+name: Maps check
+on:
+  push:
+    branches: [pay-relay]
+    paths: ["check/maps.txt", "check/maps-test.js"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ask Google's map library for a route, as the website does
+        run: |
+          npm init -y >/dev/null && npm i playwright@1 >/dev/null 2>&1 && npx playwright install chromium >/dev/null 2>&1
+          date -u '+NOW %H:%M UTC'
+          node check/maps-test.js
