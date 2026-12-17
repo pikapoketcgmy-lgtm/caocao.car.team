@@ -65,3 +65,6 @@ jobs:
           echo "GKEY PLACES: $(curl -sS -m 30 -w ' [%{http_code}]' -X POST -H "$R" -H "X-Goog-Api-Key: $K" -H 'Content-Type: application/json' -d '{"input":"KLCC","includedRegionCodes":["my"]}' https://places.googleapis.com/v1/places:autocomplete | tr -d '\n' | cut -c1-220)"
           echo "GKEY GEOCODE: $(curl -sS -m 30 -w ' [%{http_code}]' -H "$R" "https://geocode.googleapis.com/v4/geocode/location/3.157900,101.711600?key=$K" | tr -d '\n' | cut -c1-220)"
           echo "GKEY MAPS JS: $(curl -sS -m 30 -o /dev/null -w '%{http_code} %{size_download}' -H "$R" "https://maps.googleapis.com/maps/api/js?key=$K&v=weekly&loading=async")"
+          echo "GKEY OTHER SITE: $(curl -sS -m 30 -w ' [%{http_code}]' -H 'Referer: https://some-other-site.example/' "https://geocode.googleapis.com/v4/geocode/location/3.157900,101.711600?key=$K" | tr -d '\n' | cut -c1-200)"
+          echo "GKEY NO SITE: $(curl -sS -m 30 -w ' [%{http_code}]' "https://geocode.googleapis.com/v4/geocode/location/3.157900,101.711600?key=$K" | tr -d '\n' | cut -c1-200)"
+          echo "GKEY WWW: $(curl -sS -m 30 -o /dev/null -w '%{http_code}' -H 'Referer: https://www.caocaocarteam.com/' "https://geocode.googleapis.com/v4/geocode/location/3.157900,101.711600?key=$K")"
