@@ -327,7 +327,7 @@ var FARE={start:2.5,km:0.95,min:0.25,least:5,xl:1.5,lux:2.1,company:15,cancelFee
    GMAPS_KEY: the Google Maps key. While it is empty, or if Google refuses it, the app uses the free
    OpenFreeMap map instead, without address search or road routes.
    HOME is where the map starts before the phone's GPS is known. */
-var GMAPS_KEY="AIzaSyDKoRTab70AKnKcahCJANDix7uiObhA_gU";   /* Google Maps key (demo key: for testing, about 100 uses a day per service) */
+var GMAPS_KEY="AIzaSyAIb9WuZN1e34vIifeoPTEGiSn0ldmN20Y";   /* Google Maps key of the company's own Google Cloud project (billing on; to be limited to this website in Google Cloud) */
 var MAP_STYLE="https://tiles.openfreemap.org/styles/dark";
 var MAP_STYLE_BACKUP="https://tiles.openfreemap.org/styles/positron";
 /* the map library is served from this site itself, and checked against a fingerprint before it runs */
@@ -3698,7 +3698,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="e5f74acbadc6",upAt=0;
+var BUILD="2f8885b4b392",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
