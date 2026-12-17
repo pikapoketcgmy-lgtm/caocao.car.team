@@ -800,6 +800,8 @@ var T={
   "e.online.min":["这趟车资太低，不能网上付款，请用现金。","This fare is too low for online payment. Please use cash."],
   "t.accepted":["司机已接单","A driver accepted your ride"],
   "t.pcancel":["乘客取消了订单","The passenger cancelled the ride"],
+  "gone.p":["从 {0} 出发的行程已被乘客取消，你不用再前往。你仍在线，可以接新订单。","The ride from {0} was cancelled by the passenger. You do not need to go there. You are still online for new requests."],
+  "gone.ok":["知道了","OK"],
   "t.dcancel":["司机取消了订单，请重新叫车","The driver cancelled. Please book again."],
   "t.cancelled":["已取消","Cancelled"],
   "t.thanks":["谢谢乘搭曹操车队","Thanks for riding with Caocao Car Team"],
@@ -823,7 +825,7 @@ var T={
   "pick.searching":["正在搜索…","Searching…"],
   "pick.noresult":["找不到相关地点","No places found"],
   "pick.searcherr":["暂时无法搜索。请改用“在地图上选”。","Search isn't working right now. Use \u201cChoose on the map\u201d instead."],
-  "plan.real":["{0} 公里 · 约 {1} 分钟（按行车路线）","{0} km · about {1} min (by road)"],
+  "plan.real":["{0} 公里 · 按目前路况约 {1} 分钟","{0} km · about {1} min with traffic now"],
   "plan.repriced":["价格刚刚调整过，这一趟的车资是 {0}。","Prices have just changed. This ride costs {0}."],
   "plan.moved":["你已经离开原来的上车点，已更新到你现在的位置。请再确认一次。","You have moved away from the pickup, so it now follows where you are. Please confirm again."],
   "e.gmaps":["Google 地图暂时用不了，已改用备用地图。","Google Maps isn't available right now, so the backup map is showing."],
@@ -985,7 +987,7 @@ function quote(){
   var a=S.from,b=S.to;
   if(!a||!b)return null;
   var rt=rideRoute(a,b,S.noToll&&tollRoute(a,b)===true);      /* the road route, when Google has given one */
-  if(rt)return {km:rt.km,min:rt.min,real:true};
+  if(rt)return {km:rt.km,min:rt.min,eta:rt.eta||rt.min,real:true};
   var d=km(a,b);
   return {km:d,min:Math.max(1,Math.round(d/28*60+3)),real:false};
 }
@@ -1331,14 +1333,19 @@ function routeFor(a,b,noToll){
     routes[k]=false;
     try{
       var ask={origin:{lat:a.lat,lng:a.lng},destination:{lat:b.lat,lng:b.lng},travelMode:"DRIVING",
-        routingPreference:"TRAFFIC_UNAWARE",fields:["distanceMeters","durationMillis","path"]};
+        routingPreference:"TRAFFIC_AWARE",fields:["distanceMeters","durationMillis","staticDurationMillis","path"]};
       if(noToll)ask.routeModifiers={avoidTolls:true};
       G.routes.Route.computeRoutes(ask).then(function(res){
         var r=res&&res.routes&&res.routes[0];
         if(!r||!(r.distanceMeters>0))return;
         var d=r.distanceMeters/1000;
         var line=(r.path||[]).map(function(p){return {lat:coord(p,"lat"),lng:coord(p,"lng")};}).filter(function(p){return isFinite(p.lat)&&isFinite(p.lng);});
-        routes[k]={km:d,min:r.durationMillis>0?Math.max(1,Math.round(r.durationMillis/60000)):Math.max(1,Math.round(d/28*60+3)),line:line};
+        /* two times for the route: "eta" with the traffic there is now, which is what the passenger is told;
+           "min" in ordinary traffic, which the fare is counted from, so a jam does not change the price */
+        var now=r.durationMillis>0?Math.max(1,Math.round(r.durationMillis/60000)):0,
+            usual=r.staticDurationMillis>0?Math.max(1,Math.round(r.staticDurationMillis/60000)):now;
+        if(!usual)usual=Math.max(1,Math.round(d/28*60+3));
+        routes[k]={km:d,min:usual,eta:now||usual,line:line};
         if(S.view==="plan"){render();mapSync(true);}else mapSync(false);
       },function(){});
     }catch(e){}
@@ -1852,9 +1859,9 @@ function viewPlan(){
     var tr=FARE.tollMax>0?tollRoute(a,b):null,rf,rn;
     if(tr===true){
       rf=routeFor(a,b);rn=routeFor(a,b,true);
-      h+='<div class="seg wide"><button type="button" data-act="tollway" data-v="yes" aria-pressed="'+!S.noToll+'">'+t("tr.fast",rf.min)+'</button><button type="button" data-act="tollway" data-v="no" aria-pressed="'+!!S.noToll+'">'+t("tr.free",rn.min)+'</button></div>';
+      h+='<div class="seg wide"><button type="button" data-act="tollway" data-v="yes" aria-pressed="'+!S.noToll+'">'+t("tr.fast",rf.eta||rf.min)+'</button><button type="button" data-act="tollway" data-v="no" aria-pressed="'+!!S.noToll+'">'+t("tr.free",rn.eta||rn.min)+'</button></div>';
     }
-    h+='<p class="sub">'+t(q.real?"plan.real":"plan.est",q.km.toFixed(1),q.min)+'</p><div class="vehs">';
+    h+='<p class="sub">'+t(q.real?"plan.real":"plan.est",q.km.toFixed(1),q.real?q.eta:q.min)+'</p><div class="vehs">';
     if(!canBook(S.veh))S.veh="std";
     /* paying online comes first and is the choice to begin with, wherever the company has it switched on */
     if(!S.payPicked)S.pay=FARE.online&&!S.desk?"online":"cash";
@@ -2801,6 +2808,7 @@ function dHomeBody(){
   h+='<button class="power on" type="button" data-act="offline" aria-label="'+esc(t("d.off"))+'"><span class="knob">'+POWER+'</span><span><b>'+t("dh.on")+'</b><small>'+t("dh.on.s")+'</small></span></button>';
   h+=gpsNote();
   if(alertsOff())h+='<p class="sub warn">'+t("n.off")+'</p>';
+  if(S.gone&&Date.now()-S.gone.at<600000)h+='<div class="sosbox" id="gonebox"><b>\u274c '+t("t.pcancel")+'</b><span class="sub">'+t("gone.p",esc(S.gone.from||""))+'</span><button class="btn ghost" type="button" data-act="goneok">'+t("gone.ok")+'</button></div>';
   h+=appCard()+faceCard()+pushCard();
   var tail=pollOld?'':'<p class="sub">'+t("o.rule",S.offerSecs||20)+(S.rate&&S.rate.offers?' '+t("o.rate",S.rate.accepted,S.rate.offers)+'.':'')+'</p>';
   if(!S.open.length)return h+'<p class="sub"><span class="on-dot"></span>'+t("d.wait")+' · '+t("d.none")+'</p>'+dMoney()+tail;
@@ -3120,6 +3128,7 @@ function refreshRide(){
     S.ride=r;S.sure=false;
     if(r.status==="cancelled"){
       toast(t(isDriver()?"t.pcancel":r.noshow?"ns.p":"t.dcancel"));ping("cancelled");S.nsSure=false;
+      if(isDriver())S.gone={at:Date.now(),from:pickName(r)};
       S.ride=null;home();if(isDriver())loadOpen();
     }else if(r.status==="completed"&&S.desk){
       S.ride=null;toast(t("dk.fin",r.guest_name||""));loadCredit();home();
@@ -3450,6 +3459,7 @@ sheet.addEventListener("click",function(ev){
   if(act==="gps"){clearWatch();startGps();keepRender();return;}
   if(act==="locfix"){try{NATIVE.openAppSettings();}catch(e){}return;}
   if(act==="veh"){S.veh=el.getAttribute("data-v");keepRender();return;}
+  if(act==="goneok"){S.gone=null;keepRender();return;}
   if(act==="pic"){picPick(sendPic);return;}
   if(act==="face"){picPick(sendFace);return;}
   if(act==="facebig"){picBig(el.getAttribute("data-u"));return;}
@@ -3698,7 +3708,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="2f8885b4b392",upAt=0;
+var BUILD="f2f053609e2d",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
