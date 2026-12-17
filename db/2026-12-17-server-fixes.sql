@@ -35,7 +35,7 @@ $$;
 revoke all on function public.driver_near_pickup(public.rides) from public, anon, authenticated;
 
 create or replace function public.arrived_needs_pickup()
-returns trigger language plpgsql set search_path to 'public' as $$
+returns trigger language plpgsql security definer set search_path to 'public' as $$
 begin
   if old.status = 'accepted' and new.status = 'arrived' and not public.driver_near_pickup(new) then
     raise exception 'NOT_AT_PICKUP';
@@ -97,6 +97,7 @@ end $$;
 -- 6. An approved driver could change the car and plate the passenger sees, with no new check.
 --    Fix: drivers cannot change them themselves (the app never does); the admin changes them.
 revoke update (car_model, plate) on public.drivers from authenticated;
+-- check afterwards (should say false): select has_column_privilege('authenticated','public.drivers','plate','UPDATE');
 
 -- 7. When a ride is cancelled after the trip started, the far-pickup, waiting and toll amounts
 --    already taken from ride credit were not given back.

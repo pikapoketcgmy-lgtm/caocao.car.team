@@ -360,6 +360,7 @@ var T={
   "nav.back":["返回","Back"],
   "app.loading":["正在连接…","Connecting…"],
   "app.retry":["网络不稳，正在重新连接…","Weak connection. Trying again…"],
+  "app.out":["登出","Log out"],
   "app.nolib.h":["无法连接","Can't connect"],
   "app.nolib.p":["应用程序载入不完整。请检查网络后重新打开这个页面。","The app didn't load fully. Check your internet connection and open this page again."],
 
@@ -1796,7 +1797,10 @@ function gpsNote(){
 }
 
 /* ---------- Views: sign in ---------- */
-function viewLoading(){return '<div class="center"><div class="pulse"></div><p class="sub">'+t(S.loadTries?"app.retry":"app.loading")+'</p></div>';}
+function viewLoading(){
+  return '<div class="center"><div class="pulse"></div><p class="sub">'+t(S.loadStuck?"e.any":S.loadTries?"app.retry":"app.loading")+'</p></div>'+
+    (S.user&&S.loadTries>=3?'<button class="btn ghost" type="button" data-act="logout">'+t("app.out")+'</button>':'');
+}
 function viewNoLib(){return '<h2>'+t("app.nolib.h")+'</h2><p class="sub">'+t("app.nolib.p")+'</p>';}
 function msgHtml(){
   if(!S.msg)return "";
@@ -2276,17 +2280,20 @@ function rideTools(r){
   return h;
 }
 /* An SOS that did not reach the company is sent again every 5 seconds (for up to 3 minutes) and says so on screen. */
-var sosTimer=null;
-function sendSos(tries){
+var sosTimer=null,sosGen=0;
+function sendSos(tries,gen){
   var r=S.ride;if(!r)return;
   tries=tries||0;clearTimeout(sosTimer);
+  if(!tries)gen=++sosGen;                  /* a new tap replaces any retrying that was going on */
   function again(e){
+    if(gen!==sosGen)return;
     if(tries>=36||!S.ride||S.ride.id!==r.id){S.sosWait=false;keepRender();toast(errText(e));return;}
     if(!S.sosWait){S.sosWait=true;keepRender();}
-    sosTimer=setTimeout(function(){sendSos(tries+1);},5000);
+    sosTimer=setTimeout(function(){sendSos(tries+1,gen);},5000);
   }
   sb.rpc("sos",{p_ride_id:r.id,p_lat:S.me?S.me.lat:null,p_lng:S.me?S.me.lng:null}).then(function(res){
     /* the database itself said no (a real error code): trying again will not help */
+    if(gen!==sosGen)return;
     if(res&&res.error&&/^[0-9A-Z]{5}$/.test(res.error.code||"")){S.sosWait=false;keepRender();toast(errText(res.error));return;}
     if(res&&res.error){again(res.error);return;}
     S.sosWait=false;keepRender();toast(t("safe.sent"));
@@ -2775,11 +2782,11 @@ function viewPRide(){
     var bx=S.payType==="fpx",bLow=bx&&due(r)<FPX_MIN;
     return h+'</div>'+(bLow?'<p class="warn">'+t("op.fpxmin",rm(FPX_MIN))+'</p>':bx?bankHtml():'')+'<p class="sub">'+t("op.p")+'</p>'+
       '<button class="btn" type="button" data-act="paynow"'+(S.paying||bLow||(bx&&!S.bank)?" disabled":"")+'>'+(S.paying?t("op.wait"):t("op.now",rm(due(r))))+'</button>'+
-      (S.sure&&!S.paying?cancelSure(r,"c.free"):'<button class="btn danger" type="button" data-act="cancel"'+(S.paying?" disabled":"")+'>'+t("op.cancel")+'</button>');
+      (S.sure===r.id&&!S.paying?cancelSure(r,"c.free"):'<button class="btn danger" type="button" data-act="cancel"'+(S.paying?" disabled":"")+'>'+t("op.cancel")+'</button>');
   }
   if(r.status==="requested"){
     return h+pushCard()+'<div class="center"><div class="pulse"></div><h2>'+t("ride.search")+'</h2><p class="sub">'+esc(pickName(r))+' → '+esc(destName(r))+' · '+rm(S.desk?Number(r.credit_used):due(r))+'</p></div>'+
-           (S.sure?cancelSure(r,"c.free"):'<button class="btn danger" type="button" data-act="cancel">'+t("ride.cancelreq")+'</button>');
+           (S.sure===r.id?cancelSure(r,"c.free"):'<button class="btn danger" type="button" data-act="cancel">'+t("ride.cancelreq")+'</button>');
   }
   if(r.status==="accepted")h+=pushCard();
   var st=r.status==="accepted"?["ride.coming",""]:r.status==="arrived"?["ride.here"," good"]:["ride.ontrip"," good"];
@@ -2794,7 +2801,7 @@ function viewPRide(){
   h+=rideTools(r);
   h+='<div><div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div><div class="kv"><span>'+t("ride.pay")+'</span><span>'+payName(r.payment_method)+'</span></div>'+priceLines(r)+'</div>';
   if(r.status!=="in_trip"){
-    if(S.sure)h+=cancelSure(r,"c.free");
+    if(S.sure===r.id)h+=cancelSure(r,"c.free");
     else h+='<button class="btn danger" type="button" data-act="cancel">'+t("ride.cancel")+'</button>';
   }
   return h;
@@ -2991,7 +2998,7 @@ function viewDJob(){
   else if(FARE.tollMax>0&&r.toll_ok===true&&r.status!=="in_trip")h+='<p class="sub">'+t("tr.d.yes")+'</p>';
   if(r.status==="in_trip"&&FARE.tollMax>0&&r.toll_ok!==false)h+='<input class="inl" id="f_toll" type="number" inputmode="decimal" min="0" max="'+FARE.tollMax+'" step="0.01" placeholder="'+esc(t("toll.in"))+'" aria-label="'+esc(t("toll.in"))+'" value="'+(S.toll||"")+'">';
   h+='<button class="btn" type="button" data-act="advance">'+t(btn)+'</button>';
-  if(r.status!=="in_trip")h+=S.sure?cancelSure(r,"c.driver"):'<button class="btn danger" type="button" data-act="cancel">'+t("d.cancel")+'</button>';
+  if(r.status!=="in_trip")h+=S.sure===r.id?cancelSure(r,"c.driver"):'<button class="btn danger" type="button" data-act="cancel">'+t("d.cancel")+'</button>';
   return h;
 }
 /* The toll the driver has typed for the ride in progress (0 when the box is empty or holds nonsense). */
@@ -3113,7 +3120,7 @@ function afterLogin(user,fresh){
       var col=p.role==="driver"?"driver_id":"passenger_id";
       return must(sb.from("rides").select("*").eq(col,user.id).in("status",ACTIVE).order("created_at",{ascending:false}).limit(p.role==="driver"?1:S.desk?30:6));
     }).then(function(rows){
-      S.loadTries=0;
+      S.loadTries=0;S.loadStuck=false;
       rows=rows||[];
       /* a passenger's rides booked for later wait on the side until their time comes */
       if(p.role!=="driver"){S.booked=rows.filter(isBooked);rows=rows.filter(function(x){return !isBooked(x);});S.booked=S.booked.concat(rows.slice(1));}
@@ -3126,10 +3133,13 @@ function afterLogin(user,fresh){
       if(pushState()==="granted")pushSetup(false).then(function(ok){if(ok)keepRender();});
       if(isDriver()&&S.driver&&S.driver.is_online&&!S.ride)loadOpen();
     });
-  }).catch(function(){
-    /* could not reach the server: stay signed in, show "trying again" and retry, a little slower each time */
+  }).catch(function(e){
+    /* could not reach the server: stay signed in, show "trying again" and retry, a little slower each time
+       (a refusal from the database itself is not retried: a log-out button shows instead) */
     if(S.user!==user||S.ready)return;
-    S.loadTries=(S.loadTries||0)+1;S.view="loading";render();
+    S.loadTries=(S.loadTries||0)+1;S.view="loading";
+    if(e&&/^[0-9A-Z]{5}$|^PGRST/.test(e.code||"")){S.loadTries=Math.max(S.loadTries,3);S.loadStuck=true;render();return;}
+    render();
     setTimeout(function(){if(S.user===user&&!S.ready)afterLogin(user,false);},Math.min(15000,2000*S.loadTries));
   });
 }
@@ -3147,7 +3157,7 @@ function toLogin(){
   faresAt=0;
   S.user=null;S.profile=null;S.driver=null;S.ride=null;S.ready=false;S.last=null;S.from=null;S.to=null;S.pin=null;
   S.open=[];S.openKey="";S.msg=null;S.authMode="login";S.view="auth";S.gq="";S.gres=null;S.gbusy=false;S.gerr=false;
-  clearTimeout(sosTimer);S.bkSure=null;S.sosWait=false;S.loadTries=0;
+  clearTimeout(sosTimer);S.bkSure=null;S.sosWait=false;S.loadTries=0;S.loadStuck=false;sosGen++;
   S.promo=null;S.later=false;S.whenVal="";S.booked=[];S.feeOwed=0;S.sure=false;S.stmt=null;S.chat=[];S.unread=0;S.sos=false;S.rec=null;
   S.docs={};S.docUp=null;S.recent=[];S.rate=null;S.credit=0;S.paying=false;S.payUrl=null;S.payFor=null;
   S.desk=false;S.gname="";S.gphone="";S.topWait=0;S.payPicked=false;
@@ -3684,7 +3694,7 @@ sheet.addEventListener("click",function onSheet(ev){
   }
   else if(act==="cancel"){
     /* a late cancel costs the passenger a fee: say so first, and cancel on the second tap */
-    if(!S.sure){S.sure=true;render();return;}
+    if(S.sure!==S.ride.id){S.sure=S.ride.id;render();return;}
     S.sure=false;
     run(sb.rpc("cancel_ride",{p_ride_id:S.ride.id})).then(function(r){
       if(!r){refreshRide();return;}
@@ -3700,7 +3710,7 @@ sheet.addEventListener("click",function onSheet(ev){
   else if(act==="bkx"){
     p=el.getAttribute("data-id");
     /* a booking for later is cancelled on the second tap, and only taken off the list once the server agreed */
-    if(S.bkSure!==p){S.bkSure=p;toast(t("bk.sure"));render();return;}
+    if(S.bkSure!==p){S.bkSure=p;toast(t("bk.sure"));render();setTimeout(function(){if(S.bkSure===p){S.bkSure=null;render();}},6000);return;}
     S.bkSure=null;
     run(sb.rpc("cancel_ride",{p_ride_id:p})).then(function(r){
       if(!r){render();return;}
@@ -3710,7 +3720,11 @@ sheet.addEventListener("click",function onSheet(ev){
   }
   else if(act==="finish"){
     var id=S.last.id;
-    (S.rating||S.tip?run(sb.rpc("rate_ride",{p_ride_id:id,p_rating:S.rating||null,p_tip:S.tip})):Promise.resolve(true)).then(function(ok){
+    (S.rating||S.tip?Promise.resolve(sb.rpc("rate_ride",{p_ride_id:id,p_rating:S.rating||null,p_tip:S.tip})).then(function(res){
+      /* only a lost connection keeps the screen up to try again; a refusal from the server (already rated) moves on */
+      if(res&&res.error&&!/^[0-9A-Z]{5}$/.test(res.error.code||"")){toast(errText(res.error));return null;}
+      return true;
+    },function(e){toast(errText(e));return null;}):Promise.resolve(true)).then(function(ok){
       if(ok===null)return;
       S.from=null;S.to=null;S.last=null;home();toast(t("t.thanks"));loadFee();
     });
