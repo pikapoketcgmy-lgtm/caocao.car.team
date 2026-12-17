@@ -3154,7 +3154,7 @@ function refreshRide(){
     if(res.error||!res.data||!S.ride||S.ride.id!==id)return;
     var r=res.data,cur=S.ride;
     /* the request has just gone to a driver: that driver's phone is told, in case the app there is not on screen */
-    if(!isDriver()&&r.status==="requested"&&r.offered_to&&PUSH.offer!==r.id+r.offered_to){PUSH.offer=r.id+r.offered_to;pushTell("offer",r.id);}
+    if(!isDriver()&&r.status==="requested"&&r.offered_to&&PUSH.offer!==r.id+r.offered_to+(r.offer_expires||"")){PUSH.offer=r.id+r.offered_to+(r.offer_expires||"");pushTell("offer",r.id);}
     if(r.status===old){
       /* same step of the ride: only follow the driver's position */
       if(r.driver_lat!==cur.driver_lat||r.driver_lng!==cur.driver_lng||r.driver_loc_at!==cur.driver_loc_at){
@@ -3748,7 +3748,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="7ba1fc307b55",upAt=0;
+var BUILD="fe12e4ca7de7",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
