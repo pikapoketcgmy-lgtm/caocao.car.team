@@ -1526,12 +1526,20 @@ function longLogin(s){
 }
 /* Keep the app's sharing in step with the ride on screen. Called often: each call also hands the app a fresh login.
    Gives back a promise that is done once the app has been told, or nothing when there was nothing to wait for. */
+var nativeHold=0,nativeHoldT=null;
 function nativeSync(){
   if(!NATIVE)return null;
   var r=S.ride,on=!!(sb&&S.user&&r&&isDriver()&&DRIVING.indexOf(r.status)>=0),n,id;
   if(!on){
     /* stop only once it is certain there is no ride, not while the page is still loading the driver's details */
     if(!(S.view==="auth"||(S.user&&S.profile&&S.ready)))return null;
+    /* the passenger cancelled while the app was out of sight: the app is left running a little longer, because it is
+       the app that tells the driver (it looks every 15 seconds); stopping it here would silence it */
+    if(nativeHold>Date.now()&&document.hidden&&S.user){
+      clearTimeout(nativeHoldT);nativeHoldT=setTimeout(nativeSync,nativeHold-Date.now()+200);
+      return null;
+    }
+    nativeHold=0;
     n=nativeRide?{running:true}:nativeStatus();
     if(n&&n.running){try{NATIVE.stopRide();}catch(e){}}
     nativeRide=null;
@@ -3128,7 +3136,7 @@ function refreshRide(){
     S.ride=r;S.sure=false;
     if(r.status==="cancelled"){
       toast(t(isDriver()?"t.pcancel":r.noshow?"ns.p":"t.dcancel"));ping("cancelled");S.nsSure=false;
-      if(isDriver())S.gone={at:Date.now(),from:pickName(r)};
+      if(isDriver()){S.gone={at:Date.now(),from:pickName(r)};if(NATIVE&&document.hidden)nativeHold=Date.now()+25000;}
       S.ride=null;home();if(isDriver())loadOpen();
     }else if(r.status==="completed"&&S.desk){
       S.ride=null;toast(t("dk.fin",r.guest_name||""));loadCredit();home();
@@ -3708,7 +3716,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="f2f053609e2d",upAt=0;
+var BUILD="5b8dd9755d67",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
