@@ -200,7 +200,10 @@ function allRows(make,max,plain){
       /* the sort column is a guess for this table: if the database does not know it, read it unsorted as before */
       if(res.error&&plain&&!out.length){make=plain;plain=null;return next();}
       if(res.error)return {error:res.error,data:out};
-      var d=res.data||[];out=out.concat(d);
+      var d=res.data||[];
+      /* a row added between two pages pushes the next page back by one: keep each row once */
+      if(out.length&&d.length&&d[0]&&d[0].id!=null){var seen={};out.forEach(function(x){if(x&&x.id!=null)seen[x.id]=1;});out=out.concat(d.filter(function(x){return !(x&&x.id!=null&&seen[x.id]);}));}
+      else out=out.concat(d);
       if(d.length<PAGE)return {data:out};
       if(out.length>=max)return {data:out,capped:true};
       return next();
@@ -232,7 +235,7 @@ function load(auto){
     S.capped=[];res.forEach(function(x,i){if(x&&x.capped)S.capped.push(PARTS[i]);});
     S.users=res[0].data||[];S.rides=res[1].data||[];S.fares=res[2].data||null;S.banned=res[3].error?[]:(res[3].data||[]);
     S.owed=res[4].error?[]:(res[4].data||[]);S.promos=res[5].error?[]:(res[5].data||[]);
-    gotSos(res[6].error?[]:(res[6].data||[]));
+    var newSos=gotSos(res[6].error?[]:(res[6].data||[]));
     /* each driver's photos and where the checking of them stands */
     var dmap={},docs={};
     (res[7].error?[]:(res[7].data||[])).forEach(function(d){dmap[d.id]=d;});
@@ -245,7 +248,7 @@ function load(auto){
     S.users.forEach(function(u){u.offers=offers[u.id]||null;});
     S.users.forEach(function(u){var d=dmap[u.id];if(d){u.lat=d.lat;u.lng=d.lng;u.loc_at=d.loc_at;u.seen_at=d.seen_at;if(d.is_online!=null)u.is_online=d.is_online;}});
     S.users.forEach(function(u){var d=dmap[u.id];u.docs_status=d?d.docs_status:null;u.docs_note=d?d.docs_note:null;u.docs=docs[u.id]||{};});
-    if(auto)renderSoft();else render();
+    if(auto&&!newSos)renderSoft();else render();   /* a new SOS is shown at once, typing or not */
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
 function cappedHtml(){
@@ -404,6 +407,7 @@ function gotSos(list){
   sosSeen={};list.forEach(function(a){sosSeen[a.id]=1;});
   S.sos=list;
   if(fresh)alarm();
+  return fresh;
   document.title=(list.length?"SOS ("+list.length+") · ":"")+"Admin · Caocao Car Team";
 }
 function alarm(){
@@ -988,8 +992,8 @@ function start(user){
     setInterval(function(){
       sb.from("sos_alerts").select("*").is("handled_at",null).order("created_at",{ascending:false}).limit(20).then(function(res){
         if(res.error||!res.data)return;
-        var was=(S.sos||[]).map(function(a){return a.id;}).join();gotSos(res.data);
-        if(was!==res.data.map(function(a){return a.id;}).join()){if(res.data.length>(was?was.split(",").length:0))render();else renderSoft();}
+        var was=(S.sos||[]).map(function(a){return a.id;}).join(),fresh=gotSos(res.data);
+        if(fresh)render();else if(was!==res.data.map(function(a){return a.id;}).join())renderSoft();
       },function(){});
     },15000);
   },function(e){S.msg={bad:true,text:errText(e)};render();});

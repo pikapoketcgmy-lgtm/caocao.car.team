@@ -1014,14 +1014,14 @@ function loadFares(force){
   var now=Date.now();
   if(!sb||!S.user||(!force&&now-faresAt<60000))return Promise.resolve(false);
   faresAt=now;
-  sb.rpc("vehicle_types_available").then(function(res){
+  var pv=sb.rpc("vehicle_types_available").then(function(res){
     var a=res&&!res.error&&Array.isArray(res.data)?res.data:null,before=String(AVAIL);
     if(!a)return;
     AVAIL=a;
     if(!canBook(S.veh))S.veh="std";
     if(String(AVAIL)!==before&&S.user&&S.view==="plan")keepRender();
   },function(){});
-  return sb.from("fares").select("*").eq("id",1).maybeSingle().then(function(res){
+  var pf=sb.from("fares").select("*").eq("id",1).maybeSingle().then(function(res){
     var f=res&&!res.error?res.data:null,n,k,changed=false;
     if(!f)return false;
     n={start:+f.start_fare,km:+f.per_km,min:+f.per_minute,least:+f.minimum_fare,xl:+f.six_seater_times,lux:+f.premium_times,company:+f.company_percent,
@@ -1037,6 +1037,8 @@ function loadFares(force){
     if(S.user&&S.profile&&(S.view==="plan"||S.view==="dhome"||S.view==="djob"||S.view==="ddone"||S.view==="dlist"))keepRender();
     return true;
   },function(){return false;});
+  /* answered once both are in: whether the prices changed */
+  return Promise.all([pv,pf]).then(function(x){return x[1];},function(){return false;});
 }
 /* ---------- The server's clock ----------
    A phone's own clock can be minutes out. Times that decide money (the free minutes before a cancel fee, the free
@@ -3603,17 +3605,19 @@ sheet.addEventListener("click",function onSheet(ev){
     if(S.promo)row.promo_code=S.promo.code;
     /* prices more than half a minute old are read again first: if the owner changed them, the passenger sees the
        new price and taps again, instead of finding out after booking */
-    if(Date.now()-faresAt>30000&&!S.repriceOk){
+    if(Date.now()-faresAt>30000&&!ev.recheck){
+      var v0=S.veh;
       S.busy=true;
       loadFares(true).then(function(ch){
         S.busy=false;
+        /* the car type chosen may have stopped being available meanwhile: show the screen again rather than book another */
+        if(S.veh!==v0){render();toast(t("plan.newprice",rm(estimate(quote()||q,veh(S.veh)))));return;}
         var q2=quote(),now2=q2?estimate(q2,veh(S.veh)):shown;
         if(ch&&Math.abs(now2-shown)>=0.005){render();toast(t("plan.newprice",rm(now2)));return;}
-        S.repriceOk=true;onSheet({target:el});
-      },function(){S.busy=false;S.repriceOk=true;onSheet({target:el});});
+        onSheet({target:el,recheck:1});
+      },function(){S.busy=false;onSheet({target:el,recheck:1});});
       return;
     }
-    S.repriceOk=false;
     if(S.desk){
       var gn=S.gname.replace(/\s+/g," ").trim(),gp=S.gphone.replace(/[^\d+]/g,"");
       if(gn.length<2||gp.length<7){toast(t("dk.need"));return;}
@@ -3729,14 +3733,15 @@ document.getElementById("locBtn").addEventListener("click",function(){
 });
 document.addEventListener("pointerdown",wakeAudio,true);
 document.addEventListener("keydown",wakeAudio,true);
+var gpsPaused=false;
 document.addEventListener("visibilitychange",function(){
   if(document.visibilityState==="visible"){
     keepAwake();tick();updateCheck(true);
-    if(S.user&&S.profile&&watchId===null&&S.gps!=="idle")startGps();
+    if(gpsPaused){gpsPaused=false;if(S.user&&S.profile&&watchId===null)startGps();}
   }
   /* a passenger with no ride going needs no position while the app is out of sight: saves the phone's battery.
      Drivers, and passengers on a ride, keep it. */
-  else if(S.user&&S.profile&&!isDriver()&&!S.ride&&!S.desk)clearWatch();
+  else if(S.user&&S.profile&&!isDriver()&&!S.ride&&!S.desk&&watchId!==null){clearWatch();gpsPaused=true;}
 });
 /* ---------- A newer version of this page ----------
    The page stays open for hours inside the apps and on home screens, and the phone keeps a copy of it for a while,
