@@ -525,6 +525,7 @@ var T={
   "done.rate":["给司机评分","Rate your driver"],
   "done.tip":["给司机小费","Add a tip for your driver"],
   "done.notip":["不给","No tip"],
+  "done.tiphand":["请把小费 {0} 用现金直接交给司机。","Please hand the tip of {0} to the driver in cash."],
   "done.ok":["完成","Done"],
   "list.none":["还没有完成的行程。","No rides yet."],
 
@@ -815,16 +816,17 @@ var T={
   "e.started":["行程已经开始，不能取消","The trip has started and can't be cancelled"],
   "e.update":["无法更新这张订单","This ride can't be updated"],
   "e.rate":["无法评分这趟行程","This ride can't be rated"],
-  "e.mail":["这个电邮收不到确认信。请在 Supabase 关闭 Confirm email，或改用你的 Supabase 账号电邮。","This email can't receive the confirmation message. Turn off Confirm email in Supabase, or use your Supabase account email."],
+  "e.mail":["这个电邮现在不能注册。请改用手机号码注册，或联系 support@caocaocarteam.com。","This email can't be used to sign up right now. Sign up with your phone number instead, or contact support@caocaocarteam.com."],
   "e.mailrate":["确认信发送太频繁，请过一小时再试","Too many confirmation emails. Try again in an hour."],
   "e.net":["连不上服务器。请检查网络；如果你是在聊天或文件预览里打开的，请改用浏览器打开。","Can't reach the server. Check your internet connection. If you opened this inside a chat or file preview, open it in a web browser instead."],
-  "e.locdb":["司机位置还不能分享：请先在 Supabase 运行最新的数据库更新。","Driver location can't be shared yet. Run the latest database update in Supabase first."],
+  "e.locdb":["暂时无法分享司机位置，请稍后再试。如果一直这样，请联系 support@caocaocarteam.com。","The driver's location can't be shared right now. Try again in a moment. If it keeps happening, contact support@caocaocarteam.com."],
   "pick.search":["搜索地点或地址","Search for a place or address"],
   "pick.searching":["正在搜索…","Searching…"],
   "pick.noresult":["找不到相关地点","No places found"],
   "pick.searcherr":["暂时无法搜索。请改用“在地图上选”。","Search isn't working right now. Use \u201cChoose on the map\u201d instead."],
   "plan.real":["{0} 公里 · 约 {1} 分钟（按行车路线）","{0} km · about {1} min (by road)"],
   "plan.repriced":["价格刚刚调整过，这一趟的车资是 {0}。","Prices have just changed. This ride costs {0}."],
+  "plan.newprice":["价格刚刚调整过，现在是 {0}。确认后请再按一次叫车。","Prices have just changed. It's now {0}. Check it and tap again to book."],
   "plan.moved":["你已经离开原来的上车点，已更新到你现在的位置。请再确认一次。","You have moved away from the pickup, so it now follows where you are. Please confirm again."],
   "e.gmaps":["Google 地图暂时用不了，已改用备用地图。","Google Maps isn't available right now, so the backup map is showing."],
   "e.any":["出错了，请再试一次","Something went wrong. Please try again."]
@@ -921,7 +923,7 @@ function due(r){return Math.max(0,r2(Number(r.fare)-Number(r.discount||0)+Number
    From the moment the driver says they have arrived: some minutes free, then a fee for each whole minute, all of it
    the driver's. The database works out the real amount when the trip starts; what is shown meanwhile is this
    phone's own count of the same rule. */
-function waitSecs(r){var a=r&&r.arrived_at?Date.parse(r.arrived_at):NaN;return isFinite(a)?Math.max(0,Math.floor((Date.now()-a)/1000)):null;}
+function waitSecs(r){var a=r&&r.arrived_at?Date.parse(r.arrived_at):NaN;return isFinite(a)?Math.max(0,Math.floor((srvNow()-a)/1000)):null;}
 function waitSoFar(r){
   var n=waitSecs(r);
   if(n===null||!(FARE.waitPer>0))return 0;
@@ -938,13 +940,13 @@ function waitText(r){
 /* how long until the driver may end the ride because the passenger did not come: seconds, 0 when it is time, null when unknown */
 function noshowLeft(r){var n=waitSecs(r);return n===null?null:Math.max(0,FARE.noshowMin*60-n);}
 /* A ride booked for later that is not being offered to drivers yet (that starts 15 minutes before its time). */
-function isBooked(r){return !!(r&&r.status==="requested"&&r.scheduled_for&&new Date(r.scheduled_for).getTime()-Date.now()>15*60000);}
+function isBooked(r){return !!(r&&r.status==="requested"&&r.scheduled_for&&new Date(r.scheduled_for).getTime()-srvNow()>15*60000);}
 /* The fee a passenger would pay for cancelling this ride right now; 0 when cancelling is free. */
 function cancelFee(r){
   if(isDriver()||!r||(r.status!=="accepted"&&r.status!=="arrived"))return 0;
   /* the driver is at the pickup: what the driver has earned by coming (from far away, and by waiting) is owed too */
   if(r.status==="arrived")return r2(FARE.cancelFee+Number(r.far_fee||0)+waitSoFar(r));
-  return r.accepted_at&&Date.now()-new Date(r.accepted_at).getTime()>FARE.cancelFree*60000?FARE.cancelFee:0;
+  return r.accepted_at&&srvNow()-new Date(r.accepted_at).getTime()>FARE.cancelFree*60000?FARE.cancelFee:0;
 }
 /* Hand something to the phone's own share sheet; where there is none (inside the Android app), to WhatsApp. */
 function shareOut(text,url){
@@ -1010,7 +1012,7 @@ var faresAt=0;
 /* Read the owner's prices. Quietly keeps what it has when the table is not there or cannot be read. */
 function loadFares(force){
   var now=Date.now();
-  if(!sb||!S.user||(!force&&now-faresAt<60000))return;
+  if(!sb||!S.user||(!force&&now-faresAt<60000))return Promise.resolve(false);
   faresAt=now;
   sb.rpc("vehicle_types_available").then(function(res){
     var a=res&&!res.error&&Array.isArray(res.data)?res.data:null,before=String(AVAIL);
@@ -1019,9 +1021,9 @@ function loadFares(force){
     if(!canBook(S.veh))S.veh="std";
     if(String(AVAIL)!==before&&S.user&&S.view==="plan")keepRender();
   },function(){});
-  sb.from("fares").select("*").eq("id",1).maybeSingle().then(function(res){
+  return sb.from("fares").select("*").eq("id",1).maybeSingle().then(function(res){
     var f=res&&!res.error?res.data:null,n,k,changed=false;
-    if(!f)return;
+    if(!f)return false;
     n={start:+f.start_fare,km:+f.per_km,min:+f.per_minute,least:+f.minimum_fare,xl:+f.six_seater_times,lux:+f.premium_times,company:+f.company_percent,
        cancelFee:f.cancel_fee!=null?+f.cancel_fee:FARE.cancelFee,cancelFree:f.cancel_free_min!=null?+f.cancel_free_min:FARE.cancelFree,
        online:f.online_pay===true,onlineMin:f.online_min!=null?+f.online_min:10,tollMax:f.toll_max!=null?+f.toll_max:0,
@@ -1029,11 +1031,26 @@ function loadFares(force){
        peakOn:f.peak_on===true,peakTimes:f.peak_times!=null?+f.peak_times:1,peakDays:f.peak_days||"",
        peakA1:String(f.peak_a_from||"").slice(0,5),peakA2:String(f.peak_a_to||"").slice(0,5),peakB1:String(f.peak_b_from||"").slice(0,5),peakB2:String(f.peak_b_to||"").slice(0,5),
        farFree:f.far_free_km!=null?+f.far_free_km:5,farPer:f.far_per_km!=null?+f.far_per_km:0,farMax:f.far_max_km!=null?+f.far_max_km:75};
-    for(k in n){if(typeof n[k]==="number"&&(!isFinite(n[k])||n[k]<0))return;if(n[k]!==FARE[k])changed=true;}
-    if(!changed||n.xl<=0||n.lux<=0)return;
+    for(k in n){if(typeof n[k]==="number"&&(!isFinite(n[k])||n[k]<0))return false;if(n[k]!==FARE[k])changed=true;}
+    if(!changed||n.xl<=0||n.lux<=0)return false;
     FARE=n;VEHS[1].mult=n.xl;VEHS[2].mult=n.lux;
     if(S.user&&S.profile&&(S.view==="plan"||S.view==="dhome"||S.view==="djob"||S.view==="ddone"||S.view==="dlist"))keepRender();
-  },function(){});
+    return true;
+  },function(){return false;});
+}
+/* ---------- The server's clock ----------
+   A phone's own clock can be minutes out. Times that decide money (the free minutes before a cancel fee, the free
+   minutes of waiting, the 15 minutes to pay online) are counted on the server's clock: how far this phone is off is
+   learnt from a time the server wrote while this phone waited for its answer. */
+var SKEW=0;
+try{SKEW=Number(localStorage.getItem("caocao-skew"))||0;}catch(e){}
+function srvNow(){return Date.now()+SKEW;}
+function heardAt(ts,sent){
+  var s=Date.parse(ts||""),got=Date.now();
+  if(!isFinite(s)||!sent||got-sent>8000)return;            /* a slow answer says too little about the clock */
+  var k=Math.round(s-(sent+got)/2);
+  SKEW=Math.abs(k)>2000?k:0;
+  try{localStorage.setItem("caocao-skew",String(SKEW));}catch(e){}
 }
 
 /* ---------- Small helpers ---------- */
@@ -1071,7 +1088,11 @@ function errText(e){
   if(/fetch|network|load failed/i.test(m))return t("e.net");
   if(/captcha/i.test(m))return t("m.human");
   if(/password/i.test(m)&&/6|short|least/i.test(m))return t("m.short");
-  return m||t("e.any");   /* anything unexpected is shown as the server wrote it */
+  /* a plain sentence from the database is shown as it is; a technical one (a database or network error) is not,
+     because it means nothing to a passenger or driver: it goes to the console for whoever looks into it */
+  if(m&&!/violat|relation|column|function|schema|syntax|permission denied|JWT|PGRST|duplicate key|null value|constraint|operator|undefined|TypeError|\bsql\b|\[object|[{}<>]|_[a-z]+_/i.test(m)&&m.length<160)return m;
+  if(m)try{console.warn("server error:",m);}catch(x){}
+  return t("e.any");
 }
 /* Run one database call; returns the data, or null after showing the error. */
 function run(promise){
@@ -2380,7 +2401,7 @@ function payTick(){
   var r=S.ride,id;
   if(!r||r.status!=="unpaid"||isDriver()||S.busy)return;
   id=r.id;
-  if(Date.now()-new Date(r.created_at).getTime()>15*60000){
+  if(srvNow()-new Date(r.created_at).getTime()>15*60000){
     S.busy=true;
     sb.rpc("cancel_ride",{p_ride_id:id}).then(function(){S.busy=false;if(S.ride&&S.ride.id===id){S.ride=null;S.payUrl=null;toast(t("op.late"));home();loadCredit();}},function(){S.busy=false;});
     return;
@@ -2753,7 +2774,8 @@ function viewPDone(){
   for(var i=1;i<=5;i++)h+='<button type="button" data-act="star" data-s="'+i+'" aria-pressed="'+(i<=S.rating)+'" aria-label="'+esc(i===1?t("u.star1"):t("u.stars",i))+'">★</button>';
   h+='</div><p class="sub center">'+t("done.tip")+'</p><div class="tips">';
   [0,2,5,10].forEach(function(x){h+='<button class="chip" type="button" data-act="tip" data-t="'+x+'" aria-pressed="'+(S.tip===x)+'">'+(x?'RM '+x:t("done.notip"))+'</button>';});
-  h+='</div><button class="btn" type="button" data-act="finish">'+t("done.ok")+'</button>';
+  /* the tip is not charged anywhere: the passenger hands it over */
+  h+='</div>'+(S.tip>0?'<p class="sub center">'+t("done.tiphand",rm(S.tip))+'</p>':'')+'<button class="btn" type="button" data-act="finish">'+t("done.ok")+'</button>';
   return h;
 }
 function viewPList(){
@@ -3426,7 +3448,7 @@ sheet.addEventListener("submit",function(ev){
     S.authMode="login";S.msgOk=true;S.msg={k:"m.confirm"};keepRender();
   },function(e){S.busy=false;failRaw(e);});
 });
-sheet.addEventListener("click",function(ev){
+sheet.addEventListener("click",function onSheet(ev){
   var el=ev.target.closest("[data-act]");if(!el||el.disabled)return;
   var act=el.getAttribute("data-act"),a,b,q,p;
   if(act==="mode"){S.authMode=el.getAttribute("data-m");S.msg=null;keepRender();return;}
@@ -3579,12 +3601,27 @@ sheet.addEventListener("click",function(ev){
       row.scheduled_for=new Date(wt).toISOString();
     }
     if(S.promo)row.promo_code=S.promo.code;
+    /* prices more than half a minute old are read again first: if the owner changed them, the passenger sees the
+       new price and taps again, instead of finding out after booking */
+    if(Date.now()-faresAt>30000&&!S.repriceOk){
+      S.busy=true;
+      loadFares(true).then(function(ch){
+        S.busy=false;
+        var q2=quote(),now2=q2?estimate(q2,veh(S.veh)):shown;
+        if(ch&&Math.abs(now2-shown)>=0.005){render();toast(t("plan.newprice",rm(now2)));return;}
+        S.repriceOk=true;onSheet({target:el});
+      },function(){S.busy=false;S.repriceOk=true;onSheet({target:el});});
+      return;
+    }
+    S.repriceOk=false;
     if(S.desk){
       var gn=S.gname.replace(/\s+/g," ").trim(),gp=S.gphone.replace(/[^\d+]/g,"");
       if(gn.length<2||gp.length<7){toast(t("dk.need"));return;}
       row.guest_name=gn;row.guest_phone=gp;row.payment_method="online";
     }
+    var sent=Date.now();
     run(sb.from("rides").insert(row).select().single()).then(function(r){
+      if(r)heardAt(r.created_at,sent);
       if(!r){
         /* refused: if a promo code was the reason, checking it again says why and takes it off */
         if(S.promo){S.promo.fare=-1;S.promo.asking=null;keepRender();}
@@ -3641,7 +3678,9 @@ sheet.addEventListener("click",function(ev){
     });
   }
   else if(act==="accept"){
+    var sentA=Date.now();
     run(sb.rpc("accept_ride",{p_ride_id:el.getAttribute("data-id")})).then(function(r){
+      if(r)heardAt(r.accepted_at,sentA);
       if(!r){S.open=[];S.openKey="";render();loadOpen();return;}
       S.ride=r;home();sendLocation(true);pushTell("accepted",r.id);
     });
@@ -3691,14 +3730,20 @@ document.getElementById("locBtn").addEventListener("click",function(){
 document.addEventListener("pointerdown",wakeAudio,true);
 document.addEventListener("keydown",wakeAudio,true);
 document.addEventListener("visibilitychange",function(){
-  if(document.visibilityState==="visible"){keepAwake();tick();updateCheck(true);}
+  if(document.visibilityState==="visible"){
+    keepAwake();tick();updateCheck(true);
+    if(S.user&&S.profile&&watchId===null&&S.gps!=="idle")startGps();
+  }
+  /* a passenger with no ride going needs no position while the app is out of sight: saves the phone's battery.
+     Drivers, and passengers on a ride, keep it. */
+  else if(S.user&&S.profile&&!isDriver()&&!S.ride&&!S.desk)clearWatch();
 });
 /* ---------- A newer version of this page ----------
    The page stays open for hours inside the apps and on home screens, and the phone keeps a copy of it for a while,
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="e5f74acbadc6",upAt=0;
+var BUILD="50c087f34bd6",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
