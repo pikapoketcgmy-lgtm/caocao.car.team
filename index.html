@@ -2837,6 +2837,11 @@ function dMoney(){
   h+='<div class="tiles"><div class="tile"><small>'+t("dh.rate")+'</small><b>'+(S.rate&&S.rate.offers?Math.round(S.rate.accepted/S.rate.offers*100)+'%':'–')+'</b></div><div class="tile"><small>'+t("dh.wk.rides")+'</small><b>'+(Number(wk.rides)||0)+'</b></div><div class="tile"><small>'+t("dh.wk.net")+'</small><b>'+rm(Number(wk.net)||0)+'</b></div></div>';
   return h;
 }
+/* The foot of the driver's home: a way to try the phone's notifications, and which version of the app this is. */
+function dFoot(){
+  return (pushState()==="granted"?'<p class="sub">\ud83d\udd14 '+t("push.ok")+'</p><button class="btn ghost" type="button" data-act="pushtest">'+t("push.test")+'</button>':'')+
+    '<p class="sub" id="buildno" style="text-align:center;opacity:.6">v '+esc(BUILD.slice(0,6))+'</p>';
+}
 function dHomeBody(){
   var on=S.driver&&S.driver.is_online,nm=S.profile.full_name,h="";
   loadStmt(false);
@@ -2844,7 +2849,7 @@ function dHomeBody(){
     var pz=pausedUntil();
     return '<button class="power" type="button" data-act="online" aria-label="'+esc(t("d.on"))+'"'+(pz?" disabled":"")+'><span class="knob">'+POWER+'</span><span><b>'+(nm?t("d.off.h.name",esc(nm)):t("d.off.h"))+'</b><small>'+t("dh.off.s")+'</small></span></button>'+
            (pz?'<p class="warn">'+t("o.paused",when(new Date(pz).toISOString()))+'</p>':'')+gpsNote()+
-           '<p class="sub">'+esc(S.driver.car_model)+' · '+esc(S.driver.plate)+'</p>'+dMoney()+appCard()+faceCard()+pushCard()+'<p class="sub">'+t("d.off.p")+'</p>';
+           '<p class="sub">'+esc(S.driver.car_model)+' · '+esc(S.driver.plate)+'</p>'+dMoney()+appCard()+faceCard()+pushCard()+'<p class="sub">'+t("d.off.p")+'</p>'+dFoot();
   }
   h+='<button class="power on" type="button" data-act="offline" aria-label="'+esc(t("d.off"))+'"><span class="knob">'+POWER+'</span><span><b>'+t("dh.on")+'</b><small>'+t("dh.on.s")+'</small></span></button>';
   h+=gpsNote();
@@ -2852,7 +2857,7 @@ function dHomeBody(){
   if(S.gone&&Date.now()-S.gone.at<600000)h+='<div class="sosbox" id="gonebox"><b>\u274c '+t("t.pcancel")+'</b><span class="sub">'+t("gone.p",esc(S.gone.from||""))+'</span><button class="btn ghost" type="button" data-act="goneok">'+t("gone.ok")+'</button></div>';
   h+=appCard()+faceCard()+pushCard();
   var tail=pollOld?'':'<p class="sub">'+t("o.rule",S.offerSecs||20)+(S.rate&&S.rate.offers?' '+t("o.rate",S.rate.accepted,S.rate.offers)+'.':'')+'</p>';
-  if(!S.open.length)return h+'<p class="sub"><span class="on-dot"></span>'+t("d.wait")+' · '+t("d.none")+'</p>'+dMoney()+tail;
+  if(!S.open.length)return h+'<p class="sub"><span class="on-dot"></span>'+t("d.wait")+' · '+t("d.none")+'</p>'+dMoney()+tail+dFoot();
   S.open.forEach(function(r){
     var left=offerLeft(r.id);
     var away=S.me?t("d.fromyou",t("u.km",km(S.me,pickOf(r)).toFixed(1)))+' · ':'';
@@ -3749,7 +3754,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="2e4581517cae",upAt=0;
+var BUILD="57dfe59cf27f",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="login"||S.view==="plist"||S.view==="dlist");
