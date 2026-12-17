@@ -232,6 +232,8 @@ public class WatchService extends Service {
         public void run() {
             long now = SystemClock.elapsedRealtime();
             if (now - startedAt > LONGEST || (failingSince != 0 && now - failingSince > GIVE_UP)) {
+                // the driver must know that requests no longer reach this phone, or they wait for nothing
+                if (ride == null) Alerts.show(WatchService.this, false, getString(R.string.stopped_title), getString(R.string.stopped_text));
                 finish("gave up");
                 return;
             }
@@ -249,6 +251,8 @@ public class WatchService extends Service {
     }
 
     /** Has the database answered? Keeps count of how long it has not, and asks the page for a fresh login when that ran out. */
+    private boolean toldLogin;
+
     private boolean answered(int code) {
         long now = SystemClock.elapsedRealtime();
         if (code == 200) {
@@ -259,7 +263,11 @@ public class WatchService extends Service {
         if (failingSince == 0) failingSince = now;
         if ((code == 401 || code == 403) && (askedLoginAt == 0 || now - askedLoginAt > 10000)) {
             askedLoginAt = now;
-            MainActivity.wakePage();
+            // with the app closed there is no page to hand over a fresh login: ask the driver to open it, once
+            if (!MainActivity.wakePage() && !toldLogin) {
+                toldLogin = true;
+                Alerts.show(this, false, getString(R.string.login_title), getString(R.string.login_text));
+            }
         }
         return false;
     }

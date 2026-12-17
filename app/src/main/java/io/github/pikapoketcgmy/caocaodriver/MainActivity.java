@@ -590,15 +590,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** The sharing service's login has run out: have the page hand over a fresh one. */
-    static void wakePage() {
+    /** The sharing service's login has run out: have the page hand over a fresh one. False when no page is open to ask. */
+    static boolean wakePage() {
         final MainActivity a = current;
-        if (a == null) return;
+        if (a == null || a.web == null) return false;
         a.runOnUiThread(new Runnable() {
             @Override
             public void run() {
                 if (a.web != null) a.web.evaluateJavascript("window.caocaoNativeWake&&window.caocaoNativeWake()", null);
             }
         });
+        return true;
     }
 }

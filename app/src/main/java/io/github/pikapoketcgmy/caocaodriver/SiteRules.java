@@ -8,8 +8,8 @@ package io.github.pikapoketcgmy.caocaodriver;
  * Nothing in here needs Android, so ci/site-rules-check.sh can check it on any computer.
  */
 final class SiteRules {
-    /** Where the app starts. Version 1.0 knew only this address. */
-    static final String START = "https://pikapoketcgmy-lgtm.github.io/caocao.car.team/";
+    /** Where the app starts: the company's own name. (Version 1.0 knew only the old address, which is still accepted.) */
+    static final String START = "https://caocaocarteam.com/";
 
     private static final String OLD_HOST = "pikapoketcgmy-lgtm.github.io";
     private static final String OLD_FOLDER = "/caocao.car.team";

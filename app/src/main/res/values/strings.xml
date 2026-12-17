@@ -12,4 +12,10 @@
     <string name="offline_title">Can\'t reach Caocao Car Team</string>
     <string name="offline_text">Check your internet connection, then try again.</string>
     <string name="offline_retry">Try again</string>
+    <string name="stopped_title">Not getting ride requests</string>
+    <string name="stopped_text">The app lost its connection. Open it to go online again.</string>
+    <string name="share_stopped_title">Position not shared</string>
+    <string name="share_stopped_text">The passenger can\'t see you. Open the app.</string>
+    <string name="login_title">Please log in again</string>
+    <string name="login_text">Open the app to keep getting ride requests.</string>
 </resources>

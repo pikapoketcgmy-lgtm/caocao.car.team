@@ -236,6 +236,7 @@ public class ShareService extends Service {
         public void run() {
             long now = SystemClock.elapsedRealtime();
             if (now - startedAt > LONGEST || (failingSince != 0 && now - failingSince > GIVE_UP)) {
+                if (failingSince != 0) Alerts.show(ShareService.this, false, getString(R.string.share_stopped_title), getString(R.string.share_stopped_text));
                 finish("gave up");
                 return;
             }
@@ -304,8 +305,13 @@ public class ShareService extends Service {
     private void askForLogin(long now) {
         if (askedLoginAt != 0 && now - askedLoginAt < 10000) return;
         askedLoginAt = now;
-        MainActivity.wakePage();
+        if (!MainActivity.wakePage() && !toldLogin) {
+            toldLogin = true;
+            Alerts.show(this, false, getString(R.string.login_title), getString(R.string.login_text));
+        }
     }
+
+    private boolean toldLogin;
 
     private int call(String method, String path, String body, StringBuilder answer) {
         return Db.call(key, token, method, path, body, answer);

@@ -12,4 +12,10 @@
     <string name="offline_title">连不上曹操车队</string>
     <string name="offline_text">请检查网络连接，然后再试一次。</string>
     <string name="offline_retry">再试一次</string>
+    <string name="stopped_title">收不到新订单了</string>
+    <string name="stopped_text">应用断线了，请打开应用重新上线。</string>
+    <string name="share_stopped_title">位置没有分享</string>
+    <string name="share_stopped_text">乘客看不到你的位置，请打开应用。</string>
+    <string name="login_title">请重新登录</string>
+    <string name="login_text">打开应用，才能继续收到新订单。</string>
 </resources>
