@@ -1,6 +1,6 @@
 -- Caocao Car Team: database fixes found on 17 Dec 2026.
 -- APPLIED to the live database on 18 Dec 2026 (migration server_fixes_dec17_second_review), with Jerry's OK. The parts under "NEEDS JERRY'S DECISION" were not applied.
--- (Kept here as a record; running it again is harmless.)
+-- (Kept here as a record; running it again is harmless. Web fixes went live the same day.)
 -- Each part stands alone; a part can be left out.
 
 begin;
