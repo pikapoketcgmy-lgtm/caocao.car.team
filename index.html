@@ -425,6 +425,7 @@ var T={
   "pin.hint":["先拖动、放大地图，再点一下放置位置。","Drag and zoom the map, then tap to drop the marker."],
   "pin.ok":["用这个位置","Use this spot"],
   "gps.denied":["定位没有开启。请在浏览器设置里允许这个网站使用定位。","Location is off. Allow location for this site in your browser settings."],
+  "gps.denied.iosapp":["定位没有开启。请打开手机的“设置”，找到“曹操车队”，允许使用定位。","Location is off. Open your phone's Settings, find Caocao Car Team, and allow Location."],
   "gps.denied.app":["定位没有开启。请打开手机的“设置”，找到“曹操车队司机”，允许使用定位。","Location is off. Open your phone's Settings, find Caocao Driver, and allow Location."],
   "gps.none":["这个设备或浏览器不支持定位。","This device or browser doesn't support location."],
   "gps.error":["暂时取得不到你的位置。","Can't get your location right now."],
@@ -478,6 +479,7 @@ var T={
   "push.ok":["通知已开启","Notifications are on"],
   "push.fail":["无法开启通知，请稍后再试。","Notifications could not be turned on. Please try again later."],
   "push.denied":["这个浏览器已关闭通知。要开启，请在浏览器的网站设置里允许通知。","Notifications are blocked for this site. To get them, allow notifications in the browser's site settings."],
+  "push.denied.app":["通知已关闭。请打开手机的“设置”，找到“曹操车队”，允许通知。","Notifications are off. Open your phone's Settings, find Caocao Car Team, and allow notifications."],
   "push.ios":["iPhone：先点“分享”→“添加到主屏幕”，再从主屏幕打开，就可以开启通知。","iPhone: tap Share → Add to Home Screen, then open the app from the Home Screen to turn on notifications."],
   "push.test":["发送一条测试通知","Send a test notification"],
   "push.sent":["已发送，几秒内应该会收到。","Sent. It should arrive in a few seconds."],
@@ -1807,7 +1809,7 @@ function coarseNote(){
   return '<p class="warn">'+t("loc.coarse")+' <button class="textbtn" type="button" data-act="locfix">'+t("loc.fix")+'</button></p>';
 }
 function gpsNote(){
-  var k=S.gps==="denied"?(NATIVE?"gps.denied.app":"gps.denied"):S.gps==="unsupported"?"gps.none":S.gps==="error"?"gps.error":"";
+  var k=S.gps==="denied"?(NATIVE_OS==="ios"?"gps.denied.iosapp":NATIVE?"gps.denied.app":"gps.denied"):S.gps==="unsupported"?"gps.none":S.gps==="error"?"gps.error":"";
   if(!k)return coarseNote();
   return '<p class="warn">'+t(k)+(S.gps==="unsupported"?"":' <button class="textbtn" type="button" data-act="gps">'+t("gps.retry")+'</button>')+'</p>';
 }
@@ -2343,13 +2345,52 @@ var payAt=0;
 /* ---------- Notifications on the phone (web push) ----------
    A browser that allows notifications gets an address at its maker's push service; that address is kept with the
    account, and the company's server sends short notices to it: the driver accepted, arrived, cancelled, wrote or is
-   calling. Works in Android browsers, and on an iPhone once the site is on the Home Screen. Inside the driver
-   apps the app's own alerts do this job, so nothing happens here. */
+   calling. Works in Android browsers, and on an iPhone once the site is on the Home Screen. Inside the
+   Android app the app's own alerts do this job, so nothing happens here; the iPhone app has its own way, below. */
 var PUSH={on:false,busy:false,key:null};
 function pushCan(){try{return !NATIVE&&"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;}catch(e){return false;}}
 function isIphone(){return /iPhone|iPad|iPod/.test(navigator.userAgent||"")||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);}
+/* Inside the iPhone app the alerts come through Apple instead of the browser: the app asks the person, and hands over
+   the phone's address for alerts ("token"). */
+var APPLE_PUSH="https://api.push.apple.com/3/device/";
+function appPush(){return !!(NATIVE_OS==="ios"&&typeof NATIVE.pushState==="function"&&typeof NATIVE.pushAsk==="function");}
+function appPushNow(){try{return JSON.parse(NATIVE.pushState())||{};}catch(e){return {};}}
+function waitUntil(done,ms){
+  return new Promise(function(ok){
+    var end=Date.now()+ms;
+    (function look(){if(done())ok(true);else if(Date.now()>=end)ok(false);else setTimeout(look,300);})();
+  });
+}
+function appPushSetup(ask){
+  if(!S.user||!sb)return Promise.resolve(false);
+  var asked=Promise.resolve(true);
+  if(appPushNow().state==="default"){
+    if(!ask)return Promise.resolve(false);
+    NATIVE.pushAsk();
+    asked=waitUntil(function(){return appPushNow().state!=="default";},120000);
+  }
+  return asked.then(function(){
+    if(appPushNow().state!=="granted")return false;
+    return waitUntil(function(){return !!appPushNow().token;},10000).then(function(have){
+      var k=String(appPushNow().token||"");
+      if(!have||!/^[0-9a-f]{64,200}$/.test(k)||!S.user)return false;
+      return sb.rpc("push_save_app",{p_token:k,p_lang:L?"en":"zh"}).then(function(res){
+        PUSH.on=!(res&&res.error);
+        if(PUSH.on)PUSH.endpoint=APPLE_PUSH+k;
+        return PUSH.on;
+      });
+    });
+  }).then(function(v){return v;},function(){return false;});
+}
+/* The app calls this when the person has answered, changed it in the phone's settings, or the phone's address changed. */
+window.caocaoNativePush=function(){
+  if(!appPush()||!S.user||PUSH.busy)return;
+  if(appPushNow().state==="granted")appPushSetup(false);
+  if(S.profile)keepRender();
+};
 /* "granted", "denied", "default" (not asked yet), "ios" (an iPhone browser tab, which cannot have them) or "" (not possible here) */
 function pushState(){
+  if(appPush())return String(appPushNow().state||"default");
   if(NATIVE)return "";
   if(!pushCan())return isIphone()?"ios":"";
   return String(Notification.permission||"default");
@@ -2369,6 +2410,7 @@ function pushKey(){
 /* Sign this browser up, or refresh what the server holds about it. ask: whether the phone may put its question to
    the person now (only ever after a tap). Gives true when notifications are on. */
 function pushSetup(ask){
+  if(appPush())return appPushSetup(ask);
   if(!pushCan()||!S.user||!sb)return Promise.resolve(false);
   var perm=Notification.permission==="granted"?Promise.resolve("granted"):ask?new Promise(function(done){
     try{var q=Notification.requestPermission(done);if(q&&q.then)q.then(done,function(){done("denied");});}catch(e){done("denied");}
@@ -2418,7 +2460,7 @@ function pushCard(){
   var st=pushState();
   if(!S.profile||st===""||st==="granted")return "";
   if(st==="ios")return '<p class="sub">🔔 '+t("push.ios")+'</p>';
-  if(st==="denied")return '<p class="sub">🔔 '+t("push.denied")+'</p>';
+  if(st==="denied")return '<p class="sub">🔔 '+t(appPush()?"push.denied.app":"push.denied")+'</p>';
   return '<div class="pushbox"><b>🔔 '+t("push.h")+'</b><span class="sub">'+t(isDriver()?"push.p.d":"push.p")+'</span><button class="btn" type="button" data-act="pushon"'+(PUSH.busy?" disabled":"")+'>'+t("push.on")+'</button></div>';
 }
 function payCall(body){
@@ -3595,7 +3637,7 @@ sheet.addEventListener("click",function onSheet(ev){
     PUSH.busy=true;keepRender();
     pushSetup(true).then(function(ok){
       PUSH.busy=false;
-      toast(t(ok?"push.ok":pushState()==="denied"?"push.denied":"push.fail"));
+      toast(t(ok?"push.ok":pushState()==="denied"?(appPush()?"push.denied.app":"push.denied"):"push.fail"));
       keepRender();
     });
     return;
@@ -3869,7 +3911,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="203a4f224c78",upAt=0;
+var BUILD="d5d09f2e8e6a",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="auth"||S.view==="plist"||S.view==="dlist");
