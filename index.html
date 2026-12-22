@@ -1933,15 +1933,15 @@ function msgHtml(){
 /* ---------- Agreeing to how personal data is used ----------
    The version is the date of the privacy policy agreed to. The law asks for Malay beside English, so both show. */
 var CONSENT="2026-12-22";
-function privLink(w){return '<a href="privacy/" target="_blank" rel="noopener">'+w+'</a>';}
+function privLink(w,ms){return '<a href="privacy/'+(ms?"?lang=ms":"")+'" target="_blank" rel="noopener">'+w+'</a>';}
 function consentTick(){
-  return '<label class="tick"><input type="checkbox" id="f_ok"'+(S.agree?' checked':'')+'><span>'+t("f.ok",privLink(t("l.privacy")))+'<small lang="ms">'+t("f.ok.ms",privLink("Dasar Privasi"))+'</small></span></label>';
+  return '<label class="tick"><input type="checkbox" id="f_ok"'+(S.agree?' checked':'')+'><span>'+t("f.ok",privLink(t("l.privacy")))+'<small lang="ms">'+t("f.ok.ms",privLink("Dasar Privasi",true))+'</small></span></label>';
 }
 /* The database knows the APAD additions (consent, papers, contacts, complaints); before that, none of it shows. */
 function apad(){return !!(S.profile&&S.profile.consent_at!==undefined);}
 function consentCard(){
   if(!apad()||S.profile.consent_at)return "";
-  return '<div class="note"><b>'+t("ap.consent.h")+'</b><span>'+t("f.ok",privLink(t("l.privacy")))+'</span><small lang="ms">'+t("f.ok.ms",privLink("Dasar Privasi"))+'</small><button class="chip gold" type="button" data-act="agree">'+t("ap.agree")+'</button></div>';
+  return '<div class="note"><b>'+t("ap.consent.h")+'</b><span>'+t("f.ok",privLink(t("l.privacy")))+'</span><small lang="ms">'+t("f.ok.ms",privLink("Dasar Privasi",true))+'</small><button class="chip gold" type="button" data-act="agree">'+t("ap.agree")+'</button></div>';
 }
 function mobRow(){
   var r=document.getElementById("mobrow"),e=document.getElementById("f_email");
