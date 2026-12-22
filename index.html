@@ -272,6 +272,7 @@ a.btn{display:block;text-align:center;text-decoration:none;box-sizing:border-box
 .legal{margin:14px 0 0;text-align:center;font-size:13px;opacity:.7}.legal a{color:inherit}
 .contact{display:flex;gap:10px}
 .contact a{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;text-decoration:none}
+#agree a{color:var(--accent)}
 /* an in-app voice call */
 .contact button{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:700;font-size:15px}
 .callbox{border:2px solid var(--accent);background:var(--tint);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
@@ -4016,7 +4017,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="6722f4adea30",upAt=0;
+var BUILD="085751fbc31d",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="auth"||S.view==="plist"||S.view==="dlist");
