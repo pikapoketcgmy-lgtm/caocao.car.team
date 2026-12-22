@@ -276,10 +276,15 @@ begin
   end if;
   -- when a driver's account is deleted the plate is taken off the ride: the permit number goes with it
   if new.driver_plate is null and old.driver_plate is not null then new.driver_evp := null; end if;
+  -- and when a passenger's account is deleted, so are the name and phone of whoever they booked for
+  if new.passenger_name = 'Deleted account' and old.passenger_name is distinct from 'Deleted account' then
+    new.guest_name := null;
+    delete from public.ride_guests where ride_id = new.id;
+  end if;
   return new;
 end $$;
 drop trigger if exists rides_keep_evp on public.rides;
-create trigger rides_keep_evp before update of status, driver_plate on public.rides for each row execute function public.ride_keep_evp();
+create trigger rides_keep_evp before update of status, driver_plate, passenger_name on public.rides for each row execute function public.ride_keep_evp();
 
 -- as before for a front desk; new: anyone may book for another person, whose name and phone go with the ride
 create or replace function public.ride_pay_before() returns trigger

@@ -47,6 +47,26 @@ Made on 22 December 2026 to match APAD's licence conditions for e-hailing apps, 
   for when account deletion is live first or goes live together with this.
 - To go live: 1. run `db/2026-12-22-apad.sql` on the database (safe to run twice; it changes nothing people see by itself);
   2. publish the branch on `main`. In that order: the website hides the new parts while the database does not know them.
-- To switch back: publish the earlier `main` again. The new columns and tables can stay; the earlier website ignores them.
+- To switch back: publish the earlier `main` again with a new id in `index.html` and `version.txt`, then run
+  `db/2026-12-22-apad-rollback.sql`. It puts the earlier functions back, switches the strict rules off and keeps what people
+  sent (photos, papers, complaints). Safe to run twice, and `db/2026-12-22-apad.sql` can be run again later.
 - Two rules start switched off, under Prices in the admin page: drivers need valid papers to go online, and passengers
   need an identity photo to book. Switch them on when the licence is granted.
+
+### APAD and account deletion live together (branch `apad-with-account-delete`)
+
+Both database files were tested together on a copy of the live database structure, in both orders, with each switch-back.
+Use this order. The website before step 5 works with steps 2 to 4 done.
+
+1. Check that `main` is still what this branch was merged with, that the live database functions have not changed since
+   22 December 2026, and that no ride is under way.
+2. Run `db/account-delete.sql` as a migration.
+3. Run `db/2026-12-22-apad.sql` as a migration.
+4. Deploy `account/index.ts` as the function `account`, with JWT checking off like the others.
+5. Merge the branch into `main`, which publishes the website. The phone apps need no new version.
+6. Test with a new test account only: agree to the terms, send an identity photo, add an emergency contact, send a
+   question, then delete the account. Leave the two strict rules off.
+
+To switch back: put the old website back first (revert the merge, with a new id in `index.html` and `version.txt`), then run
+`db/2026-12-22-apad-rollback.sql`, `db/account-delete-rollback.sql` or both, in any order. To take back only one of the two,
+publish the website of the other branch and run only that rollback file.
