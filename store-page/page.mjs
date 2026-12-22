@@ -49,6 +49,8 @@ async function look() {
   const price = await api("GET", `/v1/apps/${app.id}/appPriceSchedule`, null, [404]); out.priceSet = price.ok && !!price.j?.data;
   if (out.priceSet) { const m = await api("GET", `/v1/appPriceSchedules/${price.j.data.id}/manualPrices?include=appPricePoint,territory&limit=20`, null, [404]); out.prices = (m.j?.included || []).map((x) => ({ type: x.type, id: x.type === "territories" ? x.id : undefined, price: x.attributes?.customerPrice })); }
   const av = await api("GET", `/v1/apps/${app.id}/appAvailabilityV2`, null, [404]); out.countriesSet = av.ok && !!av.j?.data;
+  if (out.priceSet) out.base = (await get(`/v1/appPriceSchedules/${price.j.data.id}/baseTerritory`, [404]))?.id ?? null;
+  if (out.countriesSet) { out.newOnes = av.j.data.attributes.availableInNewTerritories; const t = await get(`/v2/appAvailabilities/${av.j.data.id}/territoryAvailabilities?include=territory&limit=200`) || []; out.listed = t.length; out.open = t.filter((x) => x.attributes.available).map((x) => ({ where: x.relationships?.territory?.data?.id, says: x.attributes.contentStatuses, preorder: x.attributes.preOrderEnabled })); }
   return out;
 }
 function seal(o) {
@@ -59,6 +61,7 @@ function seal(o) {
 let bad = 0;
 try {
   report.before = await look();
+  if (MODE === "sale") { const { sale } = await import("./sale.mjs"); await sale({ api, get, report }); report.after = await look(); }
   if (MODE === "write") { const { write } = await import("./write.mjs"); await write({ api, get, report, sha, HERE }); report.after = await look(); }
 } catch (e) { bad = 1; report.notes.push({ stopped: String(e?.message || e).slice(0, 300) }); console.log("stopped early"); }
 seal(report); console.log("refused steps:", report.notes.length); process.exit(bad);
