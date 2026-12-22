@@ -2373,12 +2373,15 @@ function appPushSetup(ask){
     if(appPushNow().state!=="granted")return false;
     return waitUntil(function(){return !!appPushNow().token;},10000).then(function(have){
       var k=String(appPushNow().token||"");
-      if(!have||!/^[0-9a-f]{64,200}$/.test(k)||!S.user)return false;
-      return sb.rpc("push_save_app",{p_token:k,p_lang:L?"en":"zh"}).then(function(res){
+      if(!have||!/^[0-9a-f]{64,200}$/.test(k)||!S.user||S.leaving)return false;
+      /* noted before it is saved, and kept over a restart, so that logging out always takes this phone off the account */
+      PUSH.endpoint=APPLE_PUSH+k;
+      try{localStorage.setItem("cc.push",PUSH.endpoint);}catch(e){}
+      PUSH.saving=Promise.resolve(sb.rpc("push_save_app",{p_token:k,p_lang:L?"en":"zh"})).then(function(res){
         PUSH.on=!(res&&res.error);
-        if(PUSH.on)PUSH.endpoint=APPLE_PUSH+k;
         return PUSH.on;
       });
+      return PUSH.saving;
     });
   }).then(function(v){return v;},function(){return false;});
 }
@@ -3198,7 +3201,8 @@ function aliveTick(){
 function afterLogin(user,fresh){
   S.user=user;S.msg=null;aliveAt=Date.now();
   /* typed the password just now: this device takes over from any other */
-  if(fresh){try{sb.rpc("claim_device").then(function(){},function(){});}catch(e){}}
+  S.claimed=null;
+  if(fresh){try{S.claimed=Promise.resolve(sb.rpc("claim_device")).then(function(){},function(){});}catch(e){}}
   /* a weak signal at start-up is not "no account": keep the session and try again */
   var must=function(q){return Promise.resolve(q).then(function(res){if(res&&res.error)throw res.error;return res?res.data:null;});};
   return must(sb.from("profiles").select("*").eq("id",user.id).maybeSingle()).then(function(p){
@@ -3226,7 +3230,8 @@ function afterLogin(user,fresh){
       loadFares(true);loadFee();loadDocs();loadRecent();loadCredit();
       listen();startGps();home();
       /* notifications allowed on this phone before: make sure the server still has its address */
-      if(pushState()==="granted")pushSetup(false).then(function(ok){if(ok)keepRender();});
+      /* (after the takeover above is done: it takes every phone off the account's notifications, and this puts this one back) */
+      if(pushState()==="granted")Promise.resolve(S.claimed).then(function(){return S.user&&!S.leaving?pushSetup(false):false;}).then(function(ok){if(ok)keepRender();});
       if(isDriver()&&S.driver&&S.driver.is_online&&!S.ride)loadOpen();
     });
   }).catch(function(e){
@@ -3266,7 +3271,13 @@ function signOut(){
   if(isDriver()&&S.driver&&S.driver.is_online)p=run(sb.from("drivers").update({is_online:false}).eq("id",S.user.id));
   function done(){S.leaving=false;toLogin();}
   /* this phone stops getting the account's notifications */
-  if(PUSH.endpoint){var ep=PUSH.endpoint;PUSH.endpoint=null;PUSH.on=false;p=p.then(function(){return sb.rpc("push_drop",{p_endpoint:ep}).then(function(){},function(){});});}
+  var ep=PUSH.endpoint,saving=PUSH.saving;
+  if(!ep&&appPush()){try{ep=localStorage.getItem("cc.push");}catch(e){}}
+  PUSH.endpoint=null;PUSH.saving=null;PUSH.on=false;
+  if(ep){
+    if(saving)p=p.then(function(){return saving.then(function(){},function(){});});      /* a save still on its way must not land after this */
+    p=p.then(function(){return sb.rpc("push_drop",{p_endpoint:ep}).then(function(res){if(!res||!res.error)try{localStorage.removeItem("cc.push");}catch(e){}},function(){});});
+  }
   p.then(function(){return sb.auth.signOut({scope:"local"});}).then(done,done);
 }
 function refreshRide(){
