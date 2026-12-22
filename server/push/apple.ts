@@ -52,3 +52,15 @@ export async function sendApple(endpoint: string, k: AppleKey, a: Alert, post: t
   console.error("Apple did not take the alert", res.status, why);
   return "failed";
 }
+
+// Is the key right? Posts to an address no phone has: if Apple complains only about the address, it accepted the key.
+export async function checkApple(k: AppleKey, post: typeof fetch = fetch): Promise<{ ready: boolean; why: string }> {
+  if (!k.p8 || !k.keyId || !k.teamId) return { ready: false, why: "NotSet:" + [k.p8 ? "" : "APNS_KEY_P8", k.keyId ? "" : "APNS_KEY_ID", k.teamId ? "" : "APPLE_TEAM_ID"].filter(Boolean).join(",") };
+  let proof: string;
+  try { proof = await appleProof(k); } catch (_e) { return { ready: false, why: "APNS_KEY_P8 is not a whole key file" }; }
+  try {
+    const res = await post("https://api.push.apple.com/3/device/" + "0".repeat(64), appleRequest(proof, { title: "", body: "", ttl: 0, tag: "check", ring: false, urgent: false }));
+    const why = await res.json().then((d: any) => String(d?.reason ?? ""), () => "");
+    return why === "BadDeviceToken" ? { ready: true, why: "" } : { ready: false, why: why || "status " + res.status };
+  } catch (e) { return { ready: false, why: "no answer from Apple: " + String((e as Error)?.message ?? e).slice(0, 80) }; }
+}

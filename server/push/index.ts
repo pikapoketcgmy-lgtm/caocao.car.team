@@ -1,6 +1,7 @@
 // Caocao Car Team: push notifications to phones ("your driver has arrived"), also when the app is closed.
 //   GET  /push/key                      -> {key}   the public key a browser needs to sign up for notifications
 //   GET  /push/app                      -> forwards to the driver app's download page (a link the app opens in the phone's browser)
+//   GET  /push/apple                    -> {ready, why}  whether Apple accepts the key for the iPhone app's alerts (asked at most every 10 minutes)
 //   POST /push   {ride_id, event}       -> {sent}  (logged in) news about a ride, for the other person on it:
 //                                                  offer, accepted, arrived, cancelled, chat, call
 //   POST /push   {event:"test"}         -> {sent}  (logged in) a test notification to the caller's own phones
@@ -9,7 +10,7 @@
 // anybody a message of their own making.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
-import { APPLE, sendApple } from "./apple.ts";
+import { APPLE, checkApple, sendApple } from "./apple.ts";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -41,6 +42,8 @@ async function keys() {
   vapid = JSON.parse(stored!);
   return vapid!;
 }
+
+let checked: { at: number; said: Promise<{ ready: boolean; why: string }> } | null = null;
 
 const short = (s: unknown, n = 60) => { const x = String(s ?? "").split(",")[0].trim(); return x.length > n ? x.slice(0, n - 1) + "…" : x; };
 
@@ -75,6 +78,10 @@ Deno.serve(async (req: Request) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
     if (req.method === "GET" && path.endsWith("/key")) return json({ key: (await keys()).publicKey });
     if (req.method === "GET" && path.endsWith("/app")) return new Response(null, { status: 302, headers: { Location: SITE + "driver/", "Cache-Control": "no-store" } });
+    if (req.method === "GET" && path.endsWith("/apple")) {
+      if (!checked || Date.now() - checked.at > 600000) checked = { at: Date.now(), said: checkApple(APPLE_KEY) };
+      return json(await checked.said);
+    }
     if (req.method !== "POST") return json({ error: "NOT_FOUND" }, 404);
 
     const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");

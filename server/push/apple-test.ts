@@ -1,6 +1,6 @@
 // Checks apple.ts without Apple:  node --experimental-strip-types server/push/apple-test.ts
 import { generateKeyPairSync, verify } from "node:crypto";
-import { appleProof, appleRequest, sendApple } from "./apple.ts";
+import { appleProof, appleRequest, checkApple, sendApple } from "./apple.ts";
 let n = 0;
 const must = (ok: unknown, what: string) => { if (!ok) { console.error("FAIL: " + what); process.exit(1); } n++; console.log("ok  " + what); };
 const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -26,4 +26,7 @@ must(await sendApple(address, key, alert, answer(410, "Unregistered")) === "gone
 must(await sendApple(address, key, alert, answer(403, "InvalidProviderToken")) === "failed" && await sendApple(address, key, alert, answer(500)) === "failed", "any other trouble keeps the address");
 let asked = 0;
 must(await sendApple("https://api.push.apple.com.example.com/3/device/" + "ab".repeat(32), key, alert, (async () => { asked++; return new Response(null, { status: 200 }); }) as any) === "failed" && asked === 0, "nothing is ever sent to another address");
+must((await checkApple(key, answer(400, "BadDeviceToken"))).ready, "the check: Apple minds only the address, so the key is right");
+must((await checkApple(key, answer(403, "InvalidProviderToken"))).why === "InvalidProviderToken" && (await checkApple({ ...key, keyId: "" }, answer(200))).why === "NotSet:APNS_KEY_ID", "the check says what is wrong");
+must((await checkApple({ ...key, keyId: "OTHER", p8: "junk" }, answer(200))).why === "APNS_KEY_P8 is not a whole key file", "also for a key that is not one");
 console.log("ALL PASSED (" + n + " checks)");
