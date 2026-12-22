@@ -20,16 +20,16 @@ Check `apple.ts` with `node --experimental-strip-types server/push/apple-test.ts
 
 `account/` is the source of the Supabase edge function `account`, which deletes the caller's own account. What is deleted,
 what is kept and for how long is in `db/account-delete.sql`, and the privacy policy says the same in words: change them together.
-**It is not live yet**, and neither are `db/account-delete.sql` and this branch's website.
+It is live since 22 December 2026, together with `db/account-delete.sql` (migration `account_delete_in_app`).
 
-To put it live, in this order. Each step is safe on its own: the website before step 3 works with steps 1 and 2 done.
+It was put live in this order. Each step is safe on its own: the website before step 3 works with steps 1 and 2 done.
 
 1. Run `db/account-delete.sql` as a migration.
 2. Deploy `account/index.ts` as the function `account`, with JWT checking off like the others (the function checks the login itself).
 3. Merge this branch into `main`, which publishes the website. The iPhone and Android apps show the website, so they need no new version.
 4. Make a new test account in the app and delete it there. Never test with a real person's account.
 
-To switch back: put the old website back first (revert the merge, with a new id in `index.html` and `version.txt`), then run
+To switch back: put the old website back first (the pages as they were in commit 59ee45a, with a new id in `index.html` and `version.txt`), then run
 `db/account-delete-rollback.sql`. The function can stay; it does nothing without the database part. A deleted account cannot be brought back.
 
 Good to know:

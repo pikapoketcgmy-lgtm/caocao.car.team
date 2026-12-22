@@ -1,4 +1,4 @@
--- People can delete their own account in the app. NOT applied yet: see server/README.md.
+-- People can delete their own account in the app. Live since 22 December 2026: see server/README.md.
 --
 -- What goes at once: the login, name, phone or email, password, car, plate, photos, chat messages and photos the person
 -- sent, notification addresses, call set-up messages, and bookings that no driver took and no money was paid for.
