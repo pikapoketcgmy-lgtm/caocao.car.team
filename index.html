@@ -636,6 +636,30 @@ var T={
   "pw.save":["保存新密码","Save new password"],
   "pw.diff":["两次输入的密码不一样。","The two passwords are not the same."],
   "pw.ok":["密码已更改","Password changed"],
+  "del.h":["删除账号","Delete account"],
+  "del.p":["账号会马上永久删除，不能恢复。","Your account is deleted at once and for good. It cannot be brought back."],
+  "del.gone.h":["会删除","What is deleted"],
+  "del.gone.p":["你的名字、电话或电邮、密码、发送过的聊天内容和照片，以及通知设置。","Your name, phone number or email, password, the chat messages and photos you sent, and your notifications."],
+  "del.gone.d":["你的名字、电话或电邮、密码、车型和车牌、身份证、驾照、车辆和本人照片、发送过的聊天内容和照片，以及通知设置。","Your name, phone number or email, password, car and plate, the photos of your IC, licence, car and face, the chat messages and photos you sent, and your notifications."],
+  "del.keep.h":["会保留","What we keep"],
+  "del.keep.p":["不带你名字的行程和付款记录，最多 7 年，用于会计、税务和法律需要。","Ride and payment records without your name, for up to 7 years, for accounting, tax and legal reasons."],
+  "del.keep.drove":["你载过乘客，所以你的名字、电话、车型和车牌会保留到 {0}，以便处理意外、投诉或遗失物品。只有我们的人员看得到。","You drove passengers, so your name, phone number, car and plate are kept until {0}, in case of an accident, a complaint or something left in the car. Only our staff can see them."],
+  "del.keep.safe":["为了安全，你的名字、联系方式和部分行程的聊天会保留到 {0}。只有我们的人员看得到。","For safety reasons, your name, contact details and the chat of some rides are kept until {0}. Only our staff can see them."],
+  "del.keep.safe.d":["为了安全，你的名字、联系方式、车型、车牌和部分行程的聊天会保留到 {0}。只有我们的人员看得到。","For safety reasons, your name, contact details, car, plate and the chat of some rides are kept until {0}. Only our staff can see them."],
+  "del.credit":["你还有乘车余额 {0}。可以先用完再删除；或者删除后发电邮到 {1}，我们会把钱退还给你。为了退款，我们会保留你的名字和联系方式，直到退清为止，最迟到 {2}。","You still have {0} of ride credit. You can use it first, or delete now and email {1} to have it paid back. We keep your name and contact details for this until it is paid, and until {2} at the latest."],
+  "del.owed":["公司还欠你 {0}。删除后请发电邮到 {1} 收款。为此我们会保留你的名字和联系方式，直到付清为止，最迟到 {2}。","The company still owes you {0}. After deleting, email {1} to be paid. We keep your name and contact details for this until it is paid, and until {2} at the latest."],
+  "del.owe":["你还欠公司 {0}，删除账号后仍然需要付清。为此我们会保留你的名字和联系方式，直到付清为止，最迟到 {1}。","You still owe the company {0}. Deleting your account does not cancel it. We keep your name and contact details for this until it is paid, and until {1} at the latest."],
+  "del.go":["删除我的账号","Delete my account"],
+  "del.sure":["确定要永久删除吗？","Delete your account for good?"],
+  "del.yes":["确定，永久删除","Yes, delete for good"],
+  "del.no":["保留账号","Keep my account"],
+  "del.busy":["正在删除…","Deleting…"],
+  "del.done":["账号已删除。","Your account has been deleted."],
+  "del.ride":["你还有进行中或预约的行程。请先完成或取消，再删除账号。","You have a ride under way or booked. Finish or cancel it first, then delete your account."],
+  "del.pay":["有一笔网上付款还在处理中。请过 30 分钟再试。","An online payment is still being processed. Please try again in 30 minutes."],
+  "del.admin":["这个账号也用来管理公司的后台，不能在这里删除。","This account also runs the company's admin page, so it cannot be deleted here."],
+  "del.fail":["没有删除成功，账号没有变动。请再试一次。","That did not work and nothing was deleted. Please try again."],
+  "del.net":["网络不稳，还不确定是否已删除。请检查网络后再试。","The connection dropped, so we can't tell yet whether it was deleted. Check your connection and try again."],
   "st.week":["本周","This week"],
   "st.month":["本月","This month"],
   "st.owe":["你需要付给公司","You owe the company"],
@@ -2114,7 +2138,7 @@ function viewSettings(){
   if(!d&&!S.desk&&apad())h+=idCard();
   h+=pushCard();
   if(!d&&pushState()==="granted")h+='<p class="sub">🔔 '+t("push.ok")+'</p><button class="btn ghost" type="button" data-act="pushtest">'+t("push.test")+'</button>';
-  return h+(d?"":moreRow())+'<button class="btn ghost" type="button" data-act="pw">'+t("pw.h")+'</button>'+outBtn()+'<p class="sub" id="buildno" style="text-align:center;opacity:.6">v '+esc(BUILD.slice(0,6))+'</p>';
+  return h+(d?"":moreRow())+'<button class="btn ghost" type="button" data-act="pw">'+t("pw.h")+'</button>'+outBtn()+(d?"":delBtn())+'<p class="sub" id="buildno" style="text-align:center;opacity:.6">v '+esc(BUILD.slice(0,6))+'</p>';
 }
 /* A passenger's proof of identity: one photo, seen only by that person and the company. */
 function idCard(){
@@ -2809,6 +2833,65 @@ function viewPw(){
     '<label>'+t("pw.again")+'<input id="f_p2" type="password" autocomplete="new-password" required></label>'+msgHtml()+
     '<button class="btn" type="submit">'+t("pw.save")+'</button></form>';
 }
+/* ---------- Deleting the account ----------
+   The database says what stands in the way and what has to be kept (account_close_info); the person reads that, confirms
+   twice, and the server function "account" does it. Both apps show this same page, so it works in them as well. */
+function delBtn(){return '<button class="textbtn" type="button" data-act="delacc">'+t("del.h")+'</button>';}
+function delDay(x){return new Date(x).toLocaleDateString(L?"en-GB":"zh-CN",{day:"numeric",month:L?"short":"long",year:"numeric",timeZone:"Asia/Kuala_Lumpur"});}
+function viewDel(){
+  var d=S.del||{},i=d.info,h=backRow("del.h"),mail='<a href="mailto:'+SUPPORT+'">'+SUPPORT+'</a>',keep="",ow;
+  if(d.busy)return '<h2>'+t("del.h")+'</h2><div class="center"><div class="pulse"></div><p class="sub">'+t("del.busy")+'</p></div>';
+  if(d.err)return h+'<p class="err">'+t("e.any")+'</p><button class="btn ghost" type="button" data-act="delacc">'+t("gps.retry")+'</button>';
+  if(!i)return h+'<div class="center"><div class="pulse"></div><p class="sub">'+t("app.loading")+'</p></div>';
+  if(i.block)return h+'<p class="warn">'+t(i.block==="RIDE"?"del.ride":i.block==="PAYMENT"?"del.pay":"del.admin")+'</p>';
+  h+='<p class="sub">'+t("del.p")+'</p>';
+  ow=r2(Number(i.owed)||0);
+  if(Number(i.refund)>0)h+='<p class="warn" id="delmoney">'+t("del.credit",rm(i.refund),mail,delDay(i.money_until))+'</p>';
+  if(ow)h+='<p class="warn">'+(ow<0?t("del.owed",rm(-ow),mail,delDay(i.money_until)):t("del.owe",rm(ow),delDay(i.money_until)))+'</p>';
+  if(i.drove_until)keep+='<p class="sub">'+t("del.keep.drove",delDay(i.drove_until))+'</p>';
+  if(i.safety_until)keep+='<p class="sub">'+t(isDriver()?"del.keep.safe.d":"del.keep.safe",delDay(i.safety_until))+'</p>';
+  h+='<p class="sec">'+t("del.gone.h")+'</p><p class="sub">'+t(isDriver()?"del.gone.d":"del.gone.p")+'</p>'+
+     '<p class="sec">'+t("del.keep.h")+'</p><p class="sub">'+t("del.keep.p")+'</p>'+keep+msgHtml();
+  if(!d.sure)return h+'<button class="btn danger" type="button" data-act="delask">'+t("del.go")+'</button>';
+  return h+'<div class="sosbox"><b>'+t("del.sure")+'</b><button class="btn red" type="button" data-act="delyes">'+t("del.yes")+'</button><button class="btn ghost" type="button" data-act="back">'+t("del.no")+'</button></div>';
+}
+function openDel(){
+  var d={info:null,err:false,sure:false,busy:false};
+  S.del=d;S.msg=null;S.view="delacc";render();
+  Promise.resolve(sb.rpc("account_close_info")).then(function(res){
+    if(S.del!==d)return;
+    if(!res||res.error||!res.data)d.err=true;else d.info=res.data;
+    if(S.view==="delacc")render();
+  },function(){if(S.del===d){d.err=true;if(S.view==="delacc")render();}});
+}
+function doDel(){
+  var d=S.del;
+  if(!d||!d.info||d.busy)return;
+  d.busy=true;S.msg=null;S.leaving=true;render();      /* leaving: the checks that run in the background must not interrupt */
+  function back(k){S.leaving=false;d.busy=false;d.sure=false;S.msg={k:k};S.msgOk=false;S.view="delacc";render();}
+  function gone(){
+    PUSH.endpoint=null;PUSH.saving=null;PUSH.on=false;
+    try{Object.keys(localStorage).forEach(function(k){if(k==="cc.push"||k.indexOf("cc.seen.")===0)localStorage.removeItem(k);});}catch(e){}
+    function done(){S.leaving=false;S.del=null;toLogin();S.msg={k:"del.done"};S.msgOk=true;render();}
+    sb.auth.signOut({scope:"local"}).then(done,done);
+  }
+  /* no clear answer (the connection dropped, or the server does not accept this login any more, which also happens when
+     another phone has just logged in): look whether the account itself is still there */
+  function unsure(){
+    Promise.resolve(sb.rpc("account_close_info")).then(function(res){
+      if(res&&!res.error&&res.data&&res.data.role===null)gone();else back(res&&!res.error?"del.fail":"del.net");
+    },function(){back("del.net");});
+  }
+  sb.auth.getSession().then(function(res){
+    var x=res&&res.data&&res.data.session;
+    if(!x||!x.access_token)throw new Error("login");
+    return fetch(SB_URL+"/functions/v1/account/delete",{method:"POST",headers:{"Authorization":"Bearer "+x.access_token,"apikey":SB_KEY,"Content-Type":"application/json"},body:'{"confirm":"DELETE"}'});
+  }).then(function(r){return r.json();}).then(function(a){
+    if(a&&a.deleted===true)gone();
+    else if(a&&/^(RIDE|PAYMENT|ADMIN)$/.test(a.error||"")){S.leaving=false;d.busy=false;d.info={block:a.error};render();}
+    else unsure();
+  }).then(null,unsure);
+}
 function listFoot(){return '<button class="textbtn" type="button" data-act="pw">'+t("pw.h")+'</button>';}
 function viewPick(){
   var from=S.field==="from",h=backRow(from?"pick.from":"pick.to");
@@ -3231,7 +3314,7 @@ function dHomeBody(){
   });
   return h+tail;
 }
-function viewDHome(){return (needsDocs()?docsHtml()+consentCard():dHomeBody())+appNote()+moreRow()+outBtn();}
+function viewDHome(){return (needsDocs()?docsHtml()+consentCard():dHomeBody())+appNote()+moreRow()+outBtn()+(S.open.length?"":delBtn());}
 /* ---------- A new driver's photos: IC, driving licence, car. The company approves the driver after checking them. ---------- */
 var DOCS=["ic","licence","car"],DOCNAME={ic:"doc.ic",licence:"doc.licence",car:"doc.car"},docsAt=0;
 function needsDocs(){return !!(S.driver&&S.driver.approved===false);}
@@ -3473,7 +3556,7 @@ function viewDList(){
 }
 
 var VIEWS={loading:viewLoading,nolib:viewNoLib,auth:viewAuth,plan:viewPlan,pick:viewPick,pickmap:viewPickMap,pride:viewPRide,pdone:viewPDone,plist:viewPList,topup:viewTop,settings:viewSettings,
-           dhome:viewDHome,djob:viewDJob,ddone:viewDDone,dlist:viewDList,chat:viewChat,receipt:viewReceipt,pw:viewPw,
+           dhome:viewDHome,djob:viewDJob,ddone:viewDDone,dlist:viewDList,chat:viewChat,receipt:viewReceipt,pw:viewPw,delacc:viewDel,
            papers:viewPapers,help:viewHelp,rates:viewRates};
 var langBox=document.getElementById("lang");
 function render(){
@@ -4109,6 +4192,9 @@ sheet.addEventListener("click",function onSheet(ev){
   if(act==="rcdown"){if(S.rec)receiptFile(S.rec);return;}
   if(act==="rcshare"){if(S.rec)shareOut(receiptText(S.rec));return;}
   if(act==="pw"){S.msg=null;S.view="pw";render();return;}
+  if(act==="delacc"){if(!S.leaving)openDel();return;}
+  if(act==="delask"){if(S.del){S.del.sure=true;S.msg=null;render();sheet.scrollTop=sheet.scrollHeight;}return;}
+  if(act==="delyes"){doDel();return;}
   if(act==="pay"){S.pay=el.getAttribute("data-p");S.payPicked=true;keepRender();return;}
   if(act==="paytype"){S.payType=el.getAttribute("data-p");keepRender();return;}
   if(act==="topup"){if(isDriver())return;S.view="topup";render();return;}
@@ -4328,7 +4414,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="d5d09f2e8e6a",upAt=0;
+var BUILD="3ae3cf2b38d2",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="auth"||S.view==="plist"||S.view==="dlist");
