@@ -14,6 +14,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     static let background = UIColor(red: 14.0 / 255.0, green: 14.0 / 255.0, blue: 16.0 / 255.0, alpha: 1)
 
     private static let statusQuestion = "caocao-native:status"
+    private static let pushQuestion = "caocao-native:push"
     private static let plain = Locale(identifier: "en_US_POSIX")
 
     private var web: WKWebView?
@@ -81,6 +82,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             self?.wakePage()
         }
 
+        PushAlerts.shared.changed = { [weak self] in
+            self?.run("typeof window.caocaoNativePush==='function'&&window.caocaoNativePush()")
+        }
+
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(wentToBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
@@ -106,6 +111,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     @objc private func becameActive() {
         sharer.cameToFront()
+        PushAlerts.shared.look()
+        PushAlerts.shared.clear()
         if mustReload || (web?.url == nil && !offline) {
             mustReload = false
             openSite()
@@ -245,6 +252,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             sharer.stop()
         case "keepScreenOn":
             UIApplication.shared.isIdleTimerDisabled = (body["on"] as? Bool) ?? false
+        case "pushAsk":
+            PushAlerts.shared.ask()
         case "geo":
             sharer.pageWantsPositions((body["on"] as? Bool) ?? false)
         default:
@@ -252,11 +261,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
 
-    /// The page asks how the sharing is going and waits for the answer.
+    /// The page asks how the sharing is going, or whether alerts are on, and waits for the answer.
     @objc(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:)
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (String?) -> Void) {
-        if prompt == WebViewController.statusQuestion && frame.isMainFrame && WebViewController.isSiteOrigin(frame.securityOrigin) {
+        let ours = frame.isMainFrame && WebViewController.isSiteOrigin(frame.securityOrigin)
+        if ours && prompt == WebViewController.statusQuestion {
             completionHandler(sharer.status())
+        } else if ours && prompt == WebViewController.pushQuestion {
+            completionHandler(PushAlerts.shared.status())
         } else {
             completionHandler(nil)
         }
@@ -352,6 +364,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 }
             case "screen":
                 return UIApplication.shared.isIdleTimerDisabled ? "kept on" : "may sleep"
+            case "alerts":
+                return PushAlerts.shared.testStatus
             case "gps":
                 return me.sharer.gpsOn ? "on" : "off"
             default:

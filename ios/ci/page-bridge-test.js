@@ -43,13 +43,20 @@ const ops = p => p.sent.map(m => m.op + (m.on === undefined ? "" : ":" + m.on)).
   // ----- the helper -----
   let p = page();
   const n = p.native;
-  must(n && n.version() === 1 && n.platform() === "ios", "helper present: version 1, iPhone");
+  must(n && n.version() === 2 && n.platform() === "ios", "helper present: version 2, iPhone");
   must(["startRide", "stopRide", "status", "keepScreenOn"].every(k => typeof n[k] === "function"), "the same four jobs as the Android app");
   must(n.status() === '{"running":true,"perm":true,"ride":"r1"}' && p.asked.join() === "caocao-native:status", "status is asked of the app and its answer handed on");
   must(page({ answer: null }).native.status() === '{"running":false,"perm":false}', "no answer from the app reads as: not sharing");
   must(page({ answer: "" }).native.status() === '{"running":false,"perm":false}', "an empty answer too");
   n.startRide('{"ride":"r1","token":"t"}'); n.stopRide(); n.keepScreenOn(1); n.keepScreenOn(false);
   must(JSON.stringify(p.sent) === JSON.stringify([{ op: "startRide", json: '{"ride":"r1","token":"t"}' }, { op: "stopRide" }, { op: "keepScreenOn", on: true }, { op: "keepScreenOn", on: false }]), "requests reach the app: " + JSON.stringify(p.sent));
+
+  // ----- alerts -----
+  p = page({ answer: '{"state":"granted","token":"ab12"}' });
+  must(p.native.pushState() === '{"state":"granted","token":"ab12"}' && p.asked.join() === "caocao-native:push", "the page can ask whether alerts are on");
+  must(page({ answer: null }).native.pushState() === '{"state":"default","token":""}', "no answer reads as: not asked yet");
+  p.native.pushAsk();
+  must(JSON.stringify(p.sent) === JSON.stringify([{ op: "pushAsk" }]), "and have the iPhone ask the person");
 
   // ----- the page's own GPS is answered by the app -----
   must(p.geo === p.own && String(p.geo.getCurrentPosition).indexOf("the web view's own GPS") < 0, "the web view's own GPS is replaced in place");

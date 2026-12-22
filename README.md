@@ -1,6 +1,6 @@
-# Caocao Car Team: driver apps for Android and iPhone
+# Caocao Car Team: the Android driver app and the iPhone app
 
-This branch holds the two small apps for drivers. Each one opens the same web link as everyone else
+This branch holds two small apps: the Android one is for drivers, the iPhone one is for passengers and drivers. Each one opens the same web link as everyone else
 (https://caocaocarteam.com/) and adds the one thing a web page cannot do by itself:
 during a ride it keeps sharing the driver's position while the phone is locked or another app is in front.
 
@@ -82,7 +82,8 @@ Signing certificate SHA-256: `2104eec9466dbcaf1046cb8493fad1637cb6c9034590c52c1b
 **iPhone**
 
 Not published yet. Drivers will get it through Apple's TestFlight. The app's fixed name at Apple (its bundle ID) is
-`com.caocaocarteam.driver`; it can never be changed once a build has been uploaded.
+`com.caocaocarteam.app`; it can never be changed once a build has been uploaded. In the Apple developer account that ID
+needs Push Notifications and Time Sensitive Notifications ticked.
 
 Adding or changing `testflight/run.txt` on this branch (only once the secrets below are set) makes GitHub build, sign and upload a version
 (`.github/workflows/driver-app-testflight.yml`). It needs four repository secrets, set once by the owner under
@@ -98,3 +99,11 @@ for a driver who is online with no ride (rings like a call when a new request ap
 ride going (driver accepted, arrived, cancelled). `Alerts.java` holds the notifications. With the app on screen the
 page makes the sounds itself and the service stays quiet. It needs location allowed (Android's rule for this kind of
 background service) and notifications allowed for the app.
+
+## Alerts (iPhone)
+
+An iPhone puts an app to sleep once it is out of sight, so the iPhone app cannot keep watch as the Android one does.
+Instead the company's server sends each alert through Apple. `PushAlerts.swift` holds the app's side. The page decides
+when the iPhone asks the person (`CaocaoNative.pushAsk`), reads the phone's address (`CaocaoNative.pushState`) and saves
+it on the server for whoever is logged in. New requests and calls ring with `ring.wav`, made for this app.
+The website's and server's side is on the branch `iphone-alerts`, with the steps to put it live in `server/README.md`.

@@ -2,7 +2,7 @@
 # Runs the automatic tests (CaocaoDriverUITests) on the simulated iPhone picked earlier ($SIM) and prints what they found.
 set -uo pipefail
 SHARED=/tmp/caocao-ios-test
-APP_ID=com.caocaocarteam.driver
+APP_ID=com.caocaocarteam.app
 rm -rf "$SHARED"; mkdir -p "$SHARED"
 : > test.log
 xcrun simctl boot "$SIM" 2>/dev/null || true
@@ -18,6 +18,13 @@ echo "testing on: $SIM_NAME"
       if [ -n "$pids" ]; then kill -9 $pids 2>/dev/null; fi
       echo "${pids:-none found}" > "$SHARED/kill-page-done.tmp"
       mv "$SHARED/kill-page-done.tmp" "$SHARED/kill-page-done"
+    fi
+    # an alert, handed to the simulated iPhone the way Apple would
+    if [ -f "$SHARED/send-alert" ]; then
+      rm -f "$SHARED/send-alert"
+      said=$(xcrun simctl push "$SIM" "$APP_ID" ios/ci/test-alert.json 2>&1 | tail -1)
+      echo "${said:-no answer}" > "$SHARED/send-alert-done.tmp"
+      mv "$SHARED/send-alert-done.tmp" "$SHARED/send-alert-done"
     fi
     sleep 0.3
   done
@@ -42,7 +49,7 @@ xcrun simctl shutdown "$SIM"
 xcrun simctl boot "$SIM"
 xcrun simctl bootstatus "$SIM" -b | tail -1
 xcrun simctl privacy "$SIM" reset location "$APP_ID" || echo "(could not reset the location answer)"
-run testC_LocationRefused
+run testC_LocationRefused testE_Alerts
 touch "$SHARED/helper-stop"
 wait "$helper" 2>/dev/null
 

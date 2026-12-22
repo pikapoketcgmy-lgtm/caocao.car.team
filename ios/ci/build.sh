@@ -31,6 +31,7 @@ if [ "$kind" = "release" ]; then
   for k in NSCameraUsageDescription NSMicrophoneUsageDescription NSLocationWhenInUseUsageDescription; do
     if ! plutil -extract "$k" raw -o - "$APP/Info.plist" > /dev/null 2>&1; then echo "PROBLEM: $k is missing"; exit 1; fi
   done
+  if [ ! -f "$APP/ring.wav" ]; then echo "PROBLEM: the ring for new requests is missing"; exit 1; fi
   lipo -archs "$APP/CaocaoDriver"
   if strings "$APP/CaocaoDriver" | grep -q "CAOCAO_TEST_DIR"; then
     echo "PROBLEM: the test helper is inside the app for real iPhones"

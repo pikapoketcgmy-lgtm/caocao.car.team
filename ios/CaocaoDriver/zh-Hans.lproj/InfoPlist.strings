@@ -1,5 +1,5 @@
 /* The app's name under its icon, and what the iPhone shows when it asks for location, camera and microphone */
-"CFBundleDisplayName" = "曹操车队司机";
-"NSLocationWhenInUseUsageDescription" = "你的位置会显示在地图上。接单后，位置会分享给乘客，让乘客看到你正在前来；手机锁屏或切换到其他应用时也会继续分享。";
-"NSCameraUsageDescription" = "用来拍摄你的证件和车辆照片，以及在聊天中发送照片给乘客。";
-"NSMicrophoneUsageDescription" = "只有在应用内与乘客通话时，才会使用麦克风。";
+"CFBundleDisplayName" = "曹操车队";
+"NSLocationWhenInUseUsageDescription" = "用来确定你的上车点，并在地图上显示你的位置。如果你是司机，接单后位置会分享给乘客，让乘客看到你正在前来；手机锁屏或切换到其他应用时也会继续分享。";
+"NSCameraUsageDescription" = "用来在行程聊天中拍照发送。司机也用来拍摄本人、证件和车辆的照片。";
+"NSMicrophoneUsageDescription" = "只有乘客与司机在应用内通话时，才会使用麦克风。";

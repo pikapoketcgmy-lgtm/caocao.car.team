@@ -1,5 +1,5 @@
 /* The app's name under its icon, and what the iPhone shows when it asks for location, camera and microphone */
-"CFBundleDisplayName" = "Caocao Driver";
-"NSLocationWhenInUseUsageDescription" = "Your location shows you on the map. During a ride it is shared with your passenger, also while the phone is locked or another app is open, so they can see you coming.";
-"NSCameraUsageDescription" = "You can take photos of your documents and your car here, and photos for the chat with your passenger.";
-"NSMicrophoneUsageDescription" = "The microphone is used only during a call between you and your passenger inside the app.";
+"CFBundleDisplayName" = "Caocao Car Team";
+"NSLocationWhenInUseUsageDescription" = "Your location sets your pickup point and shows you on the map. When you drive, it is shared with your passenger during a ride, also while the phone is locked or another app is open, so they can see you coming.";
+"NSCameraUsageDescription" = "You can take photos for the ride chat here. Drivers also photograph themselves, their documents and their car.";
+"NSMicrophoneUsageDescription" = "The microphone is used only during a call between passenger and driver inside the app.";

@@ -11,6 +11,7 @@ import XCTest
 ///      shared carries on meanwhile.
 ///   C. When the driver does not allow location, the page is told so and nothing is shared.
 ///   D. Sharing carries on with the phone locked.
+///   E. The page can have the iPhone ask about alerts, and an alert shows with the app out of sight and with the phone locked.
 ///
 /// There is no real driver login here, so the database answers "not allowed" (401). That still proves the whole path.
 /// The tests talk to the app through small files in a folder (see TestHook.swift in the app) and write what
@@ -258,7 +259,7 @@ final class DriverAppUITests: XCTestCase {
         say("2. the page can reach the app; nothing is allowed yet")
         let bridge = page("typeof CaocaoNative + ' version ' + CaocaoNative.version() + ' ' + CaocaoNative.platform() + ' ' + CaocaoNative.status()")
         line("bridge: " + bridge)
-        if bridge != "object version 1 ios {\"running\":false,\"perm\":false}" {
+        if bridge != "object version 2 ios {\"running\":false,\"perm\":false}" {
             bad("the helper is missing or gave an unexpected answer")
         }
         let mark = page("document.documentElement.getAttribute('data-app') + ' ' + typeof window.caocaoNativeWake + ' ' + typeof CaocaoNative.startRide + ' ' + typeof CaocaoNative.status + ' ' + typeof CaocaoNative.keepScreenOn")
@@ -579,6 +580,96 @@ final class DriverAppUITests: XCTestCase {
         line("the app: \(state.rawValue) (4 = in front, 3 = running out of sight, 2 = asleep, 1 = not running)")
         if state == .notRunning || state == .unknown {
             bad("the app is not running any more")
+        }
+        finish()
+    }
+
+    // MARK: - E. Alerts
+
+    /// Has the test's helper on the Mac hand the simulated iPhone an alert, as Apple would.
+    private func sendAlert() -> Bool {
+        let files = FileManager.default, done = folder + "/send-alert-done"
+        try? files.removeItem(atPath: done)
+        files.createFile(atPath: folder + "/send-alert", contents: Data(), attributes: nil)
+        let until = Date().addingTimeInterval(20)
+        while Date() < until {
+            if let data = files.contents(atPath: done) {
+                line("sent an alert: " + (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+                return true
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
+    }
+
+    @MainActor
+    func testE_Alerts() throws {
+        begin("E. alerts with the app out of sight")
+        let driverApp = XCUIApplication()
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let seen = open(driverApp)
+        if !isOpen(seen) {
+            bad("the website did not load: " + seen)
+        }
+
+        say("1. nothing is asked until the page wants it")
+        var state = page("CaocaoNative.pushState()")
+        line("before: " + state)
+        if state != "{\"state\":\"default\",\"token\":\"\"}" {
+            bad("alerts were already decided before the page asked")
+        }
+        _ = page("window.__told = 0; window.caocaoNativePush = function(){ window.__told++; }; CaocaoNative.pushAsk(); 'asked'")
+        let allow = phone.buttons["Allow"]
+        if allow.waitForExistence(timeout: 15) {
+            shot("shot-e1-ask-alerts")
+            allow.tap()
+        } else {
+            shot("shot-e1-ask-alerts")
+            bad("the iPhone did not ask about alerts")
+        }
+        pause(4)
+        state = page("CaocaoNative.pushState()")
+        line("after: " + state + "; the page was told \(page("String(window.__told)")) time(s); " + app("alerts"))
+        if !state.contains("\"state\":\"granted\"") {
+            bad("the page does not see that alerts are allowed")
+        }
+        if page("String(window.__told)") == "0" {
+            bad("the page was not told about the answer")
+        }
+
+        let words = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Test pickup")).firstMatch
+
+        say("2. another app in front")
+        XCUIDevice.shared.press(.home)
+        pause(2)
+        if !sendAlert() { bad("the test could not send an alert") }
+        if words.waitForExistence(timeout: 10) {
+            shot("shot-e2-alert")
+            words.tap()
+            pause(3)
+            line("after a tap on the alert the app is: " + app("state"))
+            if app("state") != "active" {
+                bad("a tap on the alert did not open the app")
+            }
+        } else {
+            shot("shot-e2-alert")
+            bad("the alert did not show with the app out of sight")
+        }
+
+        say("3. the phone locked")
+        let lock = NSSelectorFromString("pressLockButton")
+        if XCUIDevice.shared.responds(to: lock) {
+            _ = XCUIDevice.shared.perform(lock)
+            pause(3)
+            if !sendAlert() { bad("the test could not send an alert") }
+            if words.waitForExistence(timeout: 10) {
+                line("the alert shows on the lock screen")
+            } else {
+                bad("the alert did not show with the phone locked")
+            }
+            shot("shot-e3-locked")
+        } else {
+            bad("this simulated iPhone cannot be locked by the test")
         }
         finish()
     }

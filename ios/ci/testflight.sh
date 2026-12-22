@@ -28,19 +28,36 @@ fi
 app="$work/app.xcarchive/Products/Applications/CaocaoDriver.app"
 if strings "$app/CaocaoDriver" | grep -c "CAOCAO_TEST_DIR" > /dev/null; then echo "PROBLEM: the test helper is inside the app"; exit 1; fi
 
+# What the app is allowed to do (alerts) travels with its signature. Give the unsigned app a stand-in signature that
+# carries it, so that the export below asks Apple for it.
+sed 's/\$(CAOCAO_APS)/production/' ios/CaocaoDriver/CaocaoDriver.entitlements > "$work/app.entitlements"
+codesign --force --sign - --entitlements "$work/app.entitlements" "$app"
+
+export_app() {      # $1: export (a file here, to look at) or upload (to Apple)
 cat > "$work/export.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>method</key><string>app-store-connect</string>
-  <key>destination</key><string>upload</string>
+  <key>destination</key><string>$1</string>
   <key>signingStyle</key><string>automatic</string>
   <key>teamID</key><string>$APPLE_TEAM_ID</string>
   <key>manageAppVersionAndBuildNumber</key><false/>
   <key>uploadSymbols</key><true/>
 </dict></plist>
 P
-echo "signing and uploading"
-xcodebuild -exportArchive -archivePath "$work/app.xcarchive" -exportPath "$work/out" -exportOptionsPlist "$work/export.plist" \
+xcodebuild -exportArchive -archivePath "$work/app.xcarchive" -exportPath "$work/out-$1" -exportOptionsPlist "$work/export.plist" \
   -allowProvisioningUpdates -authenticationKeyPath "$work/key.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+}
+
+echo "signing"
+export_app export
+mkdir "$work/look"
+unzip -q "$work/out-export/"*.ipa -d "$work/look"
+if ! codesign -d --entitlements - --xml "$work/look/Payload/CaocaoDriver.app" 2>/dev/null | tr -d ' \n\t' | grep -c "<key>aps-environment</key><string>production</string>" > /dev/null; then
+  echo "PROBLEM: the signed app may not receive alerts. Is Push Notifications ticked for this app ID in the Apple developer account?"
+  exit 1
+fi
+echo "signed, and allowed to receive alerts; uploading"
+export_app upload
 echo "uploaded: Apple now processes build $BUILD_NUMBER, then it shows in App Store Connect under TestFlight"

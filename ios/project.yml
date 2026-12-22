@@ -14,7 +14,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
 
 targets:
-  # The app drivers install.
+  # The app passengers and drivers install. (Its code still carries the first, driver-only name inside.)
   CaocaoDriver:
     type: application
     platform: iOS
@@ -23,14 +23,14 @@ targets:
     info:
       path: CaocaoDriver/Info.plist
       properties:
-        CFBundleDisplayName: Caocao Driver
+        CFBundleDisplayName: Caocao Car Team
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         ITSAppUsesNonExemptEncryption: false
-        NSLocationWhenInUseUsageDescription: Your location shows you on the map. During a ride it is shared with your passenger, also while the phone is locked or another app is open, so they can see you coming.
-        NSCameraUsageDescription: You can take photos of your documents and your car here, and photos for the chat with your passenger.
-        NSMicrophoneUsageDescription: The microphone is used only during a call between you and your passenger inside the app.
+        NSLocationWhenInUseUsageDescription: Your location sets your pickup point and shows you on the map. When you drive, it is shared with your passenger during a ride, also while the phone is locked or another app is open, so they can see you coming.
+        NSCameraUsageDescription: You can take photos for the ride chat here. Drivers also photograph themselves, their documents and their car.
+        NSMicrophoneUsageDescription: The microphone is used only during a call between passenger and driver inside the app.
         UIBackgroundModes:
           - location
         UILaunchScreen:
@@ -46,10 +46,16 @@ targets:
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.caocaocarteam.driver
+        PRODUCT_BUNDLE_IDENTIFIER: com.caocaocarteam.app
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: CaocaoDriver/CaocaoDriver.entitlements
         TARGETED_DEVICE_FAMILY: "1"       # an iPhone app; an iPad shows it at iPhone size
+      configs:
+        Debug:
+          CAOCAO_APS: development
+        Release:
+          CAOCAO_APS: production
 
   # The automatic test that drives the app on a simulated iPhone. Not part of the app.
   CaocaoDriverUITests:
@@ -62,7 +68,7 @@ targets:
       - target: CaocaoDriver
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.caocaocarteam.driver.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.caocaocarteam.app.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: CaocaoDriver
         CODE_SIGN_STYLE: Automatic

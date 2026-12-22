@@ -1,4 +1,4 @@
-/* Put into the Caocao Car Team web page by the iPhone driver app, before the page's own code runs.
+/* Put into the Caocao Car Team web page by the iPhone app, before the page's own code runs.
 
    1. It gives the page the helper the Android app gives it, under the same name (CaocaoNative), so the
       website needs no separate code for iPhone.
@@ -14,7 +14,7 @@
 
   // ---------- What the website can ask of the app ----------
   window.CaocaoNative = {
-    version: function () { return 1; },
+    version: function () { return 2; },
     platform: function () { return "ios"; },
     /* Share the driver's position for this ride, also while the phone is locked. */
     startRide: function (json) { tell({ op: "startRide", json: String(json) }); },
@@ -26,7 +26,15 @@
       try { answer = window.prompt("caocao-native:status"); } catch (e) {}
       return typeof answer === "string" && answer ? answer : '{"running":false,"perm":false}';
     },
-    keepScreenOn: function (on) { tell({ op: "keepScreenOn", on: !!on }); }
+    keepScreenOn: function (on) { tell({ op: "keepScreenOn", on: !!on }); },
+    /* Alerts with the app out of sight (from version 2): whether they are allowed, and the phone's address for them.
+       The app calls window.caocaoNativePush() when either changes. */
+    pushState: function () {
+      var answer = null;
+      try { answer = window.prompt("caocao-native:push"); } catch (e) {}
+      return typeof answer === "string" && answer ? answer : '{"state":"default","token":""}';
+    },
+    pushAsk: function () { tell({ op: "pushAsk" }); }
   };
 
   // ---------- The page's own GPS (the dot on the map), answered by the app ----------
