@@ -182,7 +182,10 @@ create policy "driver docs: replace own papers" on storage.objects for update to
 create or replace function public.driver_evp_can(p_name text) returns boolean
 language sql stable security definer set search_path to 'public' as $$
   select p_name ~ '^[0-9a-f-]{36}/evp\.jpg$'
-     and exists (select 1 from public.driver_docs x where x.path = p_name and x.kind = 'evp' and x.checked_at is not null)
+     and exists (select 1 from public.driver_docs x where x.path = p_name and x.kind = 'evp' and x.checked_at is not null
+                 -- a photo put there after the check has not been checked
+                 and not exists (select 1 from storage.objects o where o.bucket_id = 'driver-docs' and o.name = p_name
+                                 and coalesce(o.updated_at, o.created_at) > x.checked_at))
      and exists (select 1 from public.rides r where r.driver_id::text = split_part(p_name, '/', 1)
                  and r.passenger_id = auth.uid() and r.status in ('accepted', 'arrived', 'in_trip'))
 $$;

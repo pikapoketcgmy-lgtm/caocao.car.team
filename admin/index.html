@@ -71,6 +71,10 @@ a.btn{text-decoration:none;display:inline-block}
 .photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:var(--raise);display:block}
 form.reject{display:flex;gap:6px;flex-wrap:wrap;width:100%;margin-top:6px} form.reject input{flex:1;min-width:160px;padding:9px 10px}
 form.reject .btn{padding:9px 12px;font-size:14px}
+textarea{font:16px var(--body);color:var(--ink);background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:12px 13px;width:100%;min-height:80px;resize:vertical}
+.paper{border-top:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;align-items:start}
+.paper img{width:110px;aspect-ratio:4/3;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block}
+.paper form{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.paper input{flex:1;min-width:120px;padding:9px 10px}.paper .btn{padding:9px 12px;font-size:14px}
 #human{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);z-index:2147483000}
 #human:empty{display:none}
 .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:1px}
@@ -212,6 +216,23 @@ function allRows(make,max,plain){
   return next();
 }
 var PARTS=["accounts","rides","prices","blocked numbers","money owed","promo codes","SOS alerts","driver positions","driver photos","driver answers","ride credit"];
+/* the APAD additions are in the database (papers, identity checks, complaints); until then none of it shows here */
+function apad(){return !!(S.fares&&S.fares.need_papers!==undefined);}
+function loadApad(){
+  if(!apad())return Promise.resolve();
+  return Promise.all([
+    allRows(function(){return sb.from("profiles").select("id,phone,consent_at,id_status,id_note,sos_name,sos_phone").order("id");},20000),
+    sb.from("support_msgs").select("*").order("created_at",{ascending:false}).limit(200),
+    sb.from("driver_notices").select("*").order("created_at",{ascending:false}).limit(20)
+  ]).then(function(res){
+    var m={};
+    (res[0].data||[]).forEach(function(x){m[x.id]=x;});
+    S.users.forEach(function(u){u.p=m[u.id]||{};});
+    if(!res[1].error)S.support=res[1].data||[];
+    if(!res[2].error)S.notices=res[2].data||[];
+    if((res[0].error||res[1].error||res[2].error)&&!S.msg)S.msg={bad:true,text:"Could not load complaints, notices or identity checks. Reload the page to try again."};
+  });
+}
 function load(auto){
   S.busy=true;
   return Promise.all([
@@ -237,9 +258,9 @@ function load(auto){
     S.owed=res[4].error?[]:(res[4].data||[]);S.promos=res[5].error?[]:(res[5].data||[]);
     var newSos=gotSos(res[6].error?[]:(res[6].data||[]));
     /* each driver's photos and where the checking of them stands */
-    var dmap={},docs={};
+    var dmap={},docs={},metas={};
     (res[7].error?[]:(res[7].data||[])).forEach(function(d){dmap[d.id]=d;});
-    (res[8].error?[]:(res[8].data||[])).forEach(function(x){(docs[x.driver_id]=docs[x.driver_id]||{})[x.kind]=x.path;});
+    (res[8].error?[]:(res[8].data||[])).forEach(function(x){(docs[x.driver_id]=docs[x.driver_id]||{})[x.kind]=x.path;(metas[x.driver_id]=metas[x.driver_id]||{})[x.kind]=x;});
     var cred={};
     (res[10].error?[]:(res[10].data||[])).forEach(function(c){cred[c.user_id]=(cred[c.user_id]||0)+Number(c.amount);});
     S.users.forEach(function(u){u.credit=Math.max(0,r2(cred[u.id]||0));});
@@ -247,8 +268,10 @@ function load(auto){
     (res[9].error?[]:(res[9].data||[])).forEach(function(o){offers[o.driver_id]=o;});
     S.users.forEach(function(u){u.offers=offers[u.id]||null;});
     S.users.forEach(function(u){var d=dmap[u.id];if(d){u.lat=d.lat;u.lng=d.lng;u.loc_at=d.loc_at;u.seen_at=d.seen_at;if(d.is_online!=null)u.is_online=d.is_online;}});
-    S.users.forEach(function(u){var d=dmap[u.id];u.docs_status=d?d.docs_status:null;u.docs_note=d?d.docs_note:null;u.docs=docs[u.id]||{};});
-    if(auto&&!newSos)renderSoft();else render();   /* a new SOS is shown at once, typing or not */
+    S.users.forEach(function(u){var d=dmap[u.id];u.docs_status=d?d.docs_status:null;u.docs_note=d?d.docs_note:null;u.docs=docs[u.id]||{};u.papers=metas[u.id]||{};u.d=d||{};u.p={};});
+    return loadApad().then(function(){
+      if(auto&&!newSos)renderSoft();else render();   /* a new SOS is shown at once, typing or not */
+    });
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
 function cappedHtml(){
@@ -290,6 +313,7 @@ function viewLogin(){
 function msgHtml(){return S.msg?'<p class="msg'+(S.msg.bad?" bad":" good")+'">'+esc(S.msg.text)+'</p>':"";}
 function tabs(){
   var T=[["money","Money"],["rides","Rides"],["map","Map"],["drivers","Drivers"],["users","Passengers"],["promos","Promo codes"],["prices","Prices"]];
+  if(apad()){var wait=(S.support||[]).filter(function(m){return !m.replied_at;}).length;T.splice(5,0,["support","Complaints"+(wait?" ("+wait+")":"")]);}
   return '<div class="tabs" role="tablist">'+T.map(function(x){return '<button type="button" data-tab="'+x[0]+'" aria-pressed="'+(S.tab===x[0])+'">'+x[1]+'</button>';}).join("")+'</div>';
 }
 function chips(name,cur,list){
@@ -357,11 +381,43 @@ function offersHtml(u){
 /* ---------- Drivers' photos ---------- */
 var DOCS=[["ic","IC"],["licence","Driving licence"],["car","Car"]];
 function docTag(u){
-  var n=Object.keys(u.docs||{}).length,st=u.docs_status;
-  if(st==="ok")return '<span class="tag good">photos checked</span>';
-  if(st==="pending")return '<span class="tag bad">photos to check</span>';
+  var n=DOCS.filter(function(k){return (u.docs||{})[k[0]];}).length,st=u.docs_status,pap=papersTag(u);
+  if(st==="ok")return '<span class="tag good">photos checked</span>'+pap;
+  if(st==="pending")return '<span class="tag bad">photos to check</span>'+pap;
   if(st==="rejected")return '<span class="tag">photos rejected, waiting for new ones</span>';
   return '<span class="tag">'+(n?n+' of 3 photos':'no photos yet')+'</span>';
+}
+/* ---------- The papers of an e-hailing driver: PSV, ownership certificate, insurance, EVP ---------- */
+var PAPERS=[["psv","PSV licence","psv_expires"],["voc","Vehicle ownership certificate (VOC)",null],["insurance","Vehicle insurance","ins_expires"],["evp","E-hailing vehicle permit (EVP)","evp_expires"]];
+function klDay(){return ymd(klNow());}
+function paperState(u,k){
+  var x=(u.papers||{})[k[0]],end=k[2]?u.d[k[2]]:null;
+  if(!x)return ["not uploaded",""];
+  if(x.note)return ["rejected: "+x.note,"bad"];
+  if(!x.checked_at)return ["to check","bad"];
+  if(end&&end<klDay())return ["ran out on "+end,"bad"];
+  return ["checked"+(end?", valid until "+end:"")+(k[0]==="evp"&&u.d.evp_no?", no. "+u.d.evp_no:""),"good"];
+}
+function papersTag(u){
+  if(!apad())return "";
+  var todo=0,good=0;
+  PAPERS.forEach(function(k){var x=paperState(u,k);if(x[0]==="to check")todo++;if(x[1]==="good")good++;});
+  return todo?'<span class="tag bad">'+todo+(todo===1?' paper':' papers')+' to check</span>':'<span class="tag'+(good===4?' good':'')+'">'+good+' of 4 papers valid</span>';
+}
+function papersHtml(u){
+  var h='<h3 style="margin:12px 0 4px;font-size:15px">E-hailing papers</h3>',dis=S.busy?" disabled":"";
+  PAPERS.forEach(function(k){
+    var x=(u.papers||{})[k[0]],st=paperState(u,k),url=S.photos.urls[k[0]];
+    h+='<div class="paper">'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener"><img alt="'+esc(k[1])+' of '+esc(u.full_name||"driver")+'" src="'+esc(url)+'"></a>':'<span class="small muted">'+(x?"loading…":"no photo")+'</span>')+
+       '<div><b class="small">'+esc(k[1])+'</b> <span class="tag '+st[1]+'">'+esc(st[0])+'</span>';
+    if(x)h+='<form class="paperok" data-id="'+u.id+'" data-kind="'+k[0]+'">'+
+       (k[0]==="evp"?'<input name="no" maxlength="40" placeholder="Permit number" aria-label="Permit number" value="'+esc(u.d.evp_no||"")+'">':'')+
+       (k[2]?'<input name="end" type="date" aria-label="Last valid day of the '+esc(k[1])+'" value="'+esc(u.d[k[2]]||"")+'">':'')+
+       '<button class="btn" type="submit"'+dis+'>'+(k[2]?"Checked, save":"Checked")+'</button></form>'+
+       '<form class="paperno" data-id="'+u.id+'" data-kind="'+k[0]+'"><input name="why" maxlength="120" placeholder="Why not? (the driver sees this)" aria-label="Reason for rejecting"><button class="btn danger" type="submit"'+dis+'>Reject</button></form>';
+    h+='</div></div>';
+  });
+  return h+'<p class="muted small">Type the last valid day printed on each paper. The passenger of a ride sees the EVP number, its last day and its photo once you have checked it.</p>';
 }
 function docsHtml(u){
   var have=u.docs||{},n=Object.keys(have).length,h="",open=S.photos&&S.photos.id===u.id;
@@ -376,6 +432,7 @@ function docsHtml(u){
     var fu=S.photos.urls.face;
     h+='<div><div class="small muted">Photo shown to passengers</div>'+(fu?'<a href="'+esc(fu)+'" target="_blank" rel="noopener"><img alt="Photo of '+esc(u.full_name||"driver")+'" src="'+esc(fu)+'"></a><div><button class="btn ghost" type="button" data-do="noface:'+u.id+'"'+(S.busy?" disabled":"")+'>Remove this photo</button></div>':'<div class="small">'+(S.photos.faceAsked?"none added":"…")+'</div>')+'</div>';
     h+='</div><p class="muted small">Tap a photo to see it full size. Check the name matches, the licence is valid, and the plate matches '+esc(u.plate||"the one typed")+'.</p>';
+    if(apad())h+=papersHtml(u);
   }
   if(!u.approved&&u.docs_status!=="rejected")h+='<form class="reject" data-id="'+u.id+'"><input name="why" maxlength="120" placeholder="Why not? (the driver sees this)" aria-label="Reason for rejecting"><button class="btn danger" type="submit"'+(S.busy?" disabled":"")+'>Reject photos</button></form>';
   return h;
@@ -383,7 +440,7 @@ function docsHtml(u){
 function showPhotos(u){
   if(S.photos&&S.photos.id===u.id){S.photos=null;render();return;}
   var paths=[],kinds=[];
-  DOCS.forEach(function(k){if(u.docs[k[0]]){paths.push(u.docs[k[0]]);kinds.push(k[0]);}});
+  DOCS.concat(PAPERS).forEach(function(k){if(u.docs[k[0]]){paths.push(u.docs[k[0]]);kinds.push(k[0]);}});
   S.photos={id:u.id,urls:{}};render();
   /* the driver's own photo, which passengers are shown */
   sb.storage.from("driver-faces").createSignedUrl(u.id+"/face.jpg",600).then(function(res){
@@ -422,8 +479,11 @@ function viewSos(){
   (S.sos||[]).forEach(function(a){
     var r=(S.rides||[]).filter(function(x){return x.id===a.ride_id;})[0];
     var lat=a.lat!=null?a.lat:(r&&r.driver_lat),lng=a.lng!=null?a.lng:(r&&r.driver_lng);
+    var su=(S.users||[]).filter(function(x){return x.id===a.user_id;})[0],ec=su&&su.p&&su.p.sos_phone?su.p:null;
     h+='<div class="sos"><div class="grow" style="min-width:220px"><b>SOS</b> from '+esc(a.user_name||"someone")+' ('+esc(a.role||"")+') · '+when(a.created_at)+
       (r?'<div class="small">'+esc(r.pickup_name)+' → '+esc(r.dest_name)+'</div><div class="small">Passenger: '+esc(r.passenger_name||"—")+' · Driver: '+esc(r.driver_name||"—")+(r.driver_plate?' ('+esc(r.driver_plate)+')':'')+(r.driver_car?' '+esc(r.driver_car):'')+'</div>':'')+
+      (r&&r.guest_name?'<div class="small">Riding: '+esc(r.guest_name)+'</div>':'')+
+      (ec?'<div class="small">Their emergency contact: '+esc(ec.sos_name||"")+' <a href="tel:'+esc(ec.sos_phone)+'">'+esc(ec.sos_phone)+'</a></div>':'')+
       '<div class="muted small">They were shown the button to call 999. Call them, and call 999 yourself if you cannot reach them.</div></div><div class="btns">'+
       (lat!=null&&lng!=null?'<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps?q='+Number(lat)+','+Number(lng)+'">Open map</a>':'')+
       sureBtn("sosdone:"+a.id,"Mark handled","Tap again: handled")+'</div></div>';
@@ -474,7 +534,7 @@ function viewRides(){
     var st=STATUS[r.status]||[r.status,""];
     h+='<div class="item"><div class="main"><div class="nm">'+esc(r.pickup_name)+' → '+esc(r.dest_name)+'<span class="tag '+st[1]+'">'+esc(st[0])+'</span></div>'+
       '<div class="muted small">'+when(r.created_at)+' · '+esc(r.vehicle_type==="xl"?"6-seater":r.vehicle_type==="lux"?"Premium":"Standard")+' · '+Number(r.distance_km).toFixed(1)+' km · '+esc(r.payment_method)+(r.scheduled_for?' · <b>booked for '+when(r.scheduled_for)+'</b>':'')+'</div>'+
-      '<div class="small">Passenger: '+esc(r.passenger_name||"—")+' · Driver: '+esc(r.driver_name||"—")+(r.driver_plate?' ('+esc(r.driver_plate)+')':'')+'</div>'+
+      '<div class="small">Passenger: '+esc(r.passenger_name||"—")+(r.guest_name&&!r.desk?' (booked for '+esc(r.guest_name)+')':'')+' · Driver: '+esc(r.driver_name||"—")+(r.driver_plate?' ('+esc(r.driver_plate)+')':'')+'</div>'+
       '<div class="small">Fare <b>'+rm(r.fare)+'</b>'+(r.status==="unpaid"?' · <b>waiting for online payment</b>':'')+(Number(r.paid_online)?' · paid online '+rm(r.paid_online):'')+(Number(r.credit_used)?' · ride credit −'+rm(r.credit_used):'')+(Number(r.discount)?' · promo '+esc(r.promo_code||"")+' −'+rm(r.discount):'')+(Number(r.fee_due)?' · + earlier cancel fee '+rm(r.fee_due):'')+(Number(r.cancel_fee)?' · cancel fee '+rm(r.cancel_fee)+(r.fee_settled?' (paid)':' (not paid yet)'):'')+(r.cancelled_by?' · cancelled by '+esc(r.cancelled_by):'')+(Number(r.tip)?' · tip '+rm(r.tip):'')+' · company '+rm(companyCut(r))+(r.rating?' · '+r.rating+' ★':'')+'</div></div>';
     if(ACTIVE[r.status])h+='<div class="btns">'+sureBtn("cancel:"+r.id,"Cancel ride","Tap again to cancel")+'</div>';
     h+='</div>';
@@ -533,19 +593,67 @@ function viewDrivers(){
   return h+'</div><p class="muted small">Car type: Standard drivers get Standard rides only. 6-seater and Premium drivers get their own kind of ride and Standard rides. Passengers can book 6-seater or Premium only while an approved driver has that kind of car.</p>'+
     '<p class="muted small">New drivers upload three photos in the app (IC, driving licence, car with plate) and wait for your approval before they can take rides. Tap View photos, check them, then Approve, or type a reason and tap Reject photos so the driver uploads again. Only admins can see the photos. Deleting a driver also deletes their photos. Deleting a driver removes the login, name, phone or email, car and plate; their rides stay in the records as "Deleted account". This cannot be undone.</p>';
 }
+/* A passenger's proof of identity (IC or passport), seen only by that passenger and admins. */
+function idHtml(u){
+  if(!apad()||!u.p||!u.p.id_status||u.p.id_status==="none")return "";
+  var open=S.idPic&&S.idPic.id===u.id,h='<div class="btns"><button class="btn ghost" type="button" data-do="idpic:'+u.id+'">'+(open?"Hide ID photo":"View ID photo")+'</button></div>',dis=S.busy?" disabled":"";
+  if(u.p.id_status==="rejected")h+='<div class="muted small">ID photo rejected: '+esc(u.p.id_note||"")+'</div>';
+  if(!open)return h;
+  h+=S.idPic.url?'<div class="photos"><a href="'+esc(S.idPic.url)+'" target="_blank" rel="noopener"><img alt="ID of '+esc(u.full_name||"passenger")+'" src="'+esc(S.idPic.url)+'"></a></div>':'<p class="small muted">'+(S.idPic.bad?"Could not load the photo.":"Loading…")+'</p>';
+  h+='<div class="btns">'+(u.p.id_status==="ok"?'':'<button class="btn" type="button" data-do="idok:'+u.id+'"'+dis+'>'+(S.sure==="idok:"+u.id?"Tap again: ID checked":"ID checked")+'</button>')+'</div>'+
+     '<form class="reject idno" data-id="'+u.id+'"><input name="why" maxlength="120" placeholder="Why not? (the passenger sees this)" aria-label="Reason for rejecting"><button class="btn danger" type="submit"'+dis+'>Reject ID</button></form>';
+  return h;
+}
+function showId(id){
+  if(S.idPic&&S.idPic.id===id){S.idPic=null;render();return;}
+  S.idPic={id:id,url:null};render();
+  sb.storage.from("passenger-ids").createSignedUrl(id+"/id.jpg",600).then(function(r){
+    if(!S.idPic||S.idPic.id!==id)return;
+    if(r&&!r.error&&r.data)S.idPic.url=r.data.signedUrl;else S.idPic.bad=true;
+    render();
+  },function(){if(S.idPic&&S.idPic.id===id){S.idPic.bad=true;render();}});
+}
+/* ---------- Complaints, questions and feedback; notices to drivers ---------- */
+var KIND={complaint:"Complaint",question:"Question",feedback:"Feedback"};
+function viewSupport(){
+  var list=(S.support||[]).slice(),h="",dis=S.busy?" disabled":"";
+  list.sort(function(a,b){return (a.replied_at?1:0)-(b.replied_at?1:0)||(a.created_at<b.created_at?1:-1);});
+  h+='<h2>Complaints, questions and feedback</h2><p class="muted small">Sent from the app. Your reply shows in the app of the person who wrote. APAD gives a licensed company 3 days to answer a complaint that APAD passes on.</p>';
+  if(!list.length)h+='<p class="muted">Nothing yet.</p>';
+  h+='<div class="list">';
+  list.forEach(function(m){
+    var u=(S.users||[]).filter(function(x){return x.id===m.user_id;})[0],r=m.ride_id?(S.rides||[]).filter(function(x){return x.id===m.ride_id;})[0]:null;
+    h+='<div class="item"><div class="main"><div class="nm">'+esc(KIND[m.kind]||m.kind)+' from '+esc(u?u.full_name:"a deleted account")+(m.replied_at?'<span class="tag good">answered</span>':'<span class="tag bad">waiting '+ago(m.created_at).replace(" ago","")+'</span>')+'</div>'+
+       '<div class="muted small">'+when(m.created_at)+(u?' · '+(u.role==="driver"?"driver":"passenger")+' · '+esc(login(u)):'')+(m.ride_id?' · ride '+esc(m.ride_id.slice(0,8).toUpperCase()):'')+'</div>'+
+       (r?'<div class="small">'+esc(r.pickup_name)+' → '+esc(r.dest_name)+' · '+when(r.created_at)+(r.driver_name?' · driver '+esc(r.driver_name):'')+'</div>':'')+
+       '<p style="white-space:pre-wrap;margin:8px 0">'+esc(m.body)+'</p>'+
+       (m.reply?'<p class="small"><b>Your reply, '+when(m.replied_at)+':</b> '+esc(m.reply)+'</p>':'')+
+       '<form class="answer" data-id="'+m.id+'"><textarea name="reply" maxlength="2000" placeholder="Write a reply" aria-label="Reply">'+'</textarea><button class="btn" type="submit"'+dis+'>'+(m.reply?"Replace the reply":"Send reply")+'</button></form></div></div>';
+  });
+  h+='</div><form class="f" id="notice"><h2>Notice to all drivers</h2><label>Title<input name="title" maxlength="120" placeholder="e.g. Commission from 1 March"></label><label>Text<textarea name="body" maxlength="1000"></textarea></label><label>Starts on (optional)<input name="starts" type="date"></label>'+
+     '<button class="btn" type="submit"'+dis+'>Post notice</button><p class="muted small">Shows on every driver\'s home screen for 30 days. The licence conditions ask you to tell drivers about a promotion or a change of commission at least 3 days before it starts.</p></form>';
+  if((S.notices||[]).length){
+    h+='<div class="list">';
+    S.notices.forEach(function(n){h+='<div class="item"><div class="main"><div class="nm">'+esc(n.title)+'</div><div class="small">'+esc(n.body)+'</div><div class="muted small">Posted '+when(n.created_at)+(n.starts_on?' · starts '+esc(n.starts_on):'')+'</div></div><div class="btns">'+sureBtn("noticedel:"+n.id,"Delete","Tap again to delete")+'</div></div>';});
+    h+='</div>';
+  }
+  return h;
+}
 function viewUsers(){
   var all=(S.users||[]).filter(function(u){return u.role!=="driver";}),list=all.filter(found),h=searchBox("name, phone or email");
   var held=0,holders=0;
   all.forEach(function(u){if(u.credit>0){held+=u.credit;holders++;}});
   h+='<p class="muted">'+all.length+' passengers'+(S.q.trim()?' · '+list.length+' found':'')+'</p>';
   h+='<p class="small">Ride credit held by passengers: <b>'+rm(held)+'</b> ('+holders+(holders===1?' passenger':' passengers')+'). Passengers with credit are listed first.</p>';
-  list=list.slice().sort(function(a,b){return (b.credit||0)-(a.credit||0);});
+  function idWait(u){return u.p&&u.p.id_status==="pending"?1:0;}
+  list=list.slice().sort(function(a,b){return idWait(b)-idWait(a)||(b.credit||0)-(a.credit||0);});
   if(!list.length)h+='<p class="muted">'+(all.length?"No passenger matches.":"No passengers yet.")+'</p>';
   h+='<div class="list">';
   list.slice(0,300).forEach(function(u){
-    h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+(u.is_admin?'<span class="tag acc">admin</span>':'')+(u.credit>0?'<span class="tag good">credit '+rm(u.credit)+'</span>':'')+'</div>'+
+    h+='<div class="item"><div class="main"><div class="nm">'+esc(u.full_name||"(no name)")+(u.is_admin?'<span class="tag acc">admin</span>':'')+(u.credit>0?'<span class="tag good">credit '+rm(u.credit)+'</span>':'')+(u.p&&u.p.id_status==="pending"?'<span class="tag bad">ID to check</span>':u.p&&u.p.id_status==="ok"?'<span class="tag good">ID checked</span>':'')+'</div>'+
       '<div class="small">'+esc(login(u))+'</div>'+
       '<div class="muted small">joined '+when(u.created_at)+' · last login '+ago(u.last_sign_in_at)+'</div>'+
+      idHtml(u)+
       '<div class="small">Ride credit: <b>'+rm(u.credit||0)+'</b></div>'+
       '<form class="settle credit" data-id="'+u.id+'"><input name="amt" type="number" inputmode="decimal" step="0.01" placeholder="+ or − RM" aria-label="Change ride credit of '+esc(u.full_name)+'"><button class="btn ghost" type="submit"'+(S.busy?" disabled":"")+'>Change credit</button></form></div>';
     if(!u.is_admin&&u.id!==S.user.id)h+='<div class="btns">'+sureBtn("reset:"+u.id,"Reset password","Tap again to reset")+delBtns(u.id,"Delete account")+'</div>';
@@ -564,6 +672,11 @@ function viewPrices(){
   h+='<p class="muted small">New bookings use the new prices at once. Rides already booked keep their price. Last changed '+when(f.updated_at)+'.</p>';
   var ex=example(f);
   if(ex)h+='<p class="muted small">Example: a 10 km, 20 minute ride costs '+ex+'.</p>';
+  h+='<p class="muted small">The licence conditions allow a company share of at most 20% for private cars.</p>';
+  if(apad())h+='</form><form class="f" id="strict"><h2>Licence rules (APAD)</h2><div class="grid2">'+
+    '<label>Drivers need valid PSV, VOC, insurance, EVP and a photo to go online<select name="papers"><option value="no"'+(f.need_papers?'':' selected')+'>Off</option><option value="yes"'+(f.need_papers?' selected':'')+'>On</option></select></label>'+
+    '<label>Passengers must add an IC or passport photo before booking<select name="ids"><option value="no"'+(f.need_id?'':' selected')+'>Off</option><option value="yes"'+(f.need_id?' selected':'')+'>On</option></select></label></div>'+
+    '<button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Save</button><p class="muted small">Switch both on once the licence is granted. An EVP is only issued through a licensed company, so with the first rule on, no driver can go online before that. A driver whose paper runs out stops getting requests that same day.</p>';
   h+='</form><form class="f" id="cancelfee"><h2>Cancellation fee</h2><div class="grid2">'+
     '<label>Fee (RM)<input name="fee" type="number" inputmode="decimal" step="0.01" min="0" max="100" value="'+esc(f.cancel_fee!=null?Number(f.cancel_fee):"")+'"></label>'+
     '<label>Free for the first (minutes)<input name="mins" type="number" inputmode="numeric" step="1" min="0" max="60" value="'+esc(f.cancel_free_min!=null?Number(f.cancel_free_min):"")+'"></label></div>'+
@@ -584,7 +697,7 @@ function viewPrices(){
   var pd=f.peak_days||"12345",pt=function(v,d){return esc(String(v||d).slice(0,5));};
   h+='</form><form class="f" id="peakform"><h2>Peak hours (traffic-jam time)</h2><div class="grid2">'+
     '<label>Peak price<select name="on"><option value="no"'+(f.peak_on?'':' selected')+'>Off</option><option value="yes"'+(f.peak_on?' selected':'')+'>On</option></select></label>'+
-    '<label>Fare × (times the normal fare)<input name="times" type="number" inputmode="decimal" step="0.05" min="1" max="3" value="'+esc(f.peak_times!=null?Number(f.peak_times):1.3)+'"></label>'+
+    '<label>Fare × (times the normal fare)<input name="times" type="number" inputmode="decimal" step="0.05" min="1" max="2" value="'+esc(f.peak_times!=null?Number(f.peak_times):1.3)+'"></label>'+
     '<label>Days<select name="days"><option value="12345"'+(pd==="12345"?' selected':'')+'>Monday to Friday</option><option value="123456"'+(pd==="123456"?' selected':'')+'>Monday to Saturday</option><option value="1234567"'+(pd==="1234567"?' selected':'')+'>Every day</option></select></label><span></span>'+
     '<label>Morning from<input name="a1" type="time" value="'+pt(f.peak_a_from,"07:00")+'"></label>'+
     '<label>Morning until<input name="a2" type="time" value="'+pt(f.peak_a_to,"09:30")+'"></label>'+
@@ -627,7 +740,7 @@ function render(){
   /* the map itself is kept: take it out of the part about to be redrawn */
   var fh=document.getElementById("fleethold"),fm=document.getElementById("fleetmap");
   if(fh&&fm&&fm.parentNode!==fh)fh.appendChild(fm);
-  var body=S.tab==="money"?viewMoney():S.tab==="rides"?viewRides():S.tab==="map"?viewFleet():S.tab==="drivers"?viewDrivers():S.tab==="users"?viewUsers():S.tab==="promos"?viewPromos():viewPrices();
+  var body=S.tab==="money"?viewMoney():S.tab==="rides"?viewRides():S.tab==="map"?viewFleet():S.tab==="drivers"?viewDrivers():S.tab==="users"?viewUsers():S.tab==="promos"?viewPromos():S.tab==="support"&&apad()?viewSupport():viewPrices();
   app.innerHTML=tabs()+viewSos()+(S.tab!=="prices"&&S.tab!=="promos"&&S.msg?msgHtml():"")+body;
   if(S.tab==="map")fleetDraw();
   if(keep){var q=document.getElementById("q");if(q){q.focus();try{q.setSelectionRange(keep.s,keep.s);}catch(e){}}}
@@ -752,6 +865,7 @@ function act(key){
     return;
   }
   if(what==="photos"){var pu=(S.users||[]).filter(function(x){return x.id===id;})[0];if(pu)showPhotos(pu);return;}
+  if(what==="idpic"){showId(id);return;}
   if(what!=="ban"&&what!=="promoon"&&what!=="promooff"&&S.sure!==key){S.sure=key;render();return;}   /* first tap only asks */
   S.sure=null;S.busy=true;S.msg=null;render();
   if(what==="cancel")call=sb.rpc("admin_cancel_ride",{p_id:id});
@@ -764,10 +878,16 @@ function act(key){
       /* and the selfie the driver took at login; there may be none, so a failure here does not stop the delete */
       return sb.storage.from("driver-faces").remove([id+"/face.jpg"]).then(function(){return null;},function(){return null;});
     }).then(function(r0){
+      if((r0&&r0.error)||!apad()||!du||!du.p||!du.p.id_status||du.p.id_status==="none")return r0;
+      /* a passenger's identity photo must not outlive the account: if it cannot be removed, the account stays */
+      return sb.storage.from("passenger-ids").remove([id+"/id.jpg"]);
+    }).then(function(r0){
       if(r0&&r0.error)return r0;
       return sb.rpc("admin_delete_user",{p_id:id,p_ban:what==="ban"});
     });
   }
+  else if(what==="idok")call=sb.rpc("admin_check_id",{p_id:id,p_ok:true,p_note:null});
+  else if(what==="noticedel")call=sb.rpc("admin_del_notice",{p_id:Number(id)});
   else if(what==="unban")call=sb.rpc("admin_unban",{p_login:id});
   else if(what==="reset")call=sb.rpc("admin_reset_password",{p_id:id});
   else if(what==="endpause")call=sb.rpc("admin_end_timeout",{p_id:id});
@@ -786,7 +906,8 @@ function act(key){
       S.msg={text:"New password for "+((ru&&(ru.full_name||login(ru)))||"this account")+": "+res.data+" — tell them now; it is not shown again. They are logged out everywhere and can change it in the app under My rides."};
       load();return;
     }
-    S.msg={text:what==="endpause"?"Time-out ended. The driver can go online again.":what==="sosdone"?"Marked as handled.":what==="promodel"?"Code deleted.":what==="promoon"?"Code turned on.":what==="promooff"?"Code turned off.":what==="cancel"?"Ride cancelled.":what==="approve"?"Driver approved.":what==="ban"?"Account deleted. This number can't sign up again.":what==="unban"?"Allowed to sign up again.":"Account deleted."};
+    if(what==="idok")S.idPic=null;
+    S.msg={text:what==="idok"?"ID checked.":what==="noticedel"?"Notice deleted.":what==="endpause"?"Time-out ended. The driver can go online again.":what==="sosdone"?"Marked as handled.":what==="promodel"?"Code deleted.":what==="promoon"?"Code turned on.":what==="promooff"?"Code turned off.":what==="cancel"?"Ride cancelled.":what==="approve"?"Driver approved.":what==="ban"?"Account deleted. This number can't sign up again.":what==="unban"?"Allowed to sign up again.":"Account deleted."};
     load();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
@@ -829,6 +950,44 @@ app.addEventListener("submit",function(ev){
     },function(e){S.msg={bad:true,text:errText(e)};render();});
     return;
   }
+  /* one of the licence forms: call the database, then load everything again */
+  function send(fn,args,text){
+    S.busy=true;S.msg=null;render();
+    sb.rpc(fn,args).then(function(res){
+      S.busy=false;
+      if(res.error){S.msg={bad:true,text:errText(res.error)};render();return;}
+      S.msg={text:text};load();
+    },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
+  }
+  function no(text){S.msg={bad:true,text:text};render();}
+  var fo=ev.target,fe0=fo.elements;
+  if(fo.classList.contains("paperok")){
+    var pk=fo.getAttribute("data-kind"),pend=fe0.end?fe0.end.value:null,pno=fe0.no?fe0.no.value.trim():null;
+    if(fe0.end&&!pend){no("Type the last valid day printed on the paper.");return;}
+    if(fe0.no&&!pno){no("Type the permit number.");return;}
+    if(pend&&pend<klDay()){no("That paper has already run out. Reject it, so the driver sends a new one.");return;}
+    send("admin_check_paper",{p_driver:fo.getAttribute("data-id"),p_kind:pk,p_ok:true,p_no:pno,p_expires:pend,p_note:null},"Paper checked.");return;
+  }
+  if(fo.classList.contains("paperno")){
+    if(!fe0.why.value.trim()){no("Type why, so the driver knows what to fix.");return;}
+    send("admin_check_paper",{p_driver:fo.getAttribute("data-id"),p_kind:fo.getAttribute("data-kind"),p_ok:false,p_no:null,p_expires:null,p_note:fe0.why.value.trim()},"Paper rejected. The driver is asked to send it again.");return;
+  }
+  if(fo.classList.contains("idno")){
+    if(!fe0.why.value.trim()){no("Type why, so the passenger knows what to fix.");return;}
+    S.idPic=null;send("admin_check_id",{p_id:fo.getAttribute("data-id"),p_ok:false,p_note:fe0.why.value.trim()},"ID rejected. The passenger is asked to send it again.");return;
+  }
+  if(fo.classList.contains("answer")){
+    if(fe0.reply.value.trim().length<2){no("Type a reply first.");return;}
+    send("admin_support_reply",{p_id:Number(fo.getAttribute("data-id")),p_reply:fe0.reply.value.trim()},"Reply sent.");return;
+  }
+  if(fo.id==="notice"){
+    if(!fe0.title.value.trim()||!fe0.body.value.trim()){no("A notice needs a title and a text.");return;}
+    send("admin_notice",{p_title:fe0.title.value.trim(),p_body:fe0.body.value.trim(),p_starts:fe0.starts.value||null},"Notice posted to all drivers.");return;
+  }
+  if(fo.id==="strict"){
+    var sp=fe0.papers.value==="yes",si=fe0.ids.value==="yes";
+    send("admin_set_apad",{p_papers:sp,p_id:si},"Drivers' papers rule is "+(sp?"on":"off")+". Passenger ID rule is "+(si?"on":"off")+".");return;
+  }
   if(ev.target.classList.contains("reject")){
     var rid=ev.target.getAttribute("data-id"),why=ev.target.elements.why.value.trim();
     if(!why){S.msg={bad:true,text:"Type why, so the driver knows what to fix."};render();return;}
@@ -853,7 +1012,7 @@ app.addEventListener("submit",function(ev){
   }
   if(ev.target.id==="peakform"){
     var pe=ev.target.elements,px=Number(pe.times.value),pok=/^\d\d:\d\d$/;
-    if(pe.times.value===""||!(px>=1&&px<=3)||!pok.test(pe.a1.value)||!pok.test(pe.a2.value)||!pok.test(pe.b1.value)||!pok.test(pe.b2.value)||pe.a2.value<pe.a1.value||pe.b2.value<pe.b1.value){S.msg={bad:true,text:"Peak hours: price 1 to 3 times, and each period must end after it starts."};render();return;}
+    if(pe.times.value===""||!(px>=1&&px<=2)||!pok.test(pe.a1.value)||!pok.test(pe.a2.value)||!pok.test(pe.b1.value)||!pok.test(pe.b2.value)||pe.a2.value<pe.a1.value||pe.b2.value<pe.b1.value){S.msg={bad:true,text:"Peak hours: price 1 to 2 times, and each period must end after it starts."};render();return;}
     S.busy=true;S.msg=null;render();
     sb.rpc("admin_set_peak",{p_on:pe.on.value==="yes",p_times:px,p_days:pe.days.value,p_a_from:pe.a1.value,p_a_to:pe.a2.value,p_b_from:pe.b1.value,p_b_to:pe.b2.value}).then(function(res){
       S.busy=false;
@@ -962,6 +1121,7 @@ app.addEventListener("submit",function(ev){
     var args={},bad=null;
     FIELDS.forEach(function(x){var v=Number(ev.target.elements[x[0]].value);if(ev.target.elements[x[0]].value===""||!isFinite(v)||v<0)bad=x[1];args["p_"+x[0]]=v;});
     if(bad){S.msg={bad:true,text:"Check this number: "+bad};render();return;}
+    if(args.p_company_percent>20){S.msg={bad:true,text:"The company's share can be at most 20% (licence conditions)."};render();return;}
     S.busy=true;S.msg=null;render();
     sb.rpc("admin_set_fares",args).then(function(res){
       S.busy=false;

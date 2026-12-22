@@ -157,6 +157,12 @@ button{touch-action:manipulation}
 .form{display:flex;flex-direction:column;gap:10px}
 .form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
 .form input{border:1px solid var(--line);background:var(--raise);border-radius:12px;padding:12px 14px;color:var(--ink);font-size:16px}
+.form textarea{border:1px solid var(--line);background:var(--raise);border-radius:12px;padding:12px 14px;color:var(--ink);font:inherit;font-size:16px;min-height:110px;resize:vertical}
+.form label.tick{flex-direction:row;align-items:flex-start;gap:10px;color:var(--ink);line-height:1.4}
+.form label.tick input{width:22px;height:22px;padding:0;margin:0;flex:none;accent-color:var(--accent)}
+.form label.tick small{display:block;color:var(--muted);margin-top:3px}
+.note{border:1px solid var(--line);background:var(--raise);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.note small{color:var(--muted)}.note a{color:var(--accent)}
 .search,.field{font-size:16px}
 .err,.warn{color:var(--bad);font-size:13px;margin:0}
 .ok{color:var(--good);font-size:13px;margin:0}
@@ -371,8 +377,11 @@ var T={
   "auth.iam":["我是","I am a"],
   "role.p":["乘客","Passenger"],
   "role.d":["司机","Driver"],
-  "f.name":["名字","Name"],
-  "f.car":["车型","Car model"],
+  "f.name":["全名（与身份证或护照相同）","Full name (as in your IC or passport)"],
+  "f.car":["车辆品牌和型号","Car brand and model"],
+  "f.mob":["手机号码","Mobile number"],
+  "f.ok":["我同意 Cao Cao Transport Sdn Bhd 按照{0}使用我的个人资料。","I agree that Cao Cao Transport Sdn Bhd may use my personal data as set out in the {0}."],
+  "f.ok.ms":["Saya bersetuju data peribadi saya digunakan seperti dalam {0}.","Saya bersetuju data peribadi saya digunakan seperti dalam {0}."],
   "f.car.ph":["例如 Perodua Myvi","e.g. Perodua Myvi"],
   "f.plate":["车牌","Plate number"],
   "f.plate.ph":["例如 VAB 1234","e.g. VAB 1234"],
@@ -614,7 +623,7 @@ var T={
   "hm.home":["← 首页","← Home"],
   "set.h":["设置","Settings"],
   "set.btn":["⚙ 设置","⚙ Settings"],
-  "set.name":["姓名","Name"],
+  "set.name":["全名（与身份证或护照相同）","Full name (as in your IC or passport)"],
   "set.phone":["联系电话（司机会打这个号码）","Contact phone (the driver calls this number)"],
   "set.login":["登录账号：{0}","Login: {0}"],
   "set.save":["保存","Save"],
@@ -751,6 +760,97 @@ var T={
   "doc.app":["这个版本的应用不能选择照片，请先到 {0} 更新应用。","This version of the app can't choose photos. Update the app first at {0}."],
   "doc.ok":["审核通过，可以上线接单了","Approved. You can go online now."],
   "doc.carline":["登记的车辆：{0} · {1}","Your car on file: {0} · {1}"],
+  "ap.new":["请填写手机号码。","Enter your mobile number."],
+  "ap.badmob":["手机号码不正确，例如 012-345 6789。","That mobile number doesn't look right. Example: 012-345 6789."],
+  "ap.needok":["请先勾选同意使用个人资料。","Tick the box to agree to how your data is used."],
+  "ap.consent.h":["个人资料使用同意","Your personal data"],
+  "ap.agree":["我同意","I agree"],
+  "ap.agreed":["谢谢，已记录","Thank you, noted"],
+  "ap.rates":["车费表","Fare rates"],
+  "ap.help":["投诉与反馈","Complaints and feedback"],
+  "ap.papers":["我的证件","My papers"],
+  "ap.sosh":["紧急联络人","Emergency contact"],
+  "ap.sosp":["按下紧急求助时，你可以一键把行程发给这个人（WhatsApp）。","In an SOS you can send this person your trip on WhatsApp with one tap."],
+  "ap.sosn":["联络人姓名","Contact's name"],
+  "ap.sost":["联络人手机号码","Contact's mobile number"],
+  "ap.sosbad":["请填写联络人的姓名和手机号码，或两样都留空。","Enter the contact's name and mobile number, or leave both empty."],
+  "ap.soswa":["用 WhatsApp 通知 {0}","Tell {0} on WhatsApp"],
+  "ap.sosnone":["还没有紧急联络人。","You have no emergency contact yet."],
+  "ap.sosadd":["添加","Add one"],
+  "ap.sostext":["我在曹操车队的车上，需要帮助。","I'm in a Caocao Car Team ride and I need help."],
+  "ap.soscar":["车牌 {0}","Car plate {0}"],
+  "ap.id":["身份证明（身份证或护照）","Proof of identity (IC or passport)"],
+  "ap.id.p":["法规要求叫车平台保存乘客的身份证明。照片只有你和公司看得到。","Licensing rules ask ride apps to keep proof of each passenger's identity. Only you and the company can see the photo."],
+  "ap.id.pending":["已收到，等待核对","Received, waiting to be checked"],
+  "ap.id.ok":["已核对","Checked"],
+  "ap.id.rejected":["没有通过：{0}","Not accepted: {0}"],
+  "ap.id.need":["叫车前，请先在设置里上传身份证或护照照片。","Before booking, add a photo of your IC or passport in Settings."],
+  "ap.for":["谁乘车？","Who is riding?"],
+  "ap.me":["我自己","Me"],
+  "ap.other":["别人","Someone else"],
+  "ap.other.p":["司机会看到对方的姓名，接单后可以打电话给对方。请先告诉对方。","The driver sees this person's name and can call them once the ride is accepted. Tell them first."],
+  "ap.rider":["乘客姓名","Rider's name"],
+  "ap.riderp":["乘客手机号码","Rider's mobile number"],
+  "ap.needrider":["请填写乘客的姓名和手机号码。","Enter the rider's name and mobile number."],
+  "ap.riding":["乘车人","Rider"],
+  "ap.call":["打电话给 {0}","Call {0}"],
+  "ap.rating":["司机评分","Driver rating"],
+  "ap.norate":["新司机，还没有评分","New driver, no ratings yet"],
+  "ap.stars":["{0} ★（{1} 个评分）","{0} ★ ({1} ratings)"],
+  "ap.evp":["电召车许可证 EVP","E-hailing permit (EVP)"],
+  "ap.evpno":["EVP 编号","EVP no."],
+  "ap.until":["有效期至 {0}","valid until {0}"],
+  "ap.noevp":["尚未登记","Not on file yet"],
+  "ap.see":["查看 EVP","See the EVP"],
+  "ap.car":["车辆","Car"],
+  "ap.peak":["繁忙时段 × {0}","busy hours × {0}"],
+  "ap.start":["开始时间","Started"],
+  "ap.end":["结束时间","Ended"],
+  "ap.dl":["下载收据","Download receipt"],
+  "ap.dl.bad":["无法生成图片，已改为文字分享。","Couldn't make the picture, sharing it as text instead."],
+  "ap.brk":["行程收入","Trip earnings"],
+  "ap.brk.tap":["点一下已完成的行程，可以看车费和公司抽成。","Tap a finished trip to see the fare and the company's share."],
+  "ap.more":["显示更早的行程","Show older trips"],
+  "ap.pp":["这些证件会到期。换新后请再上传一次。","These papers run out. Upload them again whenever you renew one."],
+  "ap.pp.new":["叫车服务还需要以下证件。EVP 由公司为你申请，拿到后再上传。","E-hailing also needs these papers. The company applies for your EVP; add it once you have it."],
+  "ap.psv":["PSV 执照（电召车司机）","PSV licence (e-hailing driver)"],
+  "ap.voc":["车辆拥有权证书（VOC）","Vehicle ownership certificate (VOC)"],
+  "ap.ins":["车辆保险（含电召车）","Vehicle insurance (with e-hailing cover)"],
+  "ap.wait":["等待公司核对","Waiting to be checked"],
+  "ap.ok":["已核对","Checked"],
+  "ap.old":["已于 {0} 到期","Ran out on {0}"],
+  "ap.bad":["没有通过：{0}","Not accepted: {0}"],
+  "ap.miss":["还没有上传","Not added yet"],
+  "ap.show":["查看","Show"],
+  "ap.e.papers":["还不能上线：请先在“我的证件”补齐有效的 PSV、VOC、保险、EVP 和你的照片。","You can't go online yet. Your PSV, VOC, insurance, EVP and photo must be checked and valid. See My papers."],
+  "ap.e.short":["请多写几个字。","Please write a little more."],
+  "ap.e.many":["你刚才发了很多讯息，请一小时后再试。","You've sent several messages. Please try again in an hour."],
+  "ap.k.complaint":["投诉","Complaint"],
+  "ap.k.question":["询问","Question"],
+  "ap.k.feedback":["反馈","Feedback"],
+  "ap.help.p":["有问题请告诉我们，回复会显示在这里。紧急情况请打 999。","Tell us what happened. Our reply shows here. In an emergency, call 999."],
+  "ap.help.t":["写在这里","Write it here"],
+  "ap.help.ride":["关于行程 {0}","About ride {0}"],
+  "ap.send":["发送","Send"],
+  "ap.sent":["已发送","Sent"],
+  "ap.mine":["我发过的","What you sent"],
+  "ap.noreply":["还没有回复","No reply yet"],
+  "ap.reply":["公司回复：{0}","Our reply: {0}"],
+  "ap.about":["投诉或询问这趟行程","Report a problem with this ride"],
+  "ap.r.p":["车费在叫车前就会显示。以下是计算方式：","You see the fare before you book. This is how it is worked out:"],
+  "ap.r.start":["起步价","Starting fare"],
+  "ap.r.km":["每公里","Per km"],
+  "ap.r.min":["每分钟","Per minute"],
+  "ap.r.least":["最低车费","Minimum fare"],
+  "ap.r.peak":["繁忙时段（{0}）车费 × {1}","Busy hours ({0}): fare × {1}"],
+  "ap.r.nopeak":["没有繁忙时段加价。","There is no busy-hour price."],
+  "ap.r.wait":["司机到达后等候：前 {0} 分钟免费，之后每分钟 {1}，最多 {2}","Waiting after the driver arrives: first {0} minutes free, then {1} per minute, at most {2}"],
+  "ap.r.far":["司机从远处来：超过 {0} 公里后每公里 {1}","Driver coming from far away: {1} per km beyond {0} km"],
+  "ap.r.toll":["过路费按实际收取，最多 {0}","Tolls at cost, at most {0}"],
+  "ap.r.cancel":["司机接单 {0} 分钟后取消：{1}","Cancelling more than {0} minutes after a driver accepts: {1}"],
+  "ap.r.com":["公司抽成：车费的 {0}%，其余归你。","The company keeps {0}% of the fare. The rest is yours."],
+  "ap.n.h":["公司通知","Notice from the company"],
+  "ap.n.from":["{0} 开始","From {0}"],
   "t.elsewhere":["这里已登出：一个账号同一时间只能在一台设备登录。","Logged out here: an account can be logged in on one device at a time."],
   "m.human":["无法确认你不是机器人。请检查网络后再试一次。","Could not confirm you are not a robot. Check your connection and try again."],
   "o.left":["请在 {0} 秒内回应","Answer within {0} s"],
@@ -900,7 +1000,8 @@ var S={view:"loading",user:null,profile:null,driver:null,ride:null,last:null,
        banks:null,bank:"",payPicked:false,toll:"",noToll:false,nsSure:false,
        desk:false,gname:"",gphone:"",topAmt:100,topWait:0,
        credit:0,payType:"tng",paying:false,payUrl:null,payFor:null,
-       stmt:null,chat:[],unread:0,chatSeen:0,chatHeard:0,chatRide:null,sos:false,rec:null};
+       stmt:null,chat:[],unread:0,chatSeen:0,chatHeard:0,chatRide:null,sos:false,rec:null,
+       agree:false,other:false,papers:null,msgs:null,helpKind:"complaint",helpText:"",helpRide:null,notices:[],listN:30,listMore:false};
 var SUPPORT="support@caocaocarteam.com",LEGAL="Cao Cao Transport Sdn Bhd";
 var lastView="",channel=null;
 
@@ -1095,7 +1196,11 @@ var ERR={
   "NOSHOW_EARLY":"ns.early",
   "TOLL_NO":"toll.no",
   "DESK_CREDIT":"dk.low",
-  "DESK_GUEST":"dk.need"
+  "DESK_GUEST":"ap.needrider",
+  "NEED_ID":"ap.id.need",
+  "PAPERS":"ap.e.papers",
+  "SUPPORT_SHORT":"ap.e.short",
+  "SUPPORT_MANY":"ap.e.many"
 };
 function errText(e){
   var m=(e&&e.message)||String(e||"");
@@ -1825,6 +1930,23 @@ function msgHtml(){
   var text=S.msg.k?t(S.msg.k):errText({message:S.msg.e});
   return '<p class="'+(S.msgOk?"ok":"err")+'">'+esc(text)+'</p>';
 }
+/* ---------- Agreeing to how personal data is used ----------
+   The version is the date of the privacy policy agreed to. The law asks for Malay beside English, so both show. */
+var CONSENT="2026-12-22";
+function privLink(w){return '<a href="privacy/" target="_blank" rel="noopener">'+w+'</a>';}
+function consentTick(){
+  return '<label class="tick"><input type="checkbox" id="f_ok"'+(S.agree?' checked':'')+'><span>'+t("f.ok",privLink(t("l.privacy")))+'<small lang="ms">'+t("f.ok.ms",privLink("Dasar Privasi"))+'</small></span></label>';
+}
+/* The database knows the APAD additions (consent, papers, contacts, complaints); before that, none of it shows. */
+function apad(){return !!(S.profile&&S.profile.consent_at!==undefined);}
+function consentCard(){
+  if(!apad()||S.profile.consent_at)return "";
+  return '<div class="note"><b>'+t("ap.consent.h")+'</b><span>'+t("f.ok",privLink(t("l.privacy")))+'</span><small lang="ms">'+t("f.ok.ms",privLink("Dasar Privasi"))+'</small><button class="chip gold" type="button" data-act="agree">'+t("ap.agree")+'</button></div>';
+}
+function mobRow(){
+  var r=document.getElementById("mobrow"),e=document.getElementById("f_email");
+  if(r&&e)r.hidden=(e.value||"").indexOf("@")<0;
+}
 function viewAuth(){
   var up=S.authMode==="signup",h="";
   h+='<div class="row"><h2 class="grow">'+t(up?"auth.h.up":"auth.h.in")+'</h2><div class="seg">'+
@@ -1835,14 +1957,17 @@ function viewAuth(){
     h+='<div class="row"><span class="sub grow">'+t("auth.iam")+'</span><div class="seg">'+
        '<button type="button" data-act="role" data-r="passenger" aria-pressed="'+(S.role==="passenger")+'">'+t("role.p")+'</button>'+
        '<button type="button" data-act="role" data-r="driver" aria-pressed="'+(S.role==="driver")+'">'+t("role.d")+'</button></div></div>';
-    h+='<label>'+t("f.name")+'<input id="f_name" type="text" autocomplete="name" maxlength="40" required></label>';
+    h+='<label>'+t("f.name")+'<input id="f_name" type="text" autocomplete="name" maxlength="60" required></label>';
     if(S.role==="driver"){
       h+='<label>'+t("f.car")+'<input id="f_car" type="text" maxlength="40" placeholder="'+esc(t("f.car.ph"))+'"></label>';
       h+='<label>'+t("f.plate")+'<input id="f_plate" type="text" maxlength="12" placeholder="'+esc(t("f.plate.ph"))+'" autocapitalize="characters"></label>';
     }
   }
   h+='<label>'+t("f.email")+'<input id="f_email" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="'+esc(t("f.email.ph"))+'" required></label>';
+  /* somebody who signs up with an email address also gives a mobile number */
+  if(up)h+='<label id="mobrow" hidden>'+t("f.mob")+'<input id="f_mob" type="tel" maxlength="20" autocomplete="tel" placeholder="012-345 6789"></label>';
   h+='<label>'+t(up?"f.pass.new":"f.pass")+'<input id="f_pass" type="password" autocomplete="'+(up?"new-password":"current-password")+'" required></label>';
+  if(up)h+=consentTick();
   h+=msgHtml();
   h+='<button class="btn" type="submit">'+t(up?"auth.up":"auth.in")+'</button></form>';
   if(!up)h+='<p class="sub">'+t("auth.forgot",'<a href="mailto:'+SUPPORT+'">'+SUPPORT+'</a>')+'</p>';
@@ -1869,7 +1994,7 @@ function viewHomeP(){
     h+='<button class="svc" type="button" data-act="svc" data-v="'+x.id+'">'+CAR+'<b>'+t("veh."+x.id)+'</b></button>';
   });
   h+='<button class="svc" type="button" data-act="svc" data-v="later">'+CLOCK+'<b>'+t("when.later")+'</b></button></div>';
-  h+=pushCard();
+  h+=consentCard()+pushCard();
   h+='<div class="wallet"><span class="grow"><small>'+t("hm.credit")+'</small><b>'+rm(S.credit)+'</b></span><button class="chip gold" type="button" data-act="topup">'+t("dk.top")+'</button><button class="chip" type="button" data-act="mytrips">'+t("nav.rides")+'</button></div>';
   if(S.recent.length){
     h+='<p class="sec">'+t("hm.recent")+'</p><div class="list">';
@@ -1885,7 +2010,15 @@ function viewHomeP(){
   else h+='<div class="row"><input class="inl" id="f_promo" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="'+esc(t("promo.ph"))+'"><button class="chip" type="button" data-act="promo">'+t("promo.use")+'</button></div>';
   h+='</div>';
   if(S.feeOwed>0)h+='<p class="sub">'+t("fee.next",rm(S.feeOwed))+'</p>';
-  return h+bookedHtml()+outBtn();
+  return h+bookedHtml()+moreRow()+outBtn();
+}
+/* Fare rates, complaints and (for drivers) papers and settings: one row of buttons at the foot of the home screens. */
+function moreRow(){
+  var d=isDriver();
+  return '<div class="tools"><button class="chip" type="button" data-act="rates">'+t("ap.rates")+'</button>'+
+    (apad()?'<button class="chip" type="button" data-act="help">'+t("ap.help")+'</button>':'')+
+    (d&&apad()?'<button class="chip" type="button" data-act="papers">'+t("ap.papers")+'</button>':'')+
+    (d?'<button class="chip" type="button" data-act="settings">'+t("set.btn")+'</button>':'')+'</div>';
 }
 function viewPlan(){
   if(!S.to&&!S.desk)return viewHomeP();
@@ -1898,6 +2031,10 @@ function viewPlan(){
   h+='<button class="place" type="button" data-act="field" data-f="to"><span class="dot sq"></span><span><small>'+t("w.dest")+'</small>'+(b?'<b>'+esc(pName(b))+'</b>':'<b class="ph">'+t("pick.to")+'</b>')+'</span></button>';
   h+='</div>';
   if(S.desk)h+='<input class="inl" id="f_gname" type="text" maxlength="60" autocomplete="off" placeholder="'+esc(t("dk.gname"))+'" aria-label="'+esc(t("dk.gname"))+'" value="'+esc(S.gname)+'"><input class="inl" id="f_gphone" type="tel" maxlength="20" autocomplete="off" placeholder="'+esc(t("dk.gphone"))+'" aria-label="'+esc(t("dk.gphone"))+'" value="'+esc(S.gphone)+'">';
+  if(!S.desk&&apad()){
+    h+='<div class="row"><span class="sub grow">'+t("ap.for")+'</span><div class="seg"><button type="button" data-act="forwho" data-v="me" aria-pressed="'+!S.other+'">'+t("ap.me")+'</button><button type="button" data-act="forwho" data-v="other" aria-pressed="'+!!S.other+'">'+t("ap.other")+'</button></div></div>';
+    if(S.other)h+='<input class="inl" id="f_gname" type="text" maxlength="60" autocomplete="off" placeholder="'+esc(t("ap.rider"))+'" aria-label="'+esc(t("ap.rider"))+'" value="'+esc(S.gname)+'"><input class="inl" id="f_gphone" type="tel" maxlength="20" autocomplete="off" placeholder="'+esc(t("ap.riderp"))+'" aria-label="'+esc(t("ap.riderp"))+'" value="'+esc(S.gphone)+'"><p class="sub">'+t("ap.other.p")+'</p>';
+  }
   if(!q)h+='<button class="btn" type="button" disabled>'+t(a?"plan.needdest":"plan.needpick")+'</button>';
   else if(q.km<0.1)h+='<button class="btn" type="button" disabled>'+t("plan.same")+'</button>';
   else if(q.km>=500)h+='<button class="btn" type="button" disabled>'+t("plan.far")+'</button>';
@@ -1964,15 +2101,27 @@ function loginName(){
 }
 function telLogin(){var e=(S.user&&S.user.email)||"";return e.indexOf("tel.")===0;}
 function viewSettings(){
-  var h=backRow("set.h")+creditRow(),ln=loginName();
-  h+='<form class="form" id="setForm" novalidate><label>'+t("set.name")+'<input id="f_sname" type="text" maxlength="60" autocomplete="name" value="'+esc(S.profile.full_name||"")+'" required></label>';
+  var d=isDriver(),h=backRow("set.h")+(d?"":creditRow()),ln=loginName(),p=S.profile;
+  h+='<form class="form" id="setForm" novalidate>';
+  /* a driver's name was checked against the IC, so the driver cannot change it here */
+  if(d)h+='<p class="sub"><b>'+esc(p.full_name||"")+'</b></p>';
+  else h+='<label>'+t("set.name")+'<input id="f_sname" type="text" maxlength="60" autocomplete="name" value="'+esc(p.full_name||"")+'" required></label>';
   /* an account that logs in with a phone number keeps that number; one made with an email address can set a contact number */
-  if(!telLogin())h+='<label>'+t("set.phone")+'<input id="f_sphone" type="tel" maxlength="20" autocomplete="tel" value="'+esc(S.profile.phone||"")+'"></label>';
+  if(!telLogin())h+='<label>'+t(d?"f.mob":"set.phone")+'<input id="f_sphone" type="tel" maxlength="20" autocomplete="tel" value="'+esc(p.phone||"")+'"></label>';
+  if(apad())h+='<p class="sec">'+t("ap.sosh")+'</p><p class="sub">'+t("ap.sosp")+'</p><label>'+t("ap.sosn")+'<input id="f_sosn" type="text" maxlength="60" autocomplete="off" value="'+esc(p.sos_name||"")+'"></label><label>'+t("ap.sost")+'<input id="f_sosp" type="tel" maxlength="20" autocomplete="off" placeholder="012-345 6789" value="'+esc(p.sos_phone||"")+'"></label>';
   h+=msgHtml()+'<button class="btn" type="submit">'+t("set.save")+'</button></form>';
   if(ln)h+='<p class="sub">'+t("set.login",esc(ln))+'</p>';
+  if(!d&&!S.desk&&apad())h+=idCard();
   h+=pushCard();
-  if(pushState()==="granted")h+='<p class="sub">🔔 '+t("push.ok")+'</p><button class="btn ghost" type="button" data-act="pushtest">'+t("push.test")+'</button>';
-  return h+'<button class="btn ghost" type="button" data-act="pw">'+t("pw.h")+'</button>'+outBtn()+'<p class="sub" id="buildno" style="text-align:center;opacity:.6">v '+esc(BUILD.slice(0,6))+'</p>';
+  if(!d&&pushState()==="granted")h+='<p class="sub">🔔 '+t("push.ok")+'</p><button class="btn ghost" type="button" data-act="pushtest">'+t("push.test")+'</button>';
+  return h+(d?"":moreRow())+'<button class="btn ghost" type="button" data-act="pw">'+t("pw.h")+'</button>'+outBtn()+'<p class="sub" id="buildno" style="text-align:center;opacity:.6">v '+esc(BUILD.slice(0,6))+'</p>';
+}
+/* A passenger's proof of identity: one photo, seen only by that person and the company. */
+function idCard(){
+  var st=S.profile.id_status||"none",busy=S.docUp==="pid";
+  return '<p class="sec">'+t("ap.id")+'</p><p class="sub">'+t("ap.id.p")+'</p><div class="trip"><span><small>'+
+    (busy?t("doc.up"):st==="ok"?'✓ '+t("ap.id.ok"):st==="pending"?t("ap.id.pending"):st==="rejected"?t("ap.id.rejected",esc(S.profile.id_note||t("doc.noreason"))):t("ap.miss"))+'</small></span>'+
+    (st==="ok"?'':'<label class="chip'+(st==="pending"?'':' gold')+'">'+t(st==="none"?"doc.pick":"doc.again")+'<input type="file" accept="image/*" data-doc="pid"'+(S.docUp?' disabled':'')+' hidden></label>')+'</div>';
 }
 function tooMany(){return !S.desk&&S.booked.length>=3;}
 /* ---------- Front desk: staff booking rides for guests, paid from the desk's ride credit ----------
@@ -2293,9 +2442,18 @@ function rideTools(r){
         '<button class="chip sos" type="button" data-act="sos">🆘 '+t("safe.sos")+'</button></div>';
   if(S.sos)h+='<div class="sosbox"><b>'+t("safe.h")+'</b><span class="sub">'+t("safe.p")+'</span>'+(S.sosWait?'<span class="warn">'+t("safe.retry")+'</span>':'')+
         '<a class="btn red" href="tel:999" data-act="sos999">'+t("safe.call")+'</a>'+
-        '<button class="btn ghost" type="button" data-act="sostell">'+t("safe.tell")+'</button>'+
+        '<button class="btn ghost" type="button" data-act="sostell">'+t("safe.tell")+'</button>'+sosContact(r)+
         '<button class="textbtn" type="button" data-act="sosx">'+t("safe.close")+'</button></div>';
   return h;
+}
+/* The person's own emergency contact: one tap opens WhatsApp with the message ready (and alerts the company too). */
+function sosContact(r){
+  if(!apad())return "";
+  var p=S.profile,n=String(p.sos_phone||"").replace(/\D/g,""),m;
+  if(!n)return '<span class="sub">'+t("ap.sosnone")+' <button class="textbtn" type="button" data-act="settings">'+t("ap.sosadd")+'</button></span>';
+  m=t("ap.sostext")+" "+t("ap.soscar",r.driver_plate||"-")+". "+
+    (TOKEN.id===r.id&&TOKEN.t?new URL("trip/?t="+TOKEN.t,location.href).href:S.me?"https://www.google.com/maps?q="+S.me.lat.toFixed(5)+","+S.me.lng.toFixed(5):"");
+  return '<a class="btn ghost" id="soswa" href="https://wa.me/'+n+'?text='+encodeURIComponent(m)+'" target="_blank" rel="noopener" data-act="soswa">'+t("ap.soswa",esc(p.sos_name||n))+'</a>';
 }
 /* An SOS that did not reach the company is sent again every 5 seconds (for up to 3 minutes) and says so on screen. */
 var sosTimer=null,sosGen=0;
@@ -2319,12 +2477,14 @@ function sendSos(tries,gen){
 }
 function shareTrip(){
   var r=S.ride;if(!r)return;
-  function go(tok){shareOut(t("share.text"),new URL("trip/?t="+tok,location.href).href);}
+  tripToken(r,function(tok){shareOut(t("share.text"),new URL("trip/?t="+tok,location.href).href);},function(e){toast(errText(e));});
+}
+function tripToken(r,go,no){
   if(TOKEN.id===r.id&&TOKEN.t){go(TOKEN.t);return;}
   sb.rpc("share_trip",{p_ride_id:r.id}).then(function(res){
-    if(!res||res.error||!res.data){toast(errText(res&&res.error));return;}
+    if(!res||res.error||!res.data){no(res&&res.error);return;}
     TOKEN={id:r.id,t:String(res.data)};go(TOKEN.t);
-  },function(e){toast(errText(e));});
+  },no);
 }
 /* The lines of a price: fare, promo, earlier fee. extra: a note after the promo line (for drivers). */
 function priceLines(r,extra){
@@ -2543,34 +2703,103 @@ function topTick(){
   },function(){});
 }
 
-/* ---------- Receipt ---------- */
+/* ---------- Receipt ----------
+   One list of lines feeds the screen, the picture to download and the text to share. A driver sees the same trip as
+   earnings: the fare, the company's share and what is left. */
+function rcId(r){return String(r.id).slice(0,8).toUpperCase();}
+function rcRows(r){
+  var d=isDriver(),a=[],n=function(v){return Number(v)>0;};
+  function add(k,v,cls){a.push([k,v,cls||""]);}
+  add(t("rc.id"),rcId(r));add(t("rc.date"),day(new Date(Date.parse(r.completed_at||r.created_at)+8*3600000).toISOString()));
+  add(t("ap.start"),when(r.started_at||r.accepted_at||r.created_at));add(t("ap.end"),when(r.completed_at||r.created_at));
+  add(t("w.pickup"),pickName(r));add(t("w.dest"),destName(r));
+  add(t("done.trip"),t("u.kmmin",Number(r.distance_km).toFixed(1),r.duration_min)+" · "+vehName(r.vehicle_type));
+  if(r.guest_name&&!r.desk)add(t("ap.riding"),r.guest_name);
+  if(!d){
+    add(t("w.driver"),r.driver_name||"");add(t("ap.car"),(r.driver_car?r.driver_car+" · ":"")+(r.driver_plate||""));
+    if(r.driver_evp)add(t("ap.evpno"),r.driver_evp);
+  }
+  add(t("w.fare")+(Number(r.peak)>1?" ("+t("ap.peak",Number(r.peak))+")":""),rm(r.fare));
+  if(d){
+    add(t("d.fee",String(+share(r).toFixed(2))),"− "+rm(r2(Number(r.fare)-net(r))));
+    add(t("d.net"),rm(net(r))," tot");
+  }else{
+    if(n(r.discount))add(t("promo.line",r.promo_code||""),"− "+rm(r.discount));
+    if(n(r.fee_due))add(t("fee.line"),"+ "+rm(r.fee_due));
+    if(n(r.credit_used))add(t("cr.line"),"− "+rm(r.credit_used));
+  }
+  if(n(r.far_fee))add(t(n(r.far_credit)?"far.line.cr":"far.line"),(n(r.far_credit)?"":"+ ")+rm(r.far_fee));
+  if(n(r.wait_fee))add(t(n(r.wait_credit)?"wait.line.cr":"wait.line"),(n(r.wait_credit)?"":"+ ")+rm(r.wait_fee));
+  if(n(r.toll))add(t(n(r.toll_credit)?"toll.line.cr":"toll.line"),(n(r.toll_credit)?"":"+ ")+rm(r.toll));
+  if(n(r.tip))add(t("rc.tip"),"+ "+rm(r.tip));
+  if(!d)add(t("rc.total"),rm(due(r)+Number(r.tip||0))," tot");
+  add(t("ride.pay"),payName(r.payment_method));
+  return a;
+}
+function rcHead(){return [t(isDriver()?"ap.brk":"rc.h"),"Caocao Car Team 曹操车队",LEGAL];}
 function receiptText(r){
-  var a=[t("brand.name")+" · "+t("rc.h"),LEGAL,t("rc.date")+": "+when(r.completed_at||r.created_at),t("rc.id")+": "+String(r.id).slice(0,8).toUpperCase(),
-    t("w.pickup")+": "+pickName(r),t("w.dest")+": "+destName(r),t("done.trip")+": "+t("u.kmmin",Number(r.distance_km).toFixed(1),r.duration_min)+" · "+vehName(r.vehicle_type),
-    t("w.driver")+": "+(r.driver_name||"")+" · "+(r.driver_plate||""),t("w.fare")+": "+rm(r.fare)];
-  if(Number(r.discount)>0)a.push(t("promo.line",r.promo_code||"")+": − "+rm(r.discount));
-  if(Number(r.fee_due)>0)a.push(t("fee.line")+": + "+rm(r.fee_due));
-  if(Number(r.far_fee)>0)a.push(t(Number(r.far_credit)>0?"far.line.cr":"far.line")+": "+rm(r.far_fee));
-  if(Number(r.wait_fee)>0)a.push(t(Number(r.wait_credit)>0?"wait.line.cr":"wait.line")+": "+rm(r.wait_fee));
-  if(Number(r.toll)>0)a.push(t(Number(r.toll_credit)>0?"toll.line.cr":"toll.line")+": "+rm(r.toll));
-  if(Number(r.tip)>0)a.push(t("rc.tip")+": "+rm(r.tip));
-  a.push(t("rc.total")+": "+rm(due(r)+Number(r.tip||0))+" ("+payName(r.payment_method)+")");
-  return a.join("\n");
+  return rcHead().concat(rcRows(r).map(function(x){return x[0]+": "+x[1];})).join("\n");
 }
 function viewReceipt(){
-  var r=S.rec,h;
+  var r=S.rec,h,d=isDriver();
   if(!r)return "";
-  h='<div class="row"><h2 class="grow">'+t("rc.h")+'</h2><button class="chip" type="button" data-act="tolist">'+t("nav.back")+'</button></div>';
-  h+='<p class="sub">'+esc(LEGAL)+' · '+t("brand.name")+'</p><div>';
-  function kv(k,v,cls){h+='<div class="kv'+(cls||"")+'"><span>'+k+'</span><span>'+v+'</span></div>';}
-  kv(t("rc.date"),when(r.completed_at||r.created_at));kv(t("rc.id"),esc(String(r.id).slice(0,8).toUpperCase()));
-  kv(t("w.pickup"),esc(pickName(r)));kv(t("w.dest"),esc(destName(r)));
-  kv(t("done.trip"),t("u.kmmin",Number(r.distance_km).toFixed(1),r.duration_min)+' · '+vehName(r.vehicle_type));
-  kv(t("w.driver"),esc(r.driver_name||"")+' · '+esc(r.driver_plate||""));
-  kv(t("w.fare"),rm(r.fare));h+=priceLines(r);
-  if(Number(r.tip)>0)kv(t("rc.tip"),rm(r.tip));
-  kv(t("rc.total"),rm(due(r)+Number(r.tip||0)),' tot');kv(t("ride.pay"),payName(r.payment_method));
-  return h+'</div><button class="btn" type="button" data-act="rcshare">'+t("rc.share")+'</button>';
+  h='<div class="row"><h2 class="grow">'+t(d?"ap.brk":"rc.h")+'</h2><button class="chip" type="button" data-act="tolist">'+t("nav.back")+'</button></div>';
+  h+='<p class="sub">'+esc(LEGAL)+' · Caocao Car Team 曹操车队</p><div>';
+  rcRows(r).forEach(function(x){h+='<div class="kv'+x[2]+'"><span>'+esc(x[0])+'</span><span>'+esc(x[1])+'</span></div>';});
+  h+='</div><button class="btn" type="button" data-act="rcdown">'+t("ap.dl")+'</button><button class="btn ghost" type="button" data-act="rcshare">'+t("rc.share")+'</button>';
+  return h+(apad()?'<button class="textbtn" type="button" data-act="help" data-id="'+esc(r.id)+'">'+t("ap.about")+'</button>':'');
+}
+/* The receipt as a picture (PNG), drawn on the phone itself: black on white, so it prints well. */
+function receiptPic(r){
+  var W=900,P=50,c=document.createElement("canvas"),g=c.getContext("2d"),F='"Noto Sans","PingFang SC","Noto Sans SC",sans-serif',rows=rcRows(r),lines=[],y,H;
+  function wrap(text,w){
+    var out=[],cur="";
+    String(text).split(/(\s+)|(?=[\u3000-\uFFEF])/).forEach(function(p){
+      if(!p)return;
+      if(cur&&g.measureText(cur+p).width>w){out.push(cur.trim());cur=p.trim()?p:"";}else cur+=p;
+    });
+    if(cur.trim())out.push(cur.trim());
+    return out.length?out:[""];
+  }
+  g.font="28px "+F;H=230;
+  rows.forEach(function(x){
+    var b=x[2]?"bold ":"",k,v;
+    g.font=b+"28px "+F;k=wrap(x[0],330);v=wrap(x[1],W-P*2-360);
+    lines.push([k,v,b]);H+=Math.max(k.length,v.length)*38+22;
+  });
+  c.width=W;c.height=H+P;g=c.getContext("2d");
+  g.fillStyle="#fff";g.fillRect(0,0,W,c.height);g.fillStyle="#111";g.textBaseline="top";
+  var hd=rcHead();
+  g.font="bold 46px "+F;g.fillText(hd[0],P,P);g.font="bold 30px "+F;g.fillText(hd[1],P,P+68);g.font="26px "+F;g.fillText(hd[2],P,P+110);
+  y=P+170;
+  lines.forEach(function(x){
+    g.strokeStyle="#ccc";g.beginPath();g.moveTo(P,y);g.lineTo(W-P,y);g.stroke();
+    g.font=x[2]+"28px "+F;
+    g.textAlign="left";g.fillStyle="#555";x[0].forEach(function(s2,i){g.fillText(s2,P,y+12+i*38);});
+    g.textAlign="right";g.fillStyle="#111";x[1].forEach(function(s2,i){g.fillText(s2,W-P,y+12+i*38);});
+    g.textAlign="left";y+=Math.max(x[0].length,x[1].length)*38+22;
+  });
+  return c;
+}
+function receiptFile(r){
+  var name="caocao-"+rcId(r)+".png";
+  function text(){toast(t("ap.dl.bad"));shareOut(receiptText(r));}
+  try{
+    receiptPic(r).toBlob(function(b){
+      var f,a;
+      if(!b){text();return;}
+      try{
+        f=new File([b],name,{type:"image/png"});
+        /* on a phone the share sheet has "Save image"; inside the apps it is the only way to hand over a file */
+        if((NATIVE||/Android|iPhone|iPad/i.test(navigator.userAgent))&&navigator.canShare&&navigator.canShare({files:[f]})){
+          navigator.share({files:[f],title:name}).then(function(){},function(e){if(e&&e.name!=="AbortError")text();});return;
+        }
+        if(NATIVE){text();return;}
+        a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();
+        setTimeout(function(){URL.revokeObjectURL(a.href);document.body.removeChild(a);},4000);
+      }catch(e){text();}
+    },"image/png");
+  }catch(e){text();}
 }
 
 /* ---------- Changing the password ---------- */
@@ -2658,6 +2887,30 @@ function driverCard(r){
   var live=!isDriver()&&r.driver_id&&DRIVING.indexOf(r.status)>=0;
   return '<div class="driver'+(live?' who':'')+'">'+(live?faceHtml(r.driver_id,r.driver_name):'<span class="avatar">'+esc((r.driver_name||t("ini.d")).charAt(0))+'</span>')+'<span class="info"><b>'+esc(r.driver_name||t("w.driver"))+'</b><small>'+esc(r.driver_car||"")+'</small></span><span class="plate">'+esc(r.driver_plate||"—")+'</span></div>';
 }
+/* What the licence rules want a passenger to see of the driver: latest rating, vehicle permit (EVP) and its document. */
+var INFO={id:null};
+function driverInfo(r){
+  if(isDriver()||!apad()||DRIVING.indexOf(r.status)<0)return "";
+  var i=INFO,h="";
+  if(i.id!==r.id||(!i.d&&!i.busy&&Date.now()-i.at>15000)){
+    i=INFO={id:r.id,at:Date.now(),busy:true,d:null,url:null};
+    sb.rpc("ride_driver_info",{p_ride_id:r.id}).then(function(res){
+      if(INFO!==i)return;
+      i.busy=false;i.d=res&&!res.error&&res.data?res.data:null;
+      if(i.d&&i.d.evp_photo)sb.storage.from("driver-docs").createSignedUrl(i.d.evp_photo,3600).then(function(u){
+        if(INFO===i&&u&&u.data&&u.data.signedUrl){i.url=u.data.signedUrl;if(S.view==="pride")keepRender();}
+      },function(){});
+      if(i.d&&S.view==="pride")keepRender();
+    },function(){i.busy=false;});
+  }
+  if(!i.d)return "";
+  h+='<div class="kv"><span>'+t("ap.rating")+'</span><span>'+(Number(i.d.ratings)>0?t("ap.stars",Number(i.d.rating).toFixed(1),i.d.ratings):t("ap.norate"))+'</span></div>';
+  h+='<div class="kv"><span>'+t("ap.evp")+'</span><span>'+(i.d.evp_no?esc(i.d.evp_no)+(i.d.evp_expires?', '+t("ap.until",day(i.d.evp_expires)):''):t("ap.noevp"))+'</span></div>';
+  h+='<div class="kv"><span>'+t("rc.id")+'</span><span>'+esc(String(r.id).slice(0,8).toUpperCase())+'</span></div>';
+  return '<div>'+h+'</div>'+(i.url?'<button class="btn ghost" type="button" data-act="picbig" data-p="'+esc(i.url)+'">'+t("ap.see")+'</button>':'');
+}
+/* A date without a time ("2027-03-01"), as written in either language. */
+function day(d){var m=/^(\d{4})-(\d\d)-(\d\d)/.exec(d||"");return m?(L?(+m[3])+" "+MON[+m[2]-1]+" "+m[1]:m[1]+"年"+(+m[2])+"月"+(+m[3])+"日"):"";}
 /* "Driver is about 1.2 km from the pickup", while the driver is on the way */
 /* Passenger: where the driver is, and how fresh that position is. */
 /* How long the driver still needs, by road and with the traffic there is now: to the pickup while on the way there,
@@ -2849,7 +3102,7 @@ function contactHtml(r){
   if(DRIVING.indexOf(r.status)<0)return "";
   var h=callHtml(r);
   h+='<div class="contact"><button type="button" data-act="call"'+(CALL.st!=="idle"?" disabled":"")+'>📞 '+t("call.btn")+'</button><button type="button" data-act="chat">💬 '+t("chat.btn")+(S.unread?'<b class="badge">'+S.unread+'</b>':'')+'</button></div>';
-  if(isDriver()&&r.desk){
+  if(isDriver()&&(r.desk||r.guest_name)){
     if(CONTACT.id!==r.id){
       CONTACT={id:r.id,phone:null,asked:false};
       sb.rpc("ride_contact",{p_ride_id:r.id}).then(function(res){
@@ -2858,9 +3111,9 @@ function contactHtml(r){
       },function(){if(CONTACT.id===r.id){CONTACT.asked=true;keepRender();}});
     }
     var d=(CONTACT.phone||"").replace(/[^\d+]/g,"");
-    if(d)h+='<div class="contact"><a href="tel:'+esc(d)+'">📞 '+t("c.call")+'</a></div>';
+    if(d)h+='<div class="contact"><a href="tel:'+esc(d)+'">📞 '+(r.desk?t("c.call"):t("ap.call",esc(r.guest_name)))+'</a></div>';
   }
-  return h+'<p class="sub">'+t("call.note")+'</p>';
+  return h+(r.guest_name?'':'<p class="sub">'+t("call.note")+'</p>');
 }
 /* The second step of every cancel: what it costs (or that it is free), then cancel or keep. */
 function cancelSure(r,ask){
@@ -2889,10 +3142,10 @@ function viewPRide(){
   if((r.status==="accepted"||r.status==="arrived")&&Number(r.far_fee)>0)h+='<p class="warn" id="farline">'+t("far.p",Number(r.far_km).toFixed(1),rm(r.far_fee))+'</p>';
   if(r.status==="in_trip"&&farCash(r)>0&&(r.payment_method!=="cash"||due(r)-waitCash(r)-tollCash(r)-farCash(r)<=0.004))h+='<p class="warn">'+t("far.p.cash",rm(farCash(r)))+'</p>';
   if(r.status==="in_trip"&&waitCash(r)>0&&(r.payment_method!=="cash"||due(r)-waitCash(r)-tollCash(r)-farCash(r)<=0.004))h+='<p class="warn">'+t("wait.p.cash",rm(waitCash(r)))+'</p>';
-  h+=driverCard(r);
+  h+=driverCard(r)+driverInfo(r);
   h+=contactHtml(r);
   h+=rideTools(r);
-  h+='<div><div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div><div class="kv"><span>'+t("ride.pay")+'</span><span>'+payName(r.payment_method)+'</span></div>'+priceLines(r)+'</div>';
+  h+='<div>'+(r.guest_name&&!S.desk?'<div class="kv"><span>'+t("ap.riding")+'</span><span>'+esc(r.guest_name)+'</span></div>':'')+'<div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div><div class="kv"><span>'+t("ride.pay")+'</span><span>'+payName(r.payment_method)+'</span></div>'+priceLines(r)+'</div>';
   if(r.status!=="in_trip"){
     if(S.sure===r.id)h+=cancelSure(r,"c.free");
     else h+='<button class="btn danger" type="button" data-act="cancel">'+t("ride.cancel")+'</button>';
@@ -2919,8 +3172,9 @@ function viewPList(){
   S.list.forEach(function(x){
     h+='<div class="trip"'+(x.status==="completed"?' data-act="receipt" data-id="'+x.id+'" role="button" tabindex="0"':'')+'><span><b>'+(x.guest_name?esc(x.guest_name)+' · ':'')+esc(pickName(x))+' → '+esc(destName(x))+'</b><small>'+when(x.created_at)+' · '+vehName(x.vehicle_type)+(x.driver_name?' · '+esc(x.driver_name):'')+(x.rating?' · '+x.rating+'★':'')+(x.status==="cancelled"?' · '+t("w.cancelled"):'')+'</small></span><span class="price">'+(x.status==="cancelled"?(Number(x.cancel_fee)>0?rm(x.cancel_fee):"—"):rm(due(x)+Number(x.tip)))+'</span></div>';
   });
-  return h+listFoot();
+  return h+moreTrips()+listFoot();
 }
+function moreTrips(){return S.listMore?'<button class="btn ghost" type="button" data-act="older">'+t("ap.more")+'</button>':'';}
 
 /* ---------- Views: driver ---------- */
 /* The company's share of a ride, in percent: the share it was booked at, or today's for rides from before that was recorded. */
@@ -2956,13 +3210,13 @@ function dHomeBody(){
     var pz=pausedUntil();
     return '<button class="power" type="button" data-act="online" aria-label="'+esc(t("d.on"))+'"'+(pz?" disabled":"")+'><span class="knob">'+POWER+'</span><span><b>'+(nm?t("d.off.h.name",esc(nm)):t("d.off.h"))+'</b><small>'+t("dh.off.s")+'</small></span></button>'+
            (pz?'<p class="warn">'+t("o.paused",when(new Date(pz).toISOString()))+'</p>':'')+gpsNote()+
-           '<p class="sub">'+esc(S.driver.car_model)+' · '+esc(S.driver.plate)+'</p>'+dMoney()+appCard()+faceCard()+pushCard()+'<p class="sub">'+t("d.off.p")+'</p>'+dFoot();
+           '<p class="sub">'+esc(S.driver.car_model)+' · '+esc(S.driver.plate)+'</p>'+noticeCard()+consentCard()+dMoney()+appCard()+faceCard()+pushCard()+'<p class="sub">'+t("d.off.p")+'</p>'+dFoot();
   }
   h+='<button class="power on" type="button" data-act="offline" aria-label="'+esc(t("d.off"))+'"><span class="knob">'+POWER+'</span><span><b>'+t("dh.on")+'</b><small>'+t("dh.on.s")+'</small></span></button>';
   h+=gpsNote();
   if(alertsOff())h+='<p class="sub warn">'+t("n.off")+'</p>';
   if(S.gone&&Date.now()-S.gone.at<600000)h+='<div class="sosbox" id="gonebox"><b>\u274c '+t("t.pcancel")+'</b><span class="sub">'+t("gone.p",esc(S.gone.from||""))+'</span><button class="btn ghost" type="button" data-act="goneok">'+t("gone.ok")+'</button></div>';
-  h+=appCard()+faceCard()+pushCard();
+  h+=noticeCard()+consentCard()+appCard()+faceCard()+pushCard();
   var tail=pollOld?'':'<p class="sub">'+t("o.rule",S.offerSecs||20)+(S.rate&&S.rate.offers?' '+t("o.rate",S.rate.accepted,S.rate.offers)+'.':'')+'</p>';
   if(!S.open.length)return h+'<p class="sub"><span class="on-dot"></span>'+t("d.wait")+' · '+t("d.none")+'</p>'+dMoney()+tail+dFoot();
   S.open.forEach(function(r){
@@ -2977,7 +3231,7 @@ function dHomeBody(){
   });
   return h+tail;
 }
-function viewDHome(){return (needsDocs()?docsHtml():dHomeBody())+appNote()+outBtn();}
+function viewDHome(){return (needsDocs()?docsHtml()+consentCard():dHomeBody())+appNote()+moreRow()+outBtn();}
 /* ---------- A new driver's photos: IC, driving licence, car. The company approves the driver after checking them. ---------- */
 var DOCS=["ic","licence","car"],DOCNAME={ic:"doc.ic",licence:"doc.licence",car:"doc.car"},docsAt=0;
 function needsDocs(){return !!(S.driver&&S.driver.approved===false);}
@@ -2996,14 +3250,94 @@ function docsHtml(){
     h+='<div class="trip"><span><b>'+t(DOCNAME[k])+'</b><small>'+(busy?t("doc.up"):have?'✓ '+t("doc.done"):'')+'</small></span>'+
        '<label class="chip'+(have?'':' gold')+'">'+t(have?"doc.again":"doc.pick")+'<input type="file" accept="image/*" data-doc="'+k+'"'+(S.docUp?' disabled':'')+' hidden></label></div>';
   });
+  return h+(apad()?'<p class="sub">'+t("ap.pp.new")+'</p>'+papersList():'');
+}
+/* ---------- The papers an e-hailing driver must keep valid: PSV, ownership, insurance, EVP ----------
+   They run out, so each can be sent again at any time; the company checks each one and notes its end date. */
+var PAPERS=["psv","voc","insurance","evp"],PAPNAME={psv:"ap.psv",voc:"ap.voc",insurance:"ap.ins",evp:"ap.evp"},PAPEND={psv:"psv_expires",insurance:"ins_expires",evp:"evp_expires"};
+function klToday(){return new Date(srvNow()+8*3600000).toISOString().slice(0,10);}
+function papersList(){
+  var h="",m=S.papers||{},td=klToday();
+  PAPERS.forEach(function(k){
+    var x=m[k],end=PAPEND[k]&&S.driver?S.driver[PAPEND[k]]:null,busy=S.docUp===k,old=end&&end<td,line;
+    line=busy?t("doc.up"):!x?t("ap.miss"):x.note?t("ap.bad",esc(x.note)):!x.checked_at?t("ap.wait"):old?t("ap.old",day(end)):'✓ '+t("ap.ok")+(end?', '+t("ap.until",day(end)):'')+(k==="evp"&&S.driver.evp_no?' · '+esc(S.driver.evp_no):'');
+    h+='<div class="trip"><span><b>'+t(PAPNAME[k])+'</b><small'+(x&&(x.note||old)?' class="warn"':'')+'>'+line+'</small></span><span class="tools">'+
+       (x&&!busy?'<button class="chip" type="button" data-act="mydoc" data-k="'+k+'">'+t("ap.show")+'</button>':'')+
+       '<label class="chip'+(x&&!x.note&&!old?'':' gold')+'">'+t(x?"doc.again":"doc.pick")+'<input type="file" accept="image/*" data-doc="'+k+'"'+(S.docUp?' disabled':'')+' hidden></label></span></div>';
+  });
   return h;
 }
+function viewPapers(){
+  var d=S.driver||{};
+  return backRow("ap.papers")+'<p class="sub">'+t("doc.carline",esc(d.car_model||"—"),esc(d.plate||"—"))+'</p><p class="sub">'+t("ap.pp")+'</p>'+
+    (oldAppNoPhotos()?'<p class="warn">'+t("doc.app",'<a href="driver/">caocaocarteam.com/driver</a>')+'</p>':'')+papersList();
+}
+/* ---------- Notices from the company, on the driver's home ---------- */
+var noticeAt=0;
+function noticeCard(){
+  if(!apad())return "";
+  if(Date.now()-noticeAt>600000){
+    noticeAt=Date.now();
+    sb.from("driver_notices").select("*").gte("created_at",new Date(Date.now()-30*86400000).toISOString()).order("created_at",{ascending:false}).limit(3).then(function(res){
+      if(!res||res.error||!res.data||JSON.stringify(res.data)===JSON.stringify(S.notices))return;
+      S.notices=res.data;if(S.view==="dhome")keepRender();
+    },function(){});
+  }
+  return S.notices.map(function(n){return '<div class="note"><small>📢 '+t("ap.n.h")+' · '+when(n.created_at)+'</small><b>'+esc(n.title)+'</b><span>'+esc(n.body)+'</span>'+(n.starts_on?'<small>'+t("ap.n.from",day(n.starts_on))+'</small>':'')+'</div>';}).join("");
+}
+/* ---------- Complaints, questions and feedback, with the company's replies ---------- */
+function viewHelp(){
+  var h=backRow("ap.help")+'<p class="sub">'+t("ap.help.p")+'</p><form class="form" id="helpForm" novalidate><div class="seg wide">';
+  ["complaint","question","feedback"].forEach(function(k){h+='<button type="button" data-act="helpkind" data-v="'+k+'" aria-pressed="'+(S.helpKind===k)+'">'+t("ap.k."+k)+'</button>';});
+  h+='</div>'+(S.helpRide?'<p class="sub">'+t("ap.help.ride",esc(S.helpRide.slice(0,8).toUpperCase()))+'</p>':'')+
+     '<label>'+t("ap.help.t")+'<textarea id="f_help" maxlength="2000">'+esc(S.helpText)+'</textarea></label><button class="btn" type="submit">'+t("ap.send")+'</button></form>'+
+     '<p class="sub"><a href="mailto:'+SUPPORT+'">'+SUPPORT+'</a></p>';
+  if(S.msgs&&S.msgs.length){
+    h+='<p class="sec">'+t("ap.mine")+'</p>';
+    S.msgs.forEach(function(m){
+      h+='<div class="note"><small>'+t("ap.k."+m.kind)+' · '+when(m.created_at)+(m.ride_id?' · '+t("ap.help.ride",esc(m.ride_id.slice(0,8).toUpperCase())):'')+'</small><span>'+esc(m.body)+'</span>'+(m.reply?'<b>'+t("ap.reply",esc(m.reply))+'</b>':'<small>'+t("ap.noreply")+'</small>')+'</div>';
+    });
+  }
+  return h;
+}
+function loadMsgs(){
+  sb.from("support_msgs").select("*").eq("user_id",S.user.id).order("created_at",{ascending:false}).limit(20).then(function(res){
+    if(!res||res.error||!res.data)return;
+    S.msgs=res.data;if(S.view==="help")keepRender();
+  },function(){});
+}
+/* ---------- How fares are worked out, from the owner's prices as they are now ---------- */
+function viewRates(){
+  var h=backRow("ap.rates")+'<p class="sub">'+t("ap.r.p")+'</p>',hrs=[];
+  VEHS.forEach(function(v){
+    if(!canBook(v.id)&&!isDriver())return;
+    h+='<p class="sec">'+t("veh."+v.id)+'</p><div>';
+    [["ap.r.start",FARE.start],["ap.r.km",FARE.km],["ap.r.min",FARE.min],["ap.r.least",FARE.least]].forEach(function(x){h+='<div class="kv"><span>'+t(x[0])+'</span><span>'+rm(r2(x[1]*v.mult))+'</span></div>';});
+    h+='</div>';
+  });
+  if(FARE.peakA1&&FARE.peakA2)hrs.push(FARE.peakA1+"–"+FARE.peakA2);
+  if(FARE.peakB1&&FARE.peakB2)hrs.push(FARE.peakB1+"–"+FARE.peakB2);
+  h+='<p class="sub">'+(FARE.peakOn&&FARE.peakTimes>1?t("ap.r.peak",peakDayText()+hrs.join(", "),FARE.peakTimes):t("ap.r.nopeak"))+'</p>';
+  if(FARE.waitPer>0)h+='<p class="sub">'+t("ap.r.wait",FARE.waitFree,rm(FARE.waitPer),rm(FARE.waitMax))+'</p>';
+  if(FARE.farPer>0&&FARE.farMax>FARE.farFree)h+='<p class="sub">'+t("ap.r.far",FARE.farFree,rm(FARE.farPer))+'</p>';
+  if(FARE.tollMax>0)h+='<p class="sub">'+t("ap.r.toll",rm(FARE.tollMax))+'</p>';
+  if(FARE.cancelFee>0)h+='<p class="sub">'+t("ap.r.cancel",FARE.cancelFree,rm(FARE.cancelFee))+'</p>';
+  if(isDriver())h+='<p class="sub"><b class="gold">'+t("ap.r.com",String(+FARE.company.toFixed(2)))+'</b></p>';
+  return h;
+}
+/* "Mon–Sat " for "123456"; nothing when it is every day. */
+function peakDayText(){
+  var n=L?["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]:["周一","周二","周三","周四","周五","周六","周日"],d=String(FARE.peakDays||"").split("").sort(),run=d.length>2;
+  if(!d.length||d.length>=7)return "";
+  d.forEach(function(x,i){if(i&&+x!==+d[i-1]+1)run=false;});
+  return (run?n[+d[0]-1]+"–"+n[+d[d.length-1]-1]:d.map(function(x){return n[+x-1];}).join(", "))+" ";
+}
 function loadDocs(){
-  if(!sb||!S.user||!needsDocs())return;
+  if(!sb||!S.user||!isDriver()||(!needsDocs()&&!apad()))return;
   sb.from("driver_docs").select("*").eq("driver_id",S.user.id).limit(10).then(function(res){
     if(res.error||!res.data)return;
-    var m={};res.data.forEach(function(x){m[x.kind]=true;});
-    S.docs=m;if(S.view==="dhome")render();
+    var m={},pp={};res.data.forEach(function(x){if(DOCS.indexOf(x.kind)>=0)m[x.kind]=true;else pp[x.kind]=x;});
+    S.docs=m;S.papers=pp;if(S.view==="papers"||(S.view==="dhome"&&needsDocs()))render();
   },function(){});
 }
 /* While waiting to be approved, look now and then whether the company has decided. */
@@ -3013,6 +3347,7 @@ function docsTick(){
   sb.from("drivers").select("*").eq("id",S.user.id).maybeSingle().then(function(res){
     if(res.error||!res.data||!S.driver||S.docUp)return;
     var was=S.driver,d=res.data;
+    if(apad())loadDocs();
     if(d.approved===was.approved&&d.docs_status===was.docs_status&&d.docs_note===was.docs_note)return;
     S.driver=d;
     if(d.approved&&!was.approved){toast(t("doc.ok"));ping("accepted");}
@@ -3048,17 +3383,20 @@ function shrink(file){
   });
 }
 function uploadDoc(kind,file){
-  if(!file||S.docUp||DOCS.indexOf(kind)<0||!S.user)return;
+  var pid=kind==="pid",pap=PAPERS.indexOf(kind)>=0;
+  if(!file||S.docUp||!(pid||pap||DOCS.indexOf(kind)>=0)||!S.user)return;
   if(file.type&&file.type.indexOf("image/")!==0){toast(t("doc.bad"));return;}
-  S.docUp=kind;render();
-  function end(msg){S.docUp=null;if(msg)toast(msg);if(S.view==="dhome")render();}
+  S.docUp=kind;keepRender();
+  function end(msg){S.docUp=null;if(msg)toast(msg);if(S.view==="dhome"||S.view==="papers"||S.view==="settings")keepRender();}
   shrink(file).then(function(blob){
-    return sb.storage.from("driver-docs").upload(S.user.id+"/"+kind+".jpg",blob,{upsert:true,contentType:"image/jpeg",cacheControl:"0"}).then(function(res){
+    return sb.storage.from(pid?"passenger-ids":"driver-docs").upload(S.user.id+"/"+(pid?"id":kind)+".jpg",blob,{upsert:true,contentType:"image/jpeg",cacheControl:"0"}).then(function(res){
       if(res&&res.error)throw res.error;
-      return sb.rpc("driver_doc_saved",{p_kind:kind});
+      return pid?sb.rpc("passenger_id_saved"):sb.rpc("driver_doc_saved",{p_kind:kind});
     }).then(function(res){
       if(res&&res.error)throw res.error;
-      S.docs[kind]=true;
+      if(pid){S.profile.id_status=res&&res.data||"pending";S.profile.id_note=null;end(null);return;}
+      if(pap){S.papers=S.papers||{};S.papers[kind]={kind:kind,checked_at:null,note:null};}
+      else S.docs[kind]=true;
       if(res&&res.data&&res.data.id)S.driver=res.data;
       end(null);
     }).then(null,function(){end(t("doc.fail"));});
@@ -3089,7 +3427,7 @@ function viewDJob(){
   h+=navHtml(r);
   h+=contactHtml(r);
   h+=rideTools(r);
-  h+='<div><div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div>'+priceLines(r," "+t("promo.co"))+'</div>';
+  h+='<div>'+(r.guest_name&&!r.desk?'<div class="kv"><span>'+t("ap.riding")+'</span><span>'+esc(r.guest_name)+'</span></div>':'')+'<div class="kv"><span>'+t("w.pickup")+'</span><span>'+esc(pickName(r))+'</span></div><div class="kv"><span>'+t("w.dest")+'</span><span>'+esc(destName(r))+'</span></div>'+priceLines(r," "+t("promo.co"))+'</div>';
   if(r.payment_method==="online")h+='<p class="sub"><b class="gold">'+t("op.nocash")+'</b></p>';
   else if(due(r)<=0)h+='<p class="sub"><b class="gold">'+t("op.free")+'</b></p>';
   else if(r.status==="in_trip"&&r.payment_method==="cash")h+='<p class="sub">'+t("d.collect",'<b class="gold" id="collect">'+rm(due(r)+tollTyped())+'</b>')+'</p>';
@@ -3127,15 +3465,16 @@ function viewDList(){
     }
   }
   if(!S.list.length)return h+'<p class="sub">'+t("d.notrips")+'</p>'+listFoot();
-  h+='<p class="sec">'+t("d.recent")+'</p>';
+  h+='<p class="sec">'+t("d.recent")+'</p><p class="sub">'+t("ap.brk.tap")+'</p>';
   S.list.forEach(function(x){
-    h+='<div class="trip"><span><b>'+esc(pickName(x))+' → '+esc(destName(x))+'</b><small>'+when(x.created_at)+(x.passenger_name?' · '+esc(x.passenger_name):'')+' · '+payName(x.payment_method)+(Number(x.tip)?' · '+t("w.tip",rm(x.tip)):'')+(x.status==="cancelled"?' · '+t("w.cancelled"):'')+'</small></span><span class="price">'+(x.status==="cancelled"?"—":rm(net(x)))+'</span></div>';
+    h+='<div class="trip"'+(x.status==="completed"?' data-act="receipt" data-id="'+x.id+'" role="button" tabindex="0"':'')+'><span><b>'+esc(pickName(x))+' → '+esc(destName(x))+'</b><small>'+when(x.created_at)+(x.passenger_name?' · '+esc(x.passenger_name):'')+' · '+payName(x.payment_method)+(Number(x.tip)?' · '+t("w.tip",rm(x.tip)):'')+(x.status==="cancelled"?' · '+t("w.cancelled"):'')+'</small></span><span class="price">'+(x.status==="cancelled"?"—":rm(net(x)))+'</span></div>';
   });
-  return h+listFoot();
+  return h+moreTrips()+listFoot();
 }
 
 var VIEWS={loading:viewLoading,nolib:viewNoLib,auth:viewAuth,plan:viewPlan,pick:viewPick,pickmap:viewPickMap,pride:viewPRide,pdone:viewPDone,plist:viewPList,topup:viewTop,settings:viewSettings,
-           dhome:viewDHome,djob:viewDJob,ddone:viewDDone,dlist:viewDList,chat:viewChat,receipt:viewReceipt,pw:viewPw};
+           dhome:viewDHome,djob:viewDJob,ddone:viewDDone,dlist:viewDList,chat:viewChat,receipt:viewReceipt,pw:viewPw,
+           papers:viewPapers,help:viewHelp,rates:viewRates};
 var langBox=document.getElementById("lang");
 function render(){
   var v=S.view,changed=v!==lastView,i;
@@ -3165,6 +3504,7 @@ function keepRender(){
   for(i=0;i<els.length;i++)if(els[i].type!=="file")keep[els[i].id]=els[i].value;
   render();
   for(id in keep){el=document.getElementById(id);if(el)el.value=keep[id];}
+  mobRow();
   el=document.getElementById("q");
   if(el&&el.value){var l=document.getElementById("plist");if(l)l.innerHTML=placeList(el.value);}
 }
@@ -3262,6 +3602,7 @@ function toLogin(){
   S.promo=null;S.later=false;S.whenVal="";S.booked=[];S.feeOwed=0;S.sure=false;S.stmt=null;S.chat=[];S.unread=0;S.sos=false;S.rec=null;
   S.docs={};S.docUp=null;S.recent=[];S.rate=null;S.credit=0;S.paying=false;S.payUrl=null;S.payFor=null;
   S.desk=false;S.gname="";S.gphone="";S.topWait=0;S.payPicked=false;
+  S.agree=false;S.other=false;S.papers=null;S.msgs=null;S.helpText="";S.helpRide=null;S.notices=[];S.listN=30;S.listMore=false;INFO={id:null};noticeAt=0;
   render();keepAwake();
 }
 /* Log out on this device only: the same account stays logged in on other phones. */
@@ -3421,14 +3762,15 @@ function tick(){
   if(S.view==="dhome")loadStmt(false);          /* today's money on the driver's home, looked up again once a minute */
   nativeSync();nativeWatch();
 }
-function loadList(){
+function loadList(more){
+  S.listN=more===true?S.listN+30:30;
   var col=isDriver()?"driver_id":"passenger_id";
   if(isDriver())sb.rpc("driver_statement").then(function(res){
     if(!res||res.error||!res.data)return;
     S.stmt=res.data;if(S.view==="dlist")keepRender();
   },function(){});
-  return run(sb.from("rides").select("*").eq(col,S.user.id).in("status",["completed","cancelled"]).order("created_at",{ascending:false}).limit(30)).then(function(rows){
-    S.list=rows||[];S.view=isDriver()?"dlist":"plist";render();
+  return run(sb.from("rides").select("*").eq(col,S.user.id).in("status",["completed","cancelled"]).order("created_at",{ascending:false}).limit(S.listN+1)).then(function(rows){
+    rows=rows||[];S.listMore=rows.length>S.listN;S.list=rows.slice(0,S.listN);S.view=isDriver()?"dlist":"plist";render();
   });
 }
 
@@ -3502,6 +3844,8 @@ sheet.addEventListener("input",function(ev){
     var ce=document.getElementById("collect");
     if(ce&&S.ride)ce.textContent=rm(due(S.ride)+tollTyped());
   }
+  if(ev.target.id==="f_email")mobRow();
+  if(ev.target.id==="f_help")S.helpText=ev.target.value;
   if(ev.target.id==="f_gname")S.gname=ev.target.value;
   if(ev.target.id==="f_gphone")S.gphone=ev.target.value;
   if(ev.target.id==="f_top"){
@@ -3517,6 +3861,7 @@ sheet.addEventListener("input",function(ev){
 sheet.addEventListener("change",function(ev){
   var kind=ev.target.getAttribute&&ev.target.getAttribute("data-doc");
   if(kind){uploadDoc(kind,ev.target.files&&ev.target.files[0]);return;}
+  if(ev.target.id==="f_ok"){S.agree=ev.target.checked;return;}
   if(ev.target.id==="f_when"&&S.whenVal!==ev.target.value){S.whenVal=ev.target.value;keepRender();}
   if(ev.target.id==="f_bank"){S.bank=ev.target.value;keepRender();}
 });
@@ -3535,16 +3880,36 @@ sheet.addEventListener("submit",function(ev){
     },function(e){toast(errText(e));});
     return;
   }
+  if(ev.target.id==="helpForm"){
+    ev.preventDefault();
+    if(S.busy)return;
+    var hb=(document.getElementById("f_help").value||"").trim();
+    if(hb.length<5){toast(t("ap.e.short"));return;}
+    S.busy=true;
+    sb.rpc("support_send",{p_kind:S.helpKind,p_body:hb,p_ride:S.helpRide}).then(function(res){
+      S.busy=false;
+      if(res&&res.error){toast(errText(res.error));return;}
+      S.helpText="";S.helpRide=null;render();toast(t("ap.sent"));loadMsgs();
+    },function(e){S.busy=false;toast(errText(e));});
+    return;
+  }
   if(ev.target.id==="setForm"){
     ev.preventDefault();
     if(S.busy)return;
-    var sn=(document.getElementById("f_sname").value||"").replace(/\s+/g," ").trim(),spEl=document.getElementById("f_sphone"),sv={full_name:sn};
-    if(sn.length<2){fail("set.bad");return;}
+    var snEl=document.getElementById("f_sname"),sn=(snEl&&snEl.value||"").replace(/\s+/g," ").trim(),spEl=document.getElementById("f_sphone"),sv={},soN=document.getElementById("f_sosn"),soP=document.getElementById("f_sosp");
+    if(!isDriver()){if(sn.length<2){fail("set.bad");return;}sv.full_name=sn;}
     if(spEl){
       var sp=(spEl.value||"").replace(/[^\d+]/g,"");
       if(sp&&(sp.length<7||sp.length>16)){fail("set.badphone");return;}
       sv.phone=sp||null;
     }
+    if(soN&&soP){
+      var cn=(soN.value||"").replace(/\s+/g," ").trim(),cp=(soP.value||"").trim(),ci=cp&&cp.indexOf("@")<0?loginId(cp):null;
+      if(!!cn!==!!cp){fail("ap.sosbad");return;}
+      if(cp&&!ci){fail("ap.badmob");return;}
+      sv.sos_name=cn||null;sv.sos_phone=ci?ci.phone:null;
+    }
+    if(isDriver()&&!Object.keys(sv).length){home();return;}
     S.msg=null;
     run(sb.from("profiles").update(sv).eq("id",S.user.id).select().maybeSingle()).then(function(row){
       if(!row){keepRender();return;}
@@ -3590,7 +3955,15 @@ sheet.addEventListener("submit",function(ev){
   var name=(document.getElementById("f_name").value||"").trim(),meta={full_name:name,role:S.role};
   if(id.phone)meta.phone=id.phone;
   if(!name){fail("m.name");return;}
+  if(!id.phone){
+    var mb=(document.getElementById("f_mob").value||"").trim(),mi=mb&&mb.indexOf("@")<0?loginId(mb):null;
+    if(!mb){fail("ap.new");return;}
+    if(!mi){fail("ap.badmob");return;}
+    meta.phone=mi.phone;
+  }
   if(weakPass(pass)){fail("m.short");return;}
+  if(!S.agree){fail("ap.needok");return;}
+  meta.consent=CONSENT;
   if(S.role==="driver"){
     meta.car_model=(document.getElementById("f_car").value||"").trim();
     meta.plate=(document.getElementById("f_plate").value||"").trim().toUpperCase();
@@ -3637,6 +4010,7 @@ sheet.addEventListener("click",function onSheet(ev){
   }
   if(act==="gps"){clearWatch();startGps();keepRender();return;}
   if(act==="locfix"){try{NATIVE.openAppSettings();}catch(e){}return;}
+  if(act==="forwho"){S.other=el.getAttribute("data-v")==="other";keepRender();return;}
   if(act==="veh"){S.veh=el.getAttribute("data-v");keepRender();return;}
   if(act==="goneok"){S.gone=null;keepRender();return;}
   if(act==="pic"){picPick(sendPic);return;}
@@ -3691,6 +4065,26 @@ sheet.addEventListener("click",function onSheet(ev){
   }
   if(act==="clearto"){S.to=null;S.later=false;S.view="plan";render();return;}
   if(act==="mytrips"){if(!S.busy)loadList();return;}
+  if(act==="older"){if(!S.busy)loadList(true);return;}
+  if(act==="agree"){
+    if(S.busy)return;
+    S.busy=true;
+    sb.rpc("give_consent",{p_ver:CONSENT}).then(function(res){
+      S.busy=false;
+      if(res&&res.error){toast(errText(res.error));return;}
+      S.profile.consent_at=new Date().toISOString();S.profile.consent_ver=CONSENT;keepRender();toast(t("ap.agreed"));
+    },function(e){S.busy=false;toast(errText(e));});
+    return;
+  }
+  if(act==="rates"){S.view="rates";render();return;}
+  if(act==="help"){S.helpRide=el.getAttribute("data-id")||null;S.view="help";render();loadMsgs();return;}
+  if(act==="helpkind"){S.helpKind=el.getAttribute("data-v");keepRender();return;}
+  if(act==="papers"){S.view="papers";render();loadDocs();return;}
+  if(act==="mydoc"){
+    a=el.getAttribute("data-k");
+    sb.storage.from("driver-docs").createSignedUrl(S.user.id+"/"+a+".jpg",600).then(function(u){if(u&&u.data&&u.data.signedUrl)picBig(u.data.signedUrl);else toast(t("doc.fail"));},function(e){toast(errText(e));});
+    return;
+  }
   if(act==="when"){S.later=el.getAttribute("data-w")==="later";if(S.later&&!S.whenVal)S.whenVal=localStamp(Date.now()+60*60000);keepRender();return;}
   if(act==="promo"){
     a=(document.getElementById("f_promo").value||"").trim().toUpperCase();
@@ -3701,18 +4095,24 @@ sheet.addEventListener("click",function onSheet(ev){
   if(act==="keep"){S.sure=false;render();return;}
   if(act==="chat"){S.view="chat";S.unread=0;if(S.chat.length){S.chatSeen=Number(S.chat[S.chat.length-1].id);if(S.chatRide)chatSeenPut(S.chatRide,S.chatSeen);}render();chatBottom();loadChat(true);return;}
   if(act==="unchat"){picBig(null);home();return;}
-  if(act==="sos"){S.sos=true;keepRender();return;}
+  if(act==="sos"){
+    S.sos=true;keepRender();
+    /* the link to the live trip goes into the message for the emergency contact */
+    if(apad()&&S.profile.sos_phone&&S.ride)tripToken(S.ride,function(){if(S.sos)keepRender();},function(){});
+    return;
+  }
   if(act==="sosx"){S.sos=false;keepRender();return;}
-  if(act==="sos999"||act==="sostell"){sendSos();return;}       /* the 999 link itself still opens the phone's dialler */
+  if(act==="sos999"||act==="sostell"||act==="soswa"){sendSos();return;}       /* the 999 link itself still opens the phone's dialler */
   if(act==="sharetrip"){shareTrip();return;}
   if(act==="receipt"){S.rec=S.list.filter(function(x){return x.id===el.getAttribute("data-id");})[0]||null;if(S.rec){S.view="receipt";render();}return;}
-  if(act==="tolist"){S.view="plist";render();return;}
+  if(act==="tolist"){S.view=isDriver()?"dlist":"plist";render();return;}
+  if(act==="rcdown"){if(S.rec)receiptFile(S.rec);return;}
   if(act==="rcshare"){if(S.rec)shareOut(receiptText(S.rec));return;}
   if(act==="pw"){S.msg=null;S.view="pw";render();return;}
   if(act==="pay"){S.pay=el.getAttribute("data-p");S.payPicked=true;keepRender();return;}
   if(act==="paytype"){S.payType=el.getAttribute("data-p");keepRender();return;}
   if(act==="topup"){if(isDriver())return;S.view="topup";render();return;}
-  if(act==="settings"){if(isDriver())return;S.msg=null;S.view="settings";render();return;}
+  if(act==="settings"){S.msg=null;S.view="settings";render();return;}
   if(act==="topamt"){S.topAmt=Number(el.getAttribute("data-a"))||100;render();return;}
   if(act==="topgo"){
     if(isDriver()||S.paying)return;
@@ -3788,6 +4188,11 @@ sheet.addEventListener("click",function onSheet(ev){
       if(gn.length<2||gp.length<7){toast(t("dk.need"));return;}
       row.guest_name=gn;row.guest_phone=gp;row.payment_method="online";
     }
+    else if(S.other&&apad()){
+      var on=S.gname.replace(/\s+/g," ").trim(),op=S.gphone.replace(/[^\d+]/g,"");
+      if(on.length<2||op.length<7){toast(t("ap.needrider"));return;}
+      row.guest_name=on;row.guest_phone=op;
+    }
     var sent=Date.now();
     run(sb.from("rides").insert(row).select().single()).then(function(r){
       if(r)heardAt(r.created_at,sent);
@@ -3797,6 +4202,7 @@ sheet.addEventListener("click",function onSheet(ev){
         return;
       }
       S.promo=null;S.later=false;S.whenVal="";loadRecent();loadCredit();
+      if(!S.desk){S.other=false;S.gname="";S.gphone="";}
       if(Number(r.fee_due)>0)S.feeOwed=0;
       if(S.desk){S.booked.unshift(r);S.to=null;S.gname="";S.gphone="";render();toast(t("dk.done",r.guest_name||""));return;}
       if(r.status==="unpaid"){S.ride=r;S.payUrl=null;home();startPay();return;}
