@@ -211,7 +211,7 @@ function allRows(make,max,plain){
   }
   return next();
 }
-var PARTS=["accounts","rides","prices","blocked numbers","money owed","promo codes","SOS alerts","driver positions","driver photos","driver answers","ride credit"];
+var PARTS=["accounts","rides","prices","blocked numbers","money owed","promo codes","SOS alerts","driver positions","driver photos","driver answers","ride credit","deleted accounts"];
 function load(auto){
   S.busy=true;
   return Promise.all([
@@ -225,7 +225,8 @@ function load(auto){
     allRows(function(){return sb.from("drivers").select("*").order("id");},5000),
     allRows(function(){return sb.from("driver_docs").select("*").order("driver_id").order("kind");},10000),
     sb.rpc("admin_driver_offers"),
-    allRows(function(){return sb.from("credits").select("*").order("id");},50000,function(){return sb.from("credits").select("*");})
+    allRows(function(){return sb.from("credits").select("*").order("id");},50000,function(){return sb.from("credits").select("*");}),
+    sb.rpc("admin_closed")
   ]).then(function(res){
     S.busy=false;
     var bad=[];
@@ -235,6 +236,8 @@ function load(auto){
     S.capped=[];res.forEach(function(x,i){if(x&&x.capped)S.capped.push(PARTS[i]);});
     S.users=res[0].data||[];S.rides=res[1].data||[];S.fares=res[2].data||null;S.banned=res[3].error?[]:(res[3].data||[]);
     S.owed=res[4].error?[]:(res[4].data||[]);S.promos=res[5].error?[]:(res[5].data||[]);
+    S.closed=res[11].error?[]:(res[11].data||[]);
+    if(S.closed.length&&Number(S.closed[0].files_left)>0)sweepFiles();
     var newSos=gotSos(res[6].error?[]:(res[6].data||[]));
     /* each driver's photos and where the checking of them stands */
     var dmap={},docs={};
@@ -320,7 +323,7 @@ function viewMoney(){
     card("Completed rides",done.length)+card("Fares",rm(fares))+card("Company's share",rm(company))+
     card("Tips (to drivers)",rm(tips))+card("Tolls, waiting, far pickup",rm(extra))+card("Drivers earn",rm(drivers))+card("Promo discounts",rm(disc))+card("Paid online",rm(paidOn))+card("Paid with ride credit",rm(credUsed))+card("Cancelled",cancelled)+'</div>';
   h+='<p class="muted small">Company\'s share = fare × the company percent at the time of booking. Drivers earn the rest of the fare plus all tips, tolls, waiting fees and far-pickup fees. Promo discounts are paid by the company, out of its share. Money paid online and ride credit go to the company, not the driver, so for those rides the company owes the driver their earnings (see "Commission owed by drivers" below, where it shows as "Company owes"). Counted by the day a ride finished, in Malaysia time.</p>'+cappedHtml();
-  h+=viewOwed();
+  h+=viewOwed()+viewClosed();
   h+='<h2>Per driver</h2>';
   var rows=Object.keys(by).map(function(k){return by[k];}).sort(function(a,b){return b.fares-a.fares;});
   if(!rows.length)h+='<p class="muted">No completed rides in this period.</p>';
@@ -345,6 +348,42 @@ function viewOwed(){
       '<td><form class="settle" data-id="'+d.driver_id+'"><input name="amt" type="number" inputmode="decimal" step="0.01" value="'+(o>0?o.toFixed(2):"")+'" aria-label="Amount paid by '+esc(d.full_name)+'"><button class="btn" type="submit"'+(S.busy?" disabled":"")+'>Paid</button></form></td></tr>';
   });
   return h+'</table></div><p class="muted small">Drivers collect the fare in cash, so they owe the company its share. When a driver pays you, type the amount and tap Paid. The driver sees the same numbers in the app. A promo discount lowers what the driver collects, so it lowers what they owe. To correct a mistake, record a minus amount.</p>';
+}
+/* ---------- Deleted accounts ----------
+   People delete their account in the app, or an admin does it here. The database keeps the name and contact details of a
+   few of them for a while: money still to be paid, a driver's recent rides, an SOS alert (see db/account-delete.sql). */
+function viewClosed(){
+  var list=S.closed||[],h='<h2>Deleted accounts still on file</h2>';
+  if(!list.length)return h+'<p class="muted small">None. When someone deletes their account with money still to be paid, or was a driver in the last 90 days, or had an SOS alert in the last 12 months, their name and number stay here for a while.</p>';
+  h+='<div class="list">';
+  list.forEach(function(c){
+    var ow=r2(Number(c.owed)),rf=r2(Number(c.refund)),m=[];
+    if(rf>0)m.push('Pay back ride credit: <b>'+rm(rf)+'</b>');
+    if(ow)m.push(ow>0?'Owes the company: <b>'+rm(ow)+'</b>':'Company owes them: <b>'+rm(-ow)+'</b>');
+    h+='<div class="item"><div class="main"><div class="nm">'+esc(c.full_name||"(no name)")+'<span class="tag">'+esc(c.role||"")+'</span>'+(c.banned?'<span class="tag bad">not allowed to sign up again</span>':'')+'</div>'+
+      '<div class="small">'+esc(c.shown||"")+(c.phone&&c.phone!==c.shown?' · '+esc(c.phone):'')+(c.plate?' · '+esc(c.car||"")+' <b>'+esc(c.plate)+'</b>':'')+'</div>'+
+      (m.length?'<div class="small">'+m.join(" · ")+(c.money_open?'':' (settled)')+'</div>':'')+
+      '<div class="muted small">Deleted '+when(c.closed_at)+(c.closed_by==="self"?' by themselves':' by an admin')+' · '+(c.rides||[]).length+' rides on file · forgotten by itself on '+day(c.kept_until)+'</div></div>'+
+      '<div class="btns">'+(c.money_open?sureBtn("closedpaid:"+c.id,"Settled","Tap again: money is settled"):'')+(c.banned?'':sureBtn("closedban:"+c.id,"Don't allow this number again","Tap again to block"))+'</div></div>';
+  });
+  return h+'</div><p class="muted small">Tap Settled once the money has been paid. The name and number are then forgotten, unless they are also kept for safety. Rides of these people show their name on the Rides tab until then.</p>';
+}
+function day(t){return t?new Date(t).toLocaleDateString("en-MY",{day:"numeric",month:"short",year:"numeric"}):"—";}
+/* who a ride's "Deleted account" was, while that is still kept */
+function closedOn(r,role){
+  var c=(S.closed||[]).filter(function(x){return x.role===role&&(x.rides||[]).indexOf(r.id)>=0;})[0];
+  return c?' (was '+esc(c.full_name||"")+', '+esc(c.shown||"")+(role==="driver"&&c.plate?', '+esc(c.plate):'')+')':'';
+}
+/* have the server remove the photos of deleted accounts, where that has not happened yet */
+var sweptAt=0;
+function sweepFiles(now){
+  if(!now&&Date.now()-sweptAt<600000)return Promise.resolve(null);
+  sweptAt=Date.now();
+  return sb.auth.getSession().then(function(res){
+    var x=res&&res.data&&res.data.session;
+    if(!x)return null;
+    return fetch(SB_URL+"/functions/v1/account/files",{method:"POST",headers:{"Authorization":"Bearer "+x.access_token,"apikey":SB_KEY}});
+  }).then(null,function(){return null;});
 }
 /* ---------- How each driver answers the requests offered to them ---------- */
 function offersHtml(u){
@@ -474,7 +513,7 @@ function viewRides(){
     var st=STATUS[r.status]||[r.status,""];
     h+='<div class="item"><div class="main"><div class="nm">'+esc(r.pickup_name)+' → '+esc(r.dest_name)+'<span class="tag '+st[1]+'">'+esc(st[0])+'</span></div>'+
       '<div class="muted small">'+when(r.created_at)+' · '+esc(r.vehicle_type==="xl"?"6-seater":r.vehicle_type==="lux"?"Premium":"Standard")+' · '+Number(r.distance_km).toFixed(1)+' km · '+esc(r.payment_method)+(r.scheduled_for?' · <b>booked for '+when(r.scheduled_for)+'</b>':'')+'</div>'+
-      '<div class="small">Passenger: '+esc(r.passenger_name||"—")+' · Driver: '+esc(r.driver_name||"—")+(r.driver_plate?' ('+esc(r.driver_plate)+')':'')+'</div>'+
+      '<div class="small">Passenger: '+esc(r.passenger_name||"—")+(r.passenger_id?'':closedOn(r,"passenger"))+' · Driver: '+esc(r.driver_name||"—")+(r.driver_plate?' ('+esc(r.driver_plate)+')':'')+(r.driver_id?'':closedOn(r,"driver"))+'</div>'+
       '<div class="small">Fare <b>'+rm(r.fare)+'</b>'+(r.status==="unpaid"?' · <b>waiting for online payment</b>':'')+(Number(r.paid_online)?' · paid online '+rm(r.paid_online):'')+(Number(r.credit_used)?' · ride credit −'+rm(r.credit_used):'')+(Number(r.discount)?' · promo '+esc(r.promo_code||"")+' −'+rm(r.discount):'')+(Number(r.fee_due)?' · + earlier cancel fee '+rm(r.fee_due):'')+(Number(r.cancel_fee)?' · cancel fee '+rm(r.cancel_fee)+(r.fee_settled?' (paid)':' (not paid yet)'):'')+(r.cancelled_by?' · cancelled by '+esc(r.cancelled_by):'')+(Number(r.tip)?' · tip '+rm(r.tip):'')+' · company '+rm(companyCut(r))+(r.rating?' · '+r.rating+' ★':'')+'</div></div>';
     if(ACTIVE[r.status])h+='<div class="btns">'+sureBtn("cancel:"+r.id,"Cancel ride","Tap again to cancel")+'</div>';
     h+='</div>';
@@ -531,7 +570,7 @@ function viewDrivers(){
       (u.is_admin||u.id===S.user.id?'':sureBtn("reset:"+u.id,"Reset password","Tap again to reset")+delBtns(u.id,"Delete driver"))+'</div></div>';
   });
   return h+'</div><p class="muted small">Car type: Standard drivers get Standard rides only. 6-seater and Premium drivers get their own kind of ride and Standard rides. Passengers can book 6-seater or Premium only while an approved driver has that kind of car.</p>'+
-    '<p class="muted small">New drivers upload three photos in the app (IC, driving licence, car with plate) and wait for your approval before they can take rides. Tap View photos, check them, then Approve, or type a reason and tap Reject photos so the driver uploads again. Only admins can see the photos. Deleting a driver also deletes their photos. Deleting a driver removes the login, name, phone or email, car and plate; their rides stay in the records as "Deleted account". This cannot be undone.</p>';
+    '<p class="muted small">New drivers upload three photos in the app (IC, driving licence, car with plate) and wait for your approval before they can take rides. Tap View photos, check them, then Approve, or type a reason and tap Reject photos so the driver uploads again. Only admins can see the photos. Deleting a driver also deletes their photos. Deleting a driver removes the login, name, phone or email, car and plate; their rides stay in the records as "Deleted account". If money is still owed, or they drove in the last 90 days, their name, number and plate stay on the Money tab for a while. This cannot be undone. Drivers can also delete their own account in the app.</p>';
 }
 function viewUsers(){
   var all=(S.users||[]).filter(function(u){return u.role!=="driver";}),list=all.filter(found),h=searchBox("name, phone or email");
@@ -551,7 +590,7 @@ function viewUsers(){
     if(!u.is_admin&&u.id!==S.user.id)h+='<div class="btns">'+sureBtn("reset:"+u.id,"Reset password","Tap again to reset")+delBtns(u.id,"Delete account")+'</div>';
     h+='</div>';
   });
-  h+='</div><p class="muted small">Deleting removes the login, name and phone or email. Their rides stay in the records as "Deleted account". This cannot be undone.</p>'+
+  h+='</div><p class="muted small">Deleting removes the login, name and phone or email. Their rides stay in the records as "Deleted account". If they still have ride credit, their name and number stay on the Money tab until you have paid it back. This cannot be undone. Passengers can also delete their own account in the app, under Settings.</p>'+
     '<p class="muted small">Ride credit is money the passenger has with the company: from a ride they paid for online that was then cancelled. It is used automatically on their next ride. To give credit (for example to make up for a problem) type a plus amount; to take it away after you have refunded them by bank transfer, type a minus amount.</p>'+
     '<p class="muted small">Forgot password: tap Reset password. You get a new 8-digit password to tell them. They are logged out everywhere and can change it in the app under My rides.</p>';
   return h+viewBanned();
@@ -757,17 +796,14 @@ function act(key){
   if(what==="cancel")call=sb.rpc("admin_cancel_ride",{p_id:id});
   else if(what==="approve")call=sb.rpc("admin_set_driver",{p_id:id,p_approved:true});
   else if(what==="delete"||what==="ban"){
-    /* a driver's photos go first: the account's own files are not removed with it */
-    var du=(S.users||[]).filter(function(x){return x.id===id;})[0],files=du&&du.docs?Object.keys(du.docs).map(function(k){return du.docs[k];}):[];
-    call=(files.length?sb.storage.from("driver-docs").remove(files):Promise.resolve({error:null})).then(function(r0){
+    /* the account goes first; the server then removes the photos and files that belonged to it */
+    call=sb.rpc("admin_delete_user",{p_id:id,p_ban:what==="ban"}).then(function(r0){
       if(r0&&r0.error)return r0;
-      /* and the selfie the driver took at login; there may be none, so a failure here does not stop the delete */
-      return sb.storage.from("driver-faces").remove([id+"/face.jpg"]).then(function(){return null;},function(){return null;});
-    }).then(function(r0){
-      if(r0&&r0.error)return r0;
-      return sb.rpc("admin_delete_user",{p_id:id,p_ban:what==="ban"});
+      return sweepFiles(true).then(function(){return r0;});
     });
   }
+  else if(what==="closedpaid")call=sb.rpc("admin_closed_settled",{p_id:Number(id)});
+  else if(what==="closedban")call=sb.rpc("admin_closed_ban",{p_id:Number(id)});
   else if(what==="unban")call=sb.rpc("admin_unban",{p_login:id});
   else if(what==="reset")call=sb.rpc("admin_reset_password",{p_id:id});
   else if(what==="endpause")call=sb.rpc("admin_end_timeout",{p_id:id});
@@ -786,7 +822,7 @@ function act(key){
       S.msg={text:"New password for "+((ru&&(ru.full_name||login(ru)))||"this account")+": "+res.data+" — tell them now; it is not shown again. They are logged out everywhere and can change it in the app under My rides."};
       load();return;
     }
-    S.msg={text:what==="endpause"?"Time-out ended. The driver can go online again.":what==="sosdone"?"Marked as handled.":what==="promodel"?"Code deleted.":what==="promoon"?"Code turned on.":what==="promooff"?"Code turned off.":what==="cancel"?"Ride cancelled.":what==="approve"?"Driver approved.":what==="ban"?"Account deleted. This number can't sign up again.":what==="unban"?"Allowed to sign up again.":"Account deleted."};
+    S.msg={text:what==="endpause"?"Time-out ended. The driver can go online again.":what==="sosdone"?"Marked as handled.":what==="promodel"?"Code deleted.":what==="promoon"?"Code turned on.":what==="promooff"?"Code turned off.":what==="cancel"?"Ride cancelled.":what==="approve"?"Driver approved.":what==="ban"?"Account deleted. This number can't sign up again.":what==="closedpaid"?"Marked as settled.":what==="closedban"?"This number can't sign up again.":what==="unban"?"Allowed to sign up again.":"Account deleted."};
     load();
   },function(e){S.busy=false;S.msg={bad:true,text:errText(e)};render();});
 }
