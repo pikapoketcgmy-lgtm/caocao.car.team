@@ -1,0 +1,29 @@
+Caocao Car Team (曹操车队) is a ride-hailing app for Malaysia. Passengers book a car, and drivers take rides, in the same app.
+
+FOR PASSENGERS
+• See the fare before you book.
+• Ride now, or book a car for later.
+• See your driver's name, photo, car and number plate, and follow the car on the map.
+• Chat with your driver or call them inside the app.
+• Share your trip with family or friends, so they can follow it on a map.
+• Pay the driver in cash, or pay online by Touch 'n Go eWallet, DuitNow QR or FPX online banking.
+• Find your past rides and receipts in the app.
+
+FOR DRIVERS
+• Sign up in the app and send photos of your documents. Our team looks at every application before you can take rides.
+• Go online when you want to work.
+• Get an alert for a new ride request, even when your phone is locked.
+• See the pickup, the destination and the fare before you accept.
+• Look up your rides and earnings at any time.
+
+ENGLISH AND CHINESE
+Switch between English and Chinese at any time.
+叫车服务：下单前先看车费，在地图上看到司机的位置，可付现金或在线付款。司机也用同一个应用接单。全部页面都有中文。
+
+YOUR LOCATION
+The app uses your location to find your pickup point and to show the car on the map. When a driver is on a ride, the app keeps sharing the driver's position with the passenger while the phone is locked or another app is open. Continued use of GPS running in the background can dramatically decrease battery life.
+
+NEED HELP?
+Write to support@caocaocarteam.com. You can delete your account in the app at any time.
+
+Caocao Car Team is run by Cao Cao Transport Sdn Bhd.
