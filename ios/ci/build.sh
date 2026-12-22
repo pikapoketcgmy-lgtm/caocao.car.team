@@ -27,6 +27,10 @@ if [ "$kind" = "release" ]; then
   ls "$APP"
   du -sh "$APP"
   plutil -p "$APP/Info.plist" | grep -E "CFBundleIdentifier|CFBundleDisplayName|CFBundleShortVersionString|CFBundleVersion|MinimumOSVersion|DTXcode\"|DTSDKName|UIBackgroundModes|location\"|NSLocationWhenInUse|UILaunchScreen|UIColorName|CFBundleIcons|AppIcon" || true
+  # without these two sentences the iPhone closes the app when a driver takes a photo, and refuses calls
+  for k in NSCameraUsageDescription NSMicrophoneUsageDescription NSLocationWhenInUseUsageDescription; do
+    if ! plutil -extract "$k" raw -o - "$APP/Info.plist" > /dev/null 2>&1; then echo "PROBLEM: $k is missing"; exit 1; fi
+  done
   lipo -archs "$APP/CaocaoDriver"
   if strings "$APP/CaocaoDriver" | grep -q "CAOCAO_TEST_DIR"; then
     echo "PROBLEM: the test helper is inside the app for real iPhones"

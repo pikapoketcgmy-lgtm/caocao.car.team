@@ -2,7 +2,7 @@
 name: CaocaoDriver
 
 options:
-  bundleIdPrefix: io.github.pikapoketcgmy
+  bundleIdPrefix: com.caocaocarteam
   deploymentTarget:
     iOS: "15.0"
   developmentLanguage: en
@@ -29,6 +29,8 @@ targets:
         LSRequiresIPhoneOS: true
         ITSAppUsesNonExemptEncryption: false
         NSLocationWhenInUseUsageDescription: Your location shows you on the map. During a ride it is shared with your passenger, also while the phone is locked or another app is open, so they can see you coming.
+        NSCameraUsageDescription: You can take photos of your documents and your car here, and photos for the chat with your passenger.
+        NSMicrophoneUsageDescription: The microphone is used only during a call between you and your passenger inside the app.
         UIBackgroundModes:
           - location
         UILaunchScreen:
@@ -44,7 +46,7 @@ targets:
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.pikapoketcgmy.caocaodriver
+        PRODUCT_BUNDLE_IDENTIFIER: com.caocaocarteam.driver
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"       # an iPhone app; an iPad shows it at iPhone size
@@ -60,7 +62,7 @@ targets:
       - target: CaocaoDriver
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.pikapoketcgmy.caocaodriver.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.caocaocarteam.driver.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: CaocaoDriver
         CODE_SIGN_STYLE: Automatic

@@ -262,6 +262,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
 
+    /// Calls between driver and passenger: the company's own page may use the microphone. The iPhone still asks the
+    /// driver once, for the app. No other page may, and no page gets live video.
+    @objc(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:)
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void) {
+        let ok = type == .microphone && frame.isMainFrame && WebViewController.isSiteOrigin(origin)
+        decisionHandler(ok ? .grant : .deny)
+    }
+
     private static func fits(_ text: String, _ pattern: String) -> Bool {
         return text.range(of: pattern, options: .regularExpression) != nil
     }

@@ -81,11 +81,15 @@ Signing certificate SHA-256: `2104eec9466dbcaf1046cb8493fad1637cb6c9034590c52c1b
 
 **iPhone**
 
-Not published yet. Apple only lets members of its developer program hand apps to other people's iPhones
-(through TestFlight or the App Store), and the app must be signed with the member's own certificate.
-Once the company is a member: register the app's name (bundle ID `io.github.pikapoketcgmy.caocaodriver`) in
-App Store Connect, sign and upload a build, and invite the drivers through TestFlight.
-No Apple certificate, key or password belongs in this repository.
+Not published yet. Drivers will get it through Apple's TestFlight. The app's fixed name at Apple (its bundle ID) is
+`com.caocaocarteam.driver`; it can never be changed once a build has been uploaded.
+
+Adding or changing `testflight/run.txt` on this branch (only once the secrets below are set) makes GitHub build, sign and upload a version
+(`.github/workflows/driver-app-testflight.yml`). It needs four repository secrets, set once by the owner under
+Settings > Secrets and variables > Actions: `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8`
+(an App Store Connect API key with the Admin role, which Apple needs for signing in the cloud).
+No Apple certificate, key or password belongs in the files of this repository.
+A TestFlight build stops working 90 days after its upload, so a new one has to go up before then.
 
 ## Alerts (Android, from version 1.2)
 

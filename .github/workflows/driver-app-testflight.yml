@@ -1,0 +1,44 @@
+name: Driver app (iPhone) to TestFlight
+
+on:
+  push:
+    branches: [driver-app]
+    paths:
+      - 'testflight/run.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: driver-app-testflight
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Build, sign and send to TestFlight
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check the piece the app puts into the web page
+        run: node ios/ci/page-bridge-test.js
+
+      - name: Make the Xcode project
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          cd ios
+          xcodegen generate
+          xcodebuild -version
+
+      - name: Build, sign and upload
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+        run: bash ios/ci/testflight.sh

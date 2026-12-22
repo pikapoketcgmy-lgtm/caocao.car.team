@@ -2,7 +2,7 @@
 # Runs the automatic tests (CaocaoDriverUITests) on the simulated iPhone picked earlier ($SIM) and prints what they found.
 set -uo pipefail
 SHARED=/tmp/caocao-ios-test
-APP_ID=io.github.pikapoketcgmy.caocaodriver
+APP_ID=com.caocaocarteam.driver
 rm -rf "$SHARED"; mkdir -p "$SHARED"
 : > test.log
 xcrun simctl boot "$SIM" 2>/dev/null || true
