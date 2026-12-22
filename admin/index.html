@@ -237,7 +237,7 @@ function load(auto){
     S.users=res[0].data||[];S.rides=res[1].data||[];S.fares=res[2].data||null;S.banned=res[3].error?[]:(res[3].data||[]);
     S.owed=res[4].error?[]:(res[4].data||[]);S.promos=res[5].error?[]:(res[5].data||[]);
     S.closed=res[11].error?[]:(res[11].data||[]);
-    if(S.closed.length&&Number(S.closed[0].files_left)>0)sweepFiles();
+    sweepFiles();
     var newSos=gotSos(res[6].error?[]:(res[6].data||[]));
     /* each driver's photos and where the checking of them stands */
     var dmap={},docs={};
@@ -374,7 +374,7 @@ function closedOn(r,role){
   var c=(S.closed||[]).filter(function(x){return x.role===role&&(x.rides||[]).indexOf(r.id)>=0;})[0];
   return c?' (was '+esc(c.full_name||"")+', '+esc(c.shown||"")+(role==="driver"&&c.plate?', '+esc(c.plate):'')+')':'';
 }
-/* have the server remove the photos of deleted accounts, where that has not happened yet */
+/* have the server remove the photos of deleted accounts, where that has not happened yet; looked at when the page loads, at most every 10 minutes */
 var sweptAt=0;
 function sweepFiles(now){
   if(!now&&Date.now()-sweptAt<600000)return Promise.resolve(null);

@@ -28,9 +28,10 @@ create table if not exists private.closed_accounts (
   fees numeric not null default 0,        -- cancellation fees that were never paid (nobody is chased for these)
   money_until timestamptz,                -- the details below are kept for the money until then
   money_done_at timestamptz,
-  safe_until timestamptz,                 -- and for safety until then
-  old_id uuid, login text, full_name text, phone text, car text, plate text,
-  rides uuid[],                           -- the rides that can still be traced to this person
+  drove_until timestamptz, rides uuid[],      -- because they drove passengers: until then, and which rides
+  sos_until timestamptz, sos_rides uuid[],    -- because of an SOS alert: until then, and which rides
+  old_id uuid,                            -- finds the chat and alert of those SOS rides again; gone when sos_until is over
+  login text, full_name text, phone text, car text, plate text,
   wiped_at timestamptz                    -- the details above are gone since
 );
 create table if not exists private.files_to_delete (
@@ -44,8 +45,8 @@ revoke all on private.closed_accounts, private.files_to_delete from public, anon
 -- 3. Where an account stands: what stops it from being deleted now, the money in it, and what has to be kept.
 create or replace function private.account_state(p_id uuid)
 returns jsonb language plpgsql stable set search_path to 'public' as $function$
-declare v_role text; v_credit numeric; v_fees numeric; v_owed numeric := 0; v_block text; v_drove timestamptz; v_sos timestamptz;
-        v_money timestamptz; v_safe timestamptz; v_rides uuid[];
+declare v_role text; v_credit numeric; v_fees numeric; v_owed numeric := 0; v_block text; v_money timestamptz;
+        v_drove timestamptz; v_rides uuid[]; v_sos timestamptz; v_sos_rides uuid[];
 begin
   select role into v_role from public.profiles where id = p_id;
   if exists (select 1 from public.admins where user_id = p_id) then v_block := 'ADMIN';
@@ -62,20 +63,13 @@ begin
                       where passenger_id = p_id and status = 'cancelled' and cancel_fee > 0 and not fee_settled), 0);
   if exists (select 1 from public.drivers where id = p_id) then v_owed := round(coalesce(public.driver_owed(p_id), 0), 2); end if;
   if v_credit > v_fees or v_owed <> 0 then v_money := now() + interval '12 months'; end if;
-  select max(coalesce(completed_at, started_at, arrived_at)) into v_drove from public.rides
+  select max(coalesce(completed_at, started_at, arrived_at)) + interval '90 days', array_agg(id) into v_drove, v_rides from public.rides
    where driver_id = p_id and coalesce(completed_at, started_at, arrived_at) > now() - interval '90 days';
-  select max(s.created_at) into v_sos from public.sos_alerts s join public.rides r on r.id = s.ride_id
+  select max(s.created_at) + interval '12 months', array_agg(distinct r.id) into v_sos, v_sos_rides from public.sos_alerts s join public.rides r on r.id = s.ride_id
    where (r.passenger_id = p_id or r.driver_id = p_id) and s.created_at > now() - interval '12 months';
-  v_safe := greatest(v_drove + interval '90 days', v_sos + interval '12 months');
-  if v_money is not null or v_safe is not null then
-    select array_agg(r.id) into v_rides from public.rides r
-     where (r.driver_id = p_id and coalesce(r.completed_at, r.started_at, r.arrived_at) > now() - interval '90 days')
-        or ((r.driver_id = p_id or r.passenger_id = p_id)
-            and exists (select 1 from public.sos_alerts s where s.ride_id = r.id and s.created_at > now() - interval '12 months'));
-  end if;
   return jsonb_build_object('block', v_block, 'role', v_role, 'refund', greatest(0, v_credit - v_fees),
-    'fees', greatest(0, v_fees - v_credit), 'owed', v_owed, 'money_until', v_money, 'safe_until', v_safe,
-    'sos', v_sos is not null, 'drove', v_drove is not null, 'rides', to_jsonb(v_rides));
+    'fees', greatest(0, v_fees - v_credit), 'owed', v_owed, 'money_until', v_money,
+    'drove_until', v_drove, 'rides', to_jsonb(coalesce(v_rides, '{}')), 'safety_until', v_sos, 'sos_rides', to_jsonb(coalesce(v_sos_rides, '{}')));
 end $function$;
 
 -- 4. Take out what a person left behind: chat, photos, SOS details, technical notes. p_keep: rides that stay as they are
@@ -97,19 +91,19 @@ begin
   delete from public.client_notes where user_id = p_id;
 end $function$;
 
--- 5. Forget the details kept for money or safety as soon as both reasons are over.
+-- 5. Forget what was kept: each reason ends by itself, and the name and contact details go with the last one.
 create or replace function private.closed_accounts_wipe()
 returns void language plpgsql set search_path to 'public' as $function$
 declare c record;
 begin
-  for c in select id, old_id from private.closed_accounts
-            where wiped_at is null and (money_until is null or money_until < now() or money_done_at is not null)
-              and (safe_until is null or safe_until < now())
-            for update skip locked loop
+  for c in select id, old_id from private.closed_accounts where old_id is not null and sos_until < now() for update skip locked loop
     perform private.account_scrub(c.old_id, null);
-    update private.closed_accounts set old_id = null, login = null, full_name = null, phone = null, car = null, plate = null,
-           rides = null, wiped_at = now() where id = c.id;
+    update private.closed_accounts set old_id = null, sos_rides = null where id = c.id;
   end loop;
+  update private.closed_accounts set rides = null where rides is not null and drove_until < now();
+  update private.closed_accounts set login = null, full_name = null, phone = null, car = null, plate = null, wiped_at = now()
+   where wiped_at is null and (money_until is null or money_until < now() or money_done_at is not null)
+     and (drove_until is null or drove_until < now()) and (sos_until is null or sos_until < now());
 end $function$;
 
 -- 6. Close an account. Everything here happens together or not at all.
@@ -132,21 +126,23 @@ begin
     from auth.users u left join public.profiles p on p.id = u.id left join public.drivers d on d.id = u.id where u.id = p_id;
   if not found then raise exception 'No such account'; end if;
 
-  v_keep := st ->> 'money_until' is not null or st ->> 'safe_until' is not null;
-  insert into private.closed_accounts (closed_by, role, refund, owed, fees, money_until, safe_until, old_id, login, full_name, phone, car, plate, rides, wiped_at)
+  v_keep := coalesce(st ->> 'money_until', st ->> 'drove_until', st ->> 'safety_until') is not null;
+  v_sos := array(select jsonb_array_elements_text(st -> 'sos_rides')::uuid);
+  insert into private.closed_accounts (closed_by, role, refund, owed, fees, money_until, drove_until, rides, sos_until, sos_rides, old_id,
+                                       login, full_name, phone, car, plate, wiped_at)
   values (p_by, who.role, (st ->> 'refund')::numeric, (st ->> 'owed')::numeric, (st ->> 'fees')::numeric,
-          (st ->> 'money_until')::timestamptz, (st ->> 'safe_until')::timestamptz,
-          case when v_keep then p_id end, case when v_keep then lower(who.email) end, case when v_keep then who.full_name end,
+          (st ->> 'money_until')::timestamptz, (st ->> 'drove_until')::timestamptz,
+          nullif(array(select jsonb_array_elements_text(st -> 'rides')::uuid), '{}'),
+          (st ->> 'safety_until')::timestamptz, nullif(v_sos, '{}'), case when st ->> 'safety_until' is not null then p_id end,
+          case when v_keep then lower(who.email) end, case when v_keep then who.full_name end,
           case when v_keep then who.phone end, case when v_keep then who.car_model end, case when v_keep then who.plate end,
-          case when v_keep and jsonb_typeof(st -> 'rides') = 'array' then array(select jsonb_array_elements_text(st -> 'rides')::uuid) end,
           case when not v_keep then now() end);
 
-  select array_agg(s.ride_id) into v_sos from public.sos_alerts s join public.rides x on x.id = s.ride_id
-   where (x.passenger_id = p_id or x.driver_id = p_id) and s.created_at > now() - interval '12 months';
   perform private.account_scrub(p_id, v_sos);
 
   -- a booking no driver took and no money was paid for is nobody's record: it goes completely
   delete from public.rides x where x.passenger_id = p_id and x.status = 'cancelled' and x.driver_id is null
+     and x.accepted_at is null and x.driver_name is null      -- (a driver who deleted their account first still took it)
      and x.cancel_fee = 0 and x.credit_used = 0 and x.paid_online = 0
      and not exists (select 1 from public.sos_alerts s where s.ride_id = x.id)
      and not exists (select 1 from public.payments y where y.ride_id = x.id and y.status = 'paid');
@@ -165,12 +161,13 @@ end $function$;
 revoke all on function private.account_state(uuid), private.account_scrub(uuid, uuid[]), private.closed_accounts_wipe(),
   private.account_close(uuid, text) from public;
 
--- 7. For the app: what the person is told before they confirm. Only ever about the caller's own account.
+-- 7. For the app: what the person is told before they confirm. Only ever about the caller's own account. It does not say
+--    that there was an SOS alert: the other person on the ride may have raised it, and must not be given away.
 create or replace function public.account_close_info()
 returns jsonb language plpgsql stable security definer set search_path to 'public' as $function$
 begin
   if auth.uid() is null then raise exception 'Log in first'; end if;
-  return private.account_state(auth.uid()) - 'rides' - 'fees';
+  return private.account_state(auth.uid()) - 'rides' - 'sos_rides' - 'fees';
 end $function$;
 -- For the server function "account" only: it has checked who is asking.
 create or replace function public.account_close_self(p_user uuid)
@@ -212,7 +209,7 @@ end $function$;
 -- Deleted accounts whose details are still kept, newest first. Forgets the ones whose time is up first.
 create or replace function public.admin_closed()
 returns table(id bigint, closed_at timestamptz, closed_by text, role text, full_name text, shown text, phone text, car text, plate text,
-              refund numeric, owed numeric, money_open boolean, kept_until timestamptz, rides uuid[], banned boolean, files_left bigint)
+              refund numeric, owed numeric, money_open boolean, kept_until timestamptz, rides uuid[], banned boolean)
 language plpgsql security definer set search_path to 'public' as $function$
 begin
   if not public.is_admin() then raise exception 'Admins only'; end if;
@@ -221,8 +218,9 @@ begin
     select c.id, c.closed_at, c.closed_by, c.role, c.full_name,
            case when c.login like 'tel.%@caocaocarteam.com' then '+' || split_part(substr(c.login, 5), '@', 1) else c.login end,
            c.phone, c.car, c.plate, c.refund, c.owed, c.money_until is not null and c.money_done_at is null,
-           greatest(case when c.money_done_at is null then c.money_until end, c.safe_until), c.rides,
-           exists (select 1 from public.banned_logins b where b.login = c.login), (select count(*) from private.files_to_delete)
+           greatest(case when c.money_done_at is null then c.money_until end, c.drove_until, c.sos_until),
+           coalesce(c.rides, '{}') || coalesce(c.sos_rides, '{}'),
+           exists (select 1 from public.banned_logins b where b.login = c.login)
     from private.closed_accounts c where c.wiped_at is null order by c.closed_at desc;
 end $function$;
 create or replace function public.admin_closed_settled(p_id bigint)

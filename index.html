@@ -635,7 +635,8 @@ var T={
   "del.keep.h":["会保留","What we keep"],
   "del.keep.p":["不带你名字的行程和付款记录，最多 7 年，用于会计、税务和法律需要。","Ride and payment records without your name, for up to 7 years, for accounting, tax and legal reasons."],
   "del.keep.drove":["你载过乘客，所以你的名字、电话、车型和车牌会保留到 {0}，以便处理意外、投诉或遗失物品。只有我们的人员看得到。","You drove passengers, so your name, phone number, car and plate are kept until {0}, in case of an accident, a complaint or something left in the car. Only our staff can see them."],
-  "del.keep.sos":["你的一趟行程有紧急求助记录，所以你的名字、联系方式和该行程的聊天会保留到 {0}。只有我们的人员看得到。","One of your rides had an SOS alert, so your name, contact details and that ride's chat are kept until {0}. Only our staff can see them."],
+  "del.keep.safe":["为了安全，你的名字、联系方式和部分行程的聊天会保留到 {0}。只有我们的人员看得到。","For safety reasons, your name, contact details and the chat of some rides are kept until {0}. Only our staff can see them."],
+  "del.keep.safe.d":["为了安全，你的名字、联系方式、车型、车牌和部分行程的聊天会保留到 {0}。只有我们的人员看得到。","For safety reasons, your name, contact details, car, plate and the chat of some rides are kept until {0}. Only our staff can see them."],
   "del.credit":["你还有乘车余额 {0}。可以先用完再删除；或者删除后发电邮到 {1}，我们会把钱退还给你。为了退款，我们会保留你的名字和联系方式，直到退清为止，最迟到 {2}。","You still have {0} of ride credit. You can use it first, or delete now and email {1} to have it paid back. We keep your name and contact details for this until it is paid, and until {2} at the latest."],
   "del.owed":["公司还欠你 {0}。删除后请发电邮到 {1} 收款。为此我们会保留你的名字和联系方式，直到付清为止，最迟到 {2}。","The company still owes you {0}. After deleting, email {1} to be paid. We keep your name and contact details for this until it is paid, and until {2} at the latest."],
   "del.owe":["你还欠公司 {0}，删除账号后仍然需要付清。为此我们会保留你的名字和联系方式，直到付清为止，最迟到 {1}。","You still owe the company {0}. Deleting your account does not cancel it. We keep your name and contact details for this until it is paid, and until {1} at the latest."],
@@ -2618,10 +2619,10 @@ function viewDel(){
   ow=r2(Number(i.owed)||0);
   if(Number(i.refund)>0)h+='<p class="warn" id="delmoney">'+t("del.credit",rm(i.refund),mail,delDay(i.money_until))+'</p>';
   if(ow)h+='<p class="warn">'+(ow<0?t("del.owed",rm(-ow),mail,delDay(i.money_until)):t("del.owe",rm(ow),delDay(i.money_until)))+'</p>';
-  if(i.sos)keep=t("del.keep.sos",delDay(i.safe_until));
-  else if(i.drove)keep=t("del.keep.drove",delDay(i.safe_until));
+  if(i.drove_until)keep+='<p class="sub">'+t("del.keep.drove",delDay(i.drove_until))+'</p>';
+  if(i.safety_until)keep+='<p class="sub">'+t(isDriver()?"del.keep.safe.d":"del.keep.safe",delDay(i.safety_until))+'</p>';
   h+='<p class="sec">'+t("del.gone.h")+'</p><p class="sub">'+t(isDriver()?"del.gone.d":"del.gone.p")+'</p>'+
-     '<p class="sec">'+t("del.keep.h")+'</p><p class="sub">'+t("del.keep.p")+'</p>'+(keep?'<p class="sub">'+keep+'</p>':"")+msgHtml();
+     '<p class="sec">'+t("del.keep.h")+'</p><p class="sub">'+t("del.keep.p")+'</p>'+keep+msgHtml();
   if(!d.sure)return h+'<button class="btn danger" type="button" data-act="delask">'+t("del.go")+'</button>';
   return h+'<div class="sosbox"><b>'+t("del.sure")+'</b><button class="btn red" type="button" data-act="delyes">'+t("del.yes")+'</button><button class="btn ghost" type="button" data-act="back">'+t("del.no")+'</button></div>';
 }
@@ -2645,10 +2646,11 @@ function doDel(){
     function done(){S.leaving=false;S.del=null;toLogin();S.msg={k:"del.done"};S.msgOk=true;render();}
     sb.auth.signOut({scope:"local"}).then(done,done);
   }
-  /* no clear answer (the connection dropped, or the server no longer knows this login): look whether the account is still there */
+  /* no clear answer (the connection dropped, or the server does not accept this login any more, which also happens when
+     another phone has just logged in): look whether the account itself is still there */
   function unsure(){
-    Promise.resolve(sb.rpc("session_alive")).then(function(res){
-      if(res&&!res.error&&res.data===false)gone();else back(res&&!res.error?"del.fail":"del.net");
+    Promise.resolve(sb.rpc("account_close_info")).then(function(res){
+      if(res&&!res.error&&res.data&&res.data.role===null)gone();else back(res&&!res.error?"del.fail":"del.net");
     },function(){back("del.net");});
   }
   sb.auth.getSession().then(function(res){
@@ -4006,7 +4008,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="cfa0286030ff",upAt=0;
+var BUILD="13a19d3a2bd8",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="auth"||S.view==="plist"||S.view==="dlist");
