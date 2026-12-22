@@ -656,7 +656,19 @@ final class DriverAppUITests: XCTestCase {
             bad("the alert did not show with the app out of sight")
         }
 
-        say("3. the phone locked")
+        say("3. the app itself in front")
+        driverApp.activate()
+        pause(3)
+        if !sendAlert() { bad("the test could not send an alert") }
+        if words.waitForExistence(timeout: 10) {
+            line("the alert shows over the app")
+        } else {
+            bad("the alert did not show with the app in front")
+        }
+        shot("shot-e3-in-front")
+        pause(8)
+
+        say("4. the phone locked")
         let lock = NSSelectorFromString("pressLockButton")
         if XCUIDevice.shared.responds(to: lock) {
             _ = XCUIDevice.shared.perform(lock)
@@ -667,7 +679,7 @@ final class DriverAppUITests: XCTestCase {
             } else {
                 bad("the alert did not show with the phone locked")
             }
-            shot("shot-e3-locked")
+            shot("shot-e4-locked")
         } else {
             bad("this simulated iPhone cannot be locked by the test")
         }

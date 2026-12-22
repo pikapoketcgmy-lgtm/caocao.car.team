@@ -91,10 +91,10 @@ final class PushAlerts: NSObject, UNUserNotificationCenterDelegate, @unchecked S
 
     // MARK: - An alert arrives, or is tapped
 
-    /// With the app on screen the page makes the sounds itself, so the iPhone stays quiet. Only the test alert is shown.
+    /// Shown and heard with the app on screen too: the page does not make a sound in every case (before the first tap
+    /// after opening, or with another list open), and a request nobody hears is worse than one heard twice.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        let test = notification.request.content.userInfo["tag"] as? String == "test"
-        completionHandler(test ? [.banner, .sound] : [])
+        completionHandler([.banner, .sound])
     }
 
     /// A tap brings the app to the front, and the page shows the ride by itself.
