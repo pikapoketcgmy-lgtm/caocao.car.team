@@ -1,0 +1,82 @@
+{
+ "plan": {
+  "at": [
+   3.1343,
+   101.6865
+  ],
+  "do": [
+   "[data-act=field][data-f=from]",
+   "[data-act=choose][data-id=sentral]",
+   "[data-act=field][data-f=to]",
+   "[data-act=choose][data-id=klcc]"
+  ]
+ },
+ "coming": {
+  "at": [
+   3.1343,
+   101.6865
+  ],
+  "do": []
+ },
+ "trip": {
+  "at": [
+   3.14457,
+   101.69328
+  ],
+  "do": []
+ },
+ "chat": {
+  "at": [
+   3.1343,
+   101.6865
+  ],
+  "do": [
+   "[data-act=chat]"
+  ]
+ },
+ "later": {
+  "at": [
+   3.1343,
+   101.6865
+  ],
+  "do": [
+   "[data-act=field][data-f=from]",
+   "[data-act=choose][data-id=sentral]",
+   "[data-act=field][data-f=to]",
+   "[data-act=choose][data-id=klcc]",
+   "[data-act=when][data-w=later]",
+   "js:(function(){var i=document.getElementById('f_when'),d=new Date(Date.now()+86400000),z=function(n){return ('0'+n).slice(-2)};i.value=d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T09:00';i.dispatchEvent(new Event('input',{bubbles:true}));return 'ok'})()",
+   "js:(function(){var s=document.getElementById('sheet'),b=s.querySelector('[data-act=book]');s.scrollTop+=b.getBoundingClientRect().bottom-s.getBoundingClientRect().bottom+18;return 'ok'})()"
+  ]
+ },
+ "home": {
+  "at": [
+   3.1343,
+   101.6865
+  ],
+  "do": []
+ },
+ "doffer": {
+  "at": [
+   3.1306,
+   101.6851
+  ],
+  "do": []
+ },
+ "djob": {
+  "at": [
+   3.1306,
+   101.6851
+  ],
+  "do": []
+ },
+ "dearn": {
+  "at": [
+   3.1306,
+   101.6851
+  ],
+  "do": [
+   "[data-act=mytrips]"
+  ]
+ }
+}

@@ -45,6 +45,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         } else {
             Log.note("the page helper is missing from the app")
         }
+        #if DEBUG
+        // App Store screenshots only: made-up people and rides, put in front of the page's own code (see ios/shots)
+        if let path = ProcessInfo.processInfo.environment["CAOCAO_DEMO_JS"], let demo = try? String(contentsOfFile: path, encoding: .utf8) {
+            setup.userContentController.addUserScript(WKUserScript(source: demo, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        #endif
         setup.userContentController.add(self, name: "caocao")
 
         let w = WKWebView(frame: .zero, configuration: setup)

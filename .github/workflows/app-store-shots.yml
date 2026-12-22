@@ -1,0 +1,64 @@
+name: App Store screenshots
+
+# Runs only on this branch. Nothing here is published, uploaded to Apple or put on the website.
+on:
+  push:
+    branches: [app-store-screens]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app-store-shots
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    name: Pictures on ${{ matrix.phone }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { phone: 'iPhone 17 Pro', tag: 'medium' }
+          - { phone: 'iPhone 17 Pro Max', tag: 'large' }
+    env:
+      PHONE: ${{ matrix.phone }}
+      TAG: ${{ matrix.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the Xcode project
+        run: |
+          set -euo pipefail
+          sudo ln -sf /usr/share/zoneinfo/Asia/Kuala_Lumpur /etc/localtime
+          brew install xcodegen
+          cd ios && xcodegen generate
+      - name: Pick and start the simulated iPhone
+        run: |
+          set -euo pipefail
+          SIM=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys,os
+          d=json.load(sys.stdin)['devices']
+          print(sorted((r,x['udid']) for r in d if 'iOS' in r for x in d[r] if x['name']==os.environ['PHONE'])[-1][1])")
+          echo "SIM=$SIM" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM" || true
+      - name: Build the test version
+        run: |
+          set -o pipefail
+          xcodebuild build -project ios/CaocaoDriver.xcodeproj -scheme CaocaoDriver -configuration Debug \
+            -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" > build.log 2>&1 || { tail -40 build.log; exit 1; }
+          xcrun simctl bootstatus "$SIM" -b | tail -1
+      - name: Take the pictures
+        run: python3 -u ios/shots/shoot.py "$SIM" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/CaocaoDriver.app" shots
+      - name: Keep the pictures
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd shots && ls -la && sips -g pixelWidth -g pixelHeight en-plan.png
+          zip -q "../shots-$TAG.zip" *.png && cd ..
+          gh release view app-store-shots --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
+            gh release create app-store-shots --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "App Store screenshots: working files" \
+              --notes "Not for installing. Pictures of the app with made-up people, for the App Store page." || true
+          gh release upload app-store-shots "shots-$TAG.zip" --repo "$GITHUB_REPOSITORY" --clobber
