@@ -381,6 +381,9 @@ var T={
   "l.support":["客服支援","Support"],
   "l.who":["曹操车队是马来西亚的叫车服务，由 Cao Cao Transport Sdn Bhd 经营。如需帮助，请电邮 support@caocaocarteam.com。","Caocao Car Team is a ride-hailing service in Malaysia, run by Cao Cao Transport Sdn Bhd. For help, email support@caocaocarteam.com."],
   "l.privacy":["隐私政策","Privacy policy"],
+  "auth.agree":["注册即表示你同意我们按{0}使用你的资料。","By signing up you agree that we use your information as our {0} explains."],
+  "chat.report":["举报或投诉","Report a problem"],
+  "chat.report.s":["举报行程 {0}","Report about ride {0}"],
   "f.email.ph":["例如 012 345 6789","e.g. 012 345 6789"],
   "f.pass":["密码","Password"],
   "f.pass.new":["密码（至少 8 位，要有字母和数字）","Password (8 or more, with a letter and a number)"],
@@ -1849,6 +1852,8 @@ function msgHtml(){
   var text=S.msg.k?t(S.msg.k):errText({message:S.msg.e});
   return '<p class="'+(S.msgOk?"ok":"err")+'">'+esc(text)+'</p>';
 }
+/* About us, support and the privacy policy: on the login screen, in a passenger's settings and at the foot of a driver's home. */
+function legalLinks(){return '<p class="legal"><a href="about/">'+t("l.about")+'</a> · <a href="support/">'+t("l.support")+'</a> · <a href="privacy/">'+t("l.privacy")+'</a></p>';}
 function viewAuth(){
   var up=S.authMode==="signup",h="";
   h+='<div class="row"><h2 class="grow">'+t(up?"auth.h.up":"auth.h.in")+'</h2><div class="seg">'+
@@ -1868,11 +1873,12 @@ function viewAuth(){
   h+='<label>'+t("f.email")+'<input id="f_email" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="'+esc(t("f.email.ph"))+'" required></label>';
   h+='<label>'+t(up?"f.pass.new":"f.pass")+'<input id="f_pass" type="password" autocomplete="'+(up?"new-password":"current-password")+'" required></label>';
   h+=msgHtml();
+  if(up)h+='<p class="sub" id="agree">'+t("auth.agree",'<a href="privacy/">'+t("l.privacy")+'</a>')+'</p>';
   h+='<button class="btn" type="submit">'+t(up?"auth.up":"auth.in")+'</button></form>';
   if(!up)h+='<p class="sub">'+t("auth.forgot",'<a href="mailto:'+SUPPORT+'">'+SUPPORT+'</a>')+'</p>';
   /* shown to everyone before logging in: who runs this, and where to get help */
   h+='<p class="sub" id="who">'+t("l.who")+'</p>';
-  h+='<p class="legal"><a href="about/">'+t("l.about")+'</a> · <a href="support/">'+t("l.support")+'</a> · <a href="privacy/">'+t("l.privacy")+'</a></p>';
+  h+=legalLinks();
   return h;
 }
 
@@ -1996,7 +2002,7 @@ function viewSettings(){
   if(ln)h+='<p class="sub">'+t("set.login",esc(ln))+'</p>';
   h+=pushCard();
   if(pushState()==="granted")h+='<p class="sub">🔔 '+t("push.ok")+'</p><button class="btn ghost" type="button" data-act="pushtest">'+t("push.test")+'</button>';
-  return h+'<button class="btn ghost" type="button" data-act="pw">'+t("pw.h")+'</button>'+outBtn()+delBtn()+'<p class="sub" id="buildno" style="text-align:center;opacity:.6">v '+esc(BUILD.slice(0,6))+'</p>';
+  return h+'<button class="btn ghost" type="button" data-act="pw">'+t("pw.h")+'</button>'+outBtn()+delBtn()+legalLinks()+'<p class="sub" id="buildno" style="text-align:center;opacity:.6">v '+esc(BUILD.slice(0,6))+'</p>';
 }
 function tooMany(){return !S.desk&&S.booked.length>=3;}
 /* ---------- Front desk: staff booking rides for guests, paid from the desk's ride credit ----------
@@ -2307,6 +2313,8 @@ function viewChat(){
   h+='</div>';
   if(S.picUp)h+='<p class="sub" id="picwait">'+t("pic.sending")+'</p>';
   h+='<form class="row" id="chatForm"><button class="chip" type="button" data-act="pic" title="'+esc(t("pic.add"))+'" aria-label="'+esc(t("pic.add"))+'"'+(S.picUp?' disabled':'')+'>\ud83d\udcf7</button><input class="inl" id="f_msg" type="text" maxlength="500" autocomplete="off" placeholder="'+esc(t("chat.ph"))+'"><button class="chip gold" type="submit">'+t("chat.send")+'</button></form>';
+  /* the other person writes something that is not all right: tell the company, which can block an account */
+  h+='<p class="legal"><a id="report" href="mailto:'+SUPPORT+'?subject='+encodeURIComponent(t("chat.report.s",String(r.id).slice(0,8).toUpperCase()))+'">'+t("chat.report")+'</a></p>';
   return h;
 }
 /* The row of buttons on both ride screens: chat, share the trip, SOS. */
@@ -3060,7 +3068,7 @@ function dHomeBody(){
   });
   return h+tail;
 }
-function viewDHome(){return (needsDocs()?docsHtml():dHomeBody())+appNote()+outBtn()+(S.open.length?"":delBtn());}
+function viewDHome(){return (needsDocs()?docsHtml():dHomeBody())+appNote()+outBtn()+(S.open.length?"":delBtn()+legalLinks());}
 /* ---------- A new driver's photos: IC, driving licence, car. The company approves the driver after checking them. ---------- */
 var DOCS=["ic","licence","car"],DOCNAME={ic:"doc.ic",licence:"doc.licence",car:"doc.car"},docsAt=0;
 function needsDocs(){return !!(S.driver&&S.driver.approved===false);}
@@ -4008,7 +4016,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="13a19d3a2bd8",upAt=0;
+var BUILD="6722f4adea30",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="auth"||S.view==="plist"||S.view==="dlist");
