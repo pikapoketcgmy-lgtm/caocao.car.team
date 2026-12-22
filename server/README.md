@@ -15,3 +15,15 @@ notifications when it logs in on a new one, and the website of step 5 then puts 
 6. On an iPhone with the TestFlight app: log in, turn on notifications, and send a test notification.
 
 Check `apple.ts` with `node --experimental-strip-types server/push/apple-test.ts`.
+
+## APAD licence features (branch apad-ready, not live)
+
+Made on 22 December 2026 to match APAD's licence conditions for e-hailing apps, in force since 1 February 2024.
+
+- Branch `apad-ready` starts from `main`. Branch `apad-with-account-delete` is the same work merged with `account-delete`,
+  for when account deletion is live first or goes live together with this.
+- To go live: 1. run `db/2026-12-22-apad.sql` on the database (safe to run twice; it changes nothing people see by itself);
+  2. publish the branch on `main`. In that order: the website hides the new parts while the database does not know them.
+- To switch back: publish the earlier `main` again. The new columns and tables can stay; the earlier website ignores them.
+- Two rules start switched off, under Prices in the admin page: drivers need valid papers to go online, and passengers
+  need an identity photo to book. Switch them on when the licence is granted.
