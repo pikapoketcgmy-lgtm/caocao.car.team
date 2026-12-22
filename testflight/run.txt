@@ -1,0 +1,2 @@
+Changing this file on the driver-app branch makes GitHub build the iPhone app, sign it and send it to TestFlight.
+Last asked: 2026-12-22, the first version (1.0)
