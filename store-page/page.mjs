@@ -1,0 +1,63 @@
+// The app's page in App Store Connect: "read" looks at it, "write" fills in the draft. It never sends anything to review,
+// never publishes the privacy answers and never touches agreements, prices, countries, contacts or passwords.
+// This repository is public, so the log holds only step names and answer codes. What was read is written out sealed.
+import crypto from "node:crypto"; import fs from "node:fs";
+const MODE = process.argv[2], HERE = new URL(".", import.meta.url).pathname, BUNDLE = "com.caocaocarteam.app";
+let p8 = process.env.ASC_KEY_P8 || ""; if (!p8.includes("BEGIN")) p8 = Buffer.from(p8, "base64").toString();
+const b64u = (x) => Buffer.from(x).toString("base64url");
+let made = 0, tok = "";
+function token() {
+  const now = Math.floor(Date.now() / 1000);
+  if (now - made < 600) return tok;
+  const body = b64u(JSON.stringify({ alg: "ES256", kid: process.env.ASC_KEY_ID.trim(), typ: "JWT" })) + "." + b64u(JSON.stringify({ iss: process.env.ASC_ISSUER_ID.trim(), iat: now, exp: now + 1100, aud: "appstoreconnect-v1" }));
+  tok = body + "." + crypto.sign("sha256", Buffer.from(body), { key: p8, dsaEncoding: "ieee-p1363" }).toString("base64url"); made = now; return tok;
+}
+export const report = { at: new Date().toISOString(), mode: MODE, notes: [] };
+async function api(method, path, body, okay = []) {
+  for (let turn = 0; ; turn++) {
+    const r = await fetch("https://api.appstoreconnect.apple.com" + path, { method, headers: { Authorization: "Bearer " + token(), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    if ((r.status === 429 || r.status >= 500) && turn < 3) { await new Promise((s) => setTimeout(s, 3000 * (turn + 1))); continue; }
+    const text = await r.text(); let j = null; try { j = JSON.parse(text); } catch { }
+    console.log(method, path.split("?")[0].replace(/[0-9a-f-]{30,}|\d{6,}/g, "…"), r.status);
+    if (r.status >= 300 && !okay.includes(r.status)) report.notes.push({ method, path: path.split("?")[0], status: r.status, errors: (j?.errors || []).map((e) => ({ code: e.code, title: e.title, detail: e.detail, at: e.source?.pointer })) });
+    return { ok: r.status < 300, status: r.status, j };
+  }
+}
+const get = async (p, okay) => (await api("GET", p, null, okay)).j?.data ?? null;
+const sha = (s) => s ? crypto.createHash("sha256").update(s).digest("hex").slice(0, 16) : null;
+async function look() {
+  const app = (await get("/v1/apps?filter[bundleId]=" + BUNDLE))?.[0]; if (!app) throw new Error("app not found");
+  const out = { app: { id: app.id, ...app.attributes }, infos: [], versions: [] };
+  for (const i of await get(`/v1/apps/${app.id}/appInfos?limit=10`) || []) {
+    const e = { id: i.id, ...i.attributes }; out.infos.push(e);
+    e.texts = (await get(`/v1/appInfos/${i.id}/appInfoLocalizations?limit=50`) || []).map((x) => ({ id: x.id, ...x.attributes }));
+    e.primary = (await get(`/v1/appInfos/${i.id}/primaryCategory`, [404]))?.id ?? null; e.secondary = (await get(`/v1/appInfos/${i.id}/secondaryCategory`, [404]))?.id ?? null;
+    const a = await get(`/v1/appInfos/${i.id}/ageRatingDeclaration`, [404]); e.age = a && { id: a.id, ...a.attributes };
+  }
+  for (const v of await get(`/v1/apps/${app.id}/appStoreVersions?limit=10`) || []) {
+    const e = { id: v.id, ...v.attributes, texts: [] }; out.versions.push(e);
+    const b = await get(`/v1/appStoreVersions/${v.id}/build`, [404]); e.build = b && b.attributes.version;
+    for (const l of await get(`/v1/appStoreVersions/${v.id}/appStoreVersionLocalizations?limit=50`) || []) {
+      const t = { id: l.id, ...l.attributes, sets: [] }; e.texts.push(t);
+      for (const s of await get(`/v1/appStoreVersionLocalizations/${l.id}/appScreenshotSets?limit=50`) || [])
+        t.sets.push({ id: s.id, type: s.attributes.screenshotDisplayType, pictures: (await get(`/v1/appScreenshotSets/${s.id}/appScreenshots?limit=50`) || []).map((x) => ({ id: x.id, name: x.attributes.fileName, sum: x.attributes.sourceFileChecksum, state: x.attributes.assetDeliveryState?.state, errors: x.attributes.assetDeliveryState?.errors, w: x.attributes.imageAsset?.width, h: x.attributes.imageAsset?.height })) });
+    }
+    // contacts, sign-in and notes: only whether they are filled in, never what they say
+    const d = await get(`/v1/appStoreVersions/${v.id}/appStoreReviewDetail`, [404]);
+    e.review = d && { id: d.id, contact: ["contactFirstName", "contactLastName", "contactPhone", "contactEmail"].map((k) => !!d.attributes[k]), account: !!d.attributes.demoAccountName, password: !!d.attributes.demoAccountPassword, needed: d.attributes.demoAccountRequired, notes: (d.attributes.notes || "").length, notesSum: sha(d.attributes.notes) };
+  }
+  const price = await api("GET", `/v1/apps/${app.id}/appPriceSchedule`, null, [404]); out.priceSet = price.ok && !!price.j?.data;
+  const av = await api("GET", `/v1/apps/${app.id}/appAvailabilityV2`, null, [404]); out.countriesSet = av.ok && !!av.j?.data;
+  return out;
+}
+function seal(o) {
+  const k = crypto.randomBytes(32), iv = crypto.randomBytes(12), c = crypto.createCipheriv("aes-256-gcm", k, iv), d = Buffer.concat([c.update(JSON.stringify(o)), c.final()]);
+  const w = crypto.publicEncrypt({ key: fs.readFileSync(HERE + "reader.pem"), oaepHash: "sha256" }, k);
+  fs.writeFileSync("sealed.txt", [w, iv, c.getAuthTag(), d].map((x) => x.toString("base64")).join("."));
+}
+let bad = 0;
+try {
+  report.before = await look();
+  if (MODE === "write") { const { write } = await import("./write.mjs"); await write({ api, get, report, sha, HERE }); report.after = await look(); }
+} catch (e) { bad = 1; report.notes.push({ stopped: String(e?.message || e).slice(0, 300) }); console.log("stopped early"); }
+seal(report); console.log("refused steps:", report.notes.length); process.exit(bad);

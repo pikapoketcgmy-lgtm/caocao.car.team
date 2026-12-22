@@ -1,0 +1,32 @@
+name: App Store page (draft)
+
+# Reads or fills in the draft page in App Store Connect. Change store-page/run.txt to "read" or "write" to run it.
+on:
+  push:
+    branches: [app-store-page]
+    paths: ['store-page/run.txt']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-store-page
+  cancel-in-progress: false
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The page
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node store-page/page.mjs "$(head -1 store-page/run.txt)"
+      - name: What was read, sealed
+        if: always()
+        run: echo "SEALED $(cat sealed.txt)"
