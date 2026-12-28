@@ -1,4 +1,4 @@
-// The app's page in App Store Connect: "read" looks at it, "write" fills in the draft. It never sends anything to review,
+// The app's page in App Store Connect: "read" looks at it, "write" fills in the draft. Only "send" sends the version to review, on the owner's yes. It
 // never publishes the privacy answers and never touches agreements, prices, countries, contacts or passwords.
 // This repository is public, so the log holds only step names and answer codes. What was read is written out sealed.
 import crypto from "node:crypto"; import fs from "node:fs";
@@ -19,7 +19,7 @@ async function api(method, path, body, okay = []) {
     if ((r.status === 429 || r.status >= 500) && turn < 3) { await new Promise((s) => setTimeout(s, 3000 * (turn + 1))); continue; }
     const text = await r.text(); let j = null; try { j = JSON.parse(text); } catch { }
     console.log(method, path.split("?")[0].replace(/[0-9a-f-]{30,}|\d{6,}/g, "…"), r.status);
-    if (r.status >= 300 && !okay.includes(r.status)) report.notes.push({ method, path: path.split("?")[0], status: r.status, errors: (j?.errors || []).map((e) => ({ code: e.code, title: e.title, detail: e.detail, at: e.source?.pointer })) });
+    if (r.status >= 300 && !okay.includes(r.status)) report.notes.push({ method, path: path.split("?")[0], status: r.status, errors: (j?.errors || []).map((e) => ({ code: e.code, title: e.title, detail: e.detail, at: e.source?.pointer, more: e.meta?.associatedErrors })) });
     return { ok: r.status < 300, status: r.status, j };
   }
 }
@@ -76,6 +76,7 @@ try {
   report.before = await look();
   if (MODE === "sale") { const { sale } = await import("./sale.mjs"); await sale({ api, get, report }); report.after = await look(); }
   if (MODE === "build") { const { build } = await import("./build.mjs"); await build({ api, get, report }); report.after = await look(); }
+  if (MODE === "send") { const { send } = await import("./send.mjs"); await send({ api, get, report }); await new Promise((s) => setTimeout(s, 5000)); report.after = await look(); }
   if (MODE === "write") { const { write } = await import("./write.mjs"); await write({ api, get, report, sha, HERE }); report.after = await look(); }
 } catch (e) { bad = 1; report.notes.push({ stopped: String(e?.message || e).slice(0, 300) }); console.log("stopped early"); }
 seal(report); console.log("refused steps:", report.notes.length); process.exit(bad);
