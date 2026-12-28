@@ -45,6 +45,7 @@ async function look() {
     // contacts, sign-in and notes: only whether they are filled in, never what they say
     const d = await get(`/v1/appStoreVersions/${v.id}/appStoreReviewDetail`, [404]);
     e.review = d && { id: d.id, contact: ["contactFirstName", "contactLastName", "contactPhone", "contactEmail"].map((k) => !!d.attributes[k]), account: !!d.attributes.demoAccountName, password: !!d.attributes.demoAccountPassword, needed: d.attributes.demoAccountRequired, notes: (d.attributes.notes || "").length, notesSum: sha(d.attributes.notes) };
+    if (e.review) { e.review.stillToType = (d.attributes.notes || "").split("(type it here)").length - 1; e.review.files = (await get(`/v1/appStoreReviewDetails/${d.id}/appStoreReviewAttachments?limit=10`, [404]) || []).map((x) => ({ size: x.attributes.fileSize, state: x.attributes.assetDeliveryState?.state })); }
   }
   const price = await api("GET", `/v1/apps/${app.id}/appPriceSchedule`, null, [404]); out.priceSet = price.ok && !!price.j?.data;
   if (out.priceSet) { const m = await api("GET", `/v1/appPriceSchedules/${price.j.data.id}/manualPrices?include=appPricePoint,territory&limit=20`, null, [404]); out.prices = (m.j?.included || []).map((x) => ({ type: x.type, id: x.type === "territories" ? x.id : undefined, price: x.attributes?.customerPrice })); }
