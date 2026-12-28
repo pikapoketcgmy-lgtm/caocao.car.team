@@ -44,14 +44,22 @@ async function look() {
     }
     // contacts, sign-in and notes: only whether they are filled in, never what they say
     const d = await get(`/v1/appStoreVersions/${v.id}/appStoreReviewDetail`, [404]);
-    e.review = d && { id: d.id, contact: ["contactFirstName", "contactLastName", "contactPhone", "contactEmail"].map((k) => !!d.attributes[k]), account: !!d.attributes.demoAccountName, password: !!d.attributes.demoAccountPassword, needed: d.attributes.demoAccountRequired, notes: (d.attributes.notes || "").length, notesSum: sha(d.attributes.notes) };
-    if (e.review) { e.review.stillToType = (d.attributes.notes || "").split("(type it here)").length - 1; e.review.files = (await get(`/v1/appStoreReviewDetails/${d.id}/appStoreReviewAttachments?limit=10`, [404]) || []).map((x) => ({ size: x.attributes.fileSize, state: x.attributes.assetDeliveryState?.state })); }
+    const A = d?.attributes || {}, full = (x) => typeof x === "string" && x.trim() !== "", tidy = (x) => full(x) && x === x.trim() && !/^[(\uff08\[<"']|[)\uff09\]>"']$/.test(x) && !/type it here/i.test(x);
+    const who = (x) => { x = String(x || "").trim().toLowerCase(); return x ? sha(x.includes("@") ? x : x.replace(/\D/g, "").slice(-8)) : null; };      // to compare with the account, not to read
+    const N = A.notes || "", at = N.lastIndexOf("DRIVER TEST ACCOUNT"), tail = at < 0 ? "" : N.slice(at), line = (k) => tail.match(new RegExp("^\\s*" + k + "\\s*[:\uff1a][ \\t]*(.*)$", "im"))?.[1]?.replace(/\r$/, "") ?? null;
+    const dl = line("Login"), dp = line("Password");
+    e.review = d && { id: d.id, contact: { first: full(A.contactFirstName), last: full(A.contactLastName), phone: /^\+\d[\d\s-]{7,}$/.test((A.contactPhone || "").trim()), phoneFilled: full(A.contactPhone), email: /^\S+@\S+\.\S+$/.test((A.contactEmail || "").trim()) }, needed: A.demoAccountRequired,
+      passenger: { login: full(A.demoAccountName), loginTidy: tidy(A.demoAccountName), who: who(A.demoAccountName), password: full(A.demoAccountPassword), passwordTidy: tidy(A.demoAccountPassword), longEnough: (A.demoAccountPassword || "").length >= 8 },
+      driver: { heading: at >= 0, lines: tail.split("\n").filter((x) => x.trim()).length, login: full(dl), loginTidy: tidy(dl), who: who(dl), password: full(dp), passwordTidy: tidy(dp), longEnough: (dp || "").length >= 8 },
+      stillToType: N.split("(type it here)").length - 1, notes: N.length, startSum: sha(at < 0 ? N : N.slice(0, at)),
+      files: (await get(`/v1/appStoreReviewDetails/${d.id}/appStoreReviewAttachments?limit=10`, [404]) || []).map((x) => ({ name: x.attributes.fileName, size: x.attributes.fileSize, state: x.attributes.assetDeliveryState?.state, errors: x.attributes.assetDeliveryState?.errors })) };
   }
   const price = await api("GET", `/v1/apps/${app.id}/appPriceSchedule`, null, [404]); out.priceSet = price.ok && !!price.j?.data;
   if (out.priceSet) { const m = await api("GET", `/v1/appPriceSchedules/${price.j.data.id}/manualPrices?include=appPricePoint,territory&limit=20`, null, [404]); out.prices = (m.j?.included || []).map((x) => ({ type: x.type, id: x.type === "territories" ? x.id : undefined, price: x.attributes?.customerPrice })); }
   const av = await api("GET", `/v1/apps/${app.id}/appAvailabilityV2`, null, [404]); out.countriesSet = av.ok && !!av.j?.data;
   if (out.priceSet) out.base = (await get(`/v1/appPriceSchedules/${price.j.data.id}/baseTerritory`, [404]))?.id ?? null;
   if (out.countriesSet) { out.newOnes = av.j.data.attributes.availableInNewTerritories; const t = await get(`/v2/appAvailabilities/${av.j.data.id}/territoryAvailabilities?include=territory&limit=200`) || []; out.listed = t.length; out.open = t.filter((x) => x.attributes.available).map((x) => ({ where: x.relationships?.territory?.data?.id, says: x.attributes.contentStatuses, preorder: x.attributes.preOrderEnabled })); }
+  out.builds = (await get(`/v1/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=5`) || []).map((x) => ({ v: x.attributes.version, up: x.attributes.uploadedDate, state: x.attributes.processingState, expired: x.attributes.expired, enc: x.attributes.usesNonExemptEncryption }));
   return out;
 }
 function seal(o) {
