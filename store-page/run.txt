@@ -1,2 +1,2 @@
-build
-pick build 1.1 for version 1.0, Dec 28
+send
+version 1.0 build 1.1, owner said yes Dec 28 5:53 PM
