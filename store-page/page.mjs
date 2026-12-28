@@ -61,6 +61,9 @@ async function look() {
   if (out.priceSet) out.base = (await get(`/v1/appPriceSchedules/${price.j.data.id}/baseTerritory`, [404]))?.id ?? null;
   if (out.countriesSet) { out.newOnes = av.j.data.attributes.availableInNewTerritories; const t = await get(`/v2/appAvailabilities/${av.j.data.id}/territoryAvailabilities?include=territory&limit=200`) || []; out.listed = t.length; out.open = t.filter((x) => x.attributes.available).map((x) => ({ where: x.relationships?.territory?.data?.id, says: x.attributes.contentStatuses, preorder: x.attributes.preOrderEnabled })); }
   out.builds = (await get(`/v1/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=5`) || []).map((x) => ({ v: x.attributes.version, up: x.attributes.uploadedDate, state: x.attributes.processingState, expired: x.attributes.expired, enc: x.attributes.usesNonExemptEncryption }));
+  // only to look: has anything been sent to review, and can the privacy answers be seen with this key
+  out.sent = (await get(`/v1/reviewSubmissions?filter[app]=${app.id}&limit=10`, [400, 403, 404]) || []).map((x) => ({ state: x.attributes.state, when: x.attributes.submittedDate }));
+  const pr = await api("GET", `/v1/apps/${app.id}/dataUsages?limit=200`, null, [400, 401, 403, 404]); out.privacy = { status: pr.status, count: pr.j?.data?.length ?? null };
   return out;
 }
 function seal(o) {
@@ -72,6 +75,7 @@ let bad = 0;
 try {
   report.before = await look();
   if (MODE === "sale") { const { sale } = await import("./sale.mjs"); await sale({ api, get, report }); report.after = await look(); }
+  if (MODE === "build") { const { build } = await import("./build.mjs"); await build({ api, get, report }); report.after = await look(); }
   if (MODE === "write") { const { write } = await import("./write.mjs"); await write({ api, get, report, sha, HERE }); report.after = await look(); }
 } catch (e) { bad = 1; report.notes.push({ stopped: String(e?.message || e).slice(0, 300) }); console.log("stopped early"); }
 seal(report); console.log("refused steps:", report.notes.length); process.exit(bad);

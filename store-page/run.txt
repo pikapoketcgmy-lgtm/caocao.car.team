@@ -1,2 +1,2 @@
-read
-check Dec 28, content rights again
+build
+pick build 1.1 for version 1.0, Dec 28
