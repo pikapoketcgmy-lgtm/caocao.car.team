@@ -1,2 +1,2 @@
-send
-version 1.0 build 1.1, owner said yes Dec 28 5:53 PM
+read
+after sending, Dec 28
