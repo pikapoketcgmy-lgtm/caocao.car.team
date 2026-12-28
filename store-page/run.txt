@@ -1,2 +1,2 @@
 read
-check Dec 28
+check Dec 28, edges

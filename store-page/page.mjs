@@ -47,10 +47,11 @@ async function look() {
     const A = d?.attributes || {}, full = (x) => typeof x === "string" && x.trim() !== "", tidy = (x) => full(x) && x === x.trim() && !/^[(\uff08\[<"']|[)\uff09\]>"']$/.test(x) && !/type it here/i.test(x);
     const who = (x) => { x = String(x || "").trim().toLowerCase(); return x ? sha(x.includes("@") ? x : x.replace(/\D/g, "").slice(-8)) : null; };      // to compare with the account, not to read
     const N = A.notes || "", at = N.lastIndexOf("DRIVER TEST ACCOUNT"), tail = at < 0 ? "" : N.slice(at), line = (k) => tail.match(new RegExp("^\\s*" + k + "\\s*[:\uff1a][ \\t]*(.*)$", "im"))?.[1]?.replace(/\r$/, "") ?? null;
+    const edge = (x) => x == null || x === "" ? "empty" : [x[0], x.at(-1)].map((c) => /[(\uff08)\uff09]/.test(c) ? "round bracket" : /[\[\]<>"'\u201c\u201d]/.test(c) ? "other mark" : /\s/.test(c) ? "space" : "fine");
     const dl = line("Login"), dp = line("Password");
     e.review = d && { id: d.id, contact: { first: full(A.contactFirstName), last: full(A.contactLastName), phone: /^\+\d[\d\s-]{7,}$/.test((A.contactPhone || "").trim()), phoneFilled: full(A.contactPhone), email: /^\S+@\S+\.\S+$/.test((A.contactEmail || "").trim()) }, needed: A.demoAccountRequired,
       passenger: { login: full(A.demoAccountName), loginTidy: tidy(A.demoAccountName), who: who(A.demoAccountName), password: full(A.demoAccountPassword), passwordTidy: tidy(A.demoAccountPassword), longEnough: (A.demoAccountPassword || "").length >= 8 },
-      driver: { heading: at >= 0, lines: tail.split("\n").filter((x) => x.trim()).length, login: full(dl), loginTidy: tidy(dl), who: who(dl), password: full(dp), passwordTidy: tidy(dp), longEnough: (dp || "").length >= 8 },
+      driver: { heading: at >= 0, loginEdges: edge(dl), passwordEdges: edge(dp), lines: tail.split("\n").filter((x) => x.trim()).length, login: full(dl), loginTidy: tidy(dl), who: who(dl), password: full(dp), passwordTidy: tidy(dp), longEnough: (dp || "").length >= 8 },
       stillToType: N.split("(type it here)").length - 1, notes: N.length, startSum: sha(at < 0 ? N : N.slice(0, at)),
       files: (await get(`/v1/appStoreReviewDetails/${d.id}/appStoreReviewAttachments?limit=10`, [404]) || []).map((x) => ({ name: x.attributes.fileName, size: x.attributes.fileSize, state: x.attributes.assetDeliveryState?.state, errors: x.attributes.assetDeliveryState?.errors })) };
   }
