@@ -132,9 +132,22 @@ jobs:
         if: always()
         with: { name: films, path: "films/*", retention-days: 30 }
 
+  site:
+    name: Look at the page for deleting an account
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: play-store-site }
+      - run: |
+          python3 -m http.server 8000 >/dev/null 2>&1 & sleep 1; mkdir site
+          for l in en zh; do google-chrome --headless=new --no-sandbox --hide-scrollbars --lang=$l --accept-lang=$l --window-size=500,1500 --virtual-time-budget=4000 --screenshot=site/delete-account-$l.png http://127.0.0.1:8000/delete-account/; done
+          google-chrome --headless=new --no-sandbox --hide-scrollbars --lang=en --window-size=500,1500 --virtual-time-budget=9000 --screenshot=site/support.png http://127.0.0.1:8000/support/
+      - uses: actions/upload-artifact@v4
+        with: { name: site-pages, path: "site/*.png", retention-days: 30 }
+
   keep:
     name: Keep the files
-    needs: [build, test, pictures, films]
+    needs: [build, test, pictures, films, site]
     if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     permissions:
@@ -147,7 +160,7 @@ jobs:
         run: |
           # Kept on a branch of their own that holds only these files (no code, one commit, replaced by each build).
           # Nothing is published from it.
-          mkdir kept && cp -r all/shots-* all/store-pictures all/films kept/ 2>/dev/null || true
+          mkdir kept && cp -r all/shots-* all/store-pictures all/films all/site-pages kept/ 2>/dev/null || true
           cp all/play-build/caocao-play-unsigned.aab all/play-build/lint-results-release.txt kept/
           echo "Not for installing. Unsigned and test files of the app being prepared for Google Play (commit ${GITHUB_SHA:0:7})." > kept/README.md
           cd kept && git init -q -b play-store-files && git add -A
