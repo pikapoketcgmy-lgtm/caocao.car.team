@@ -20,7 +20,7 @@ function tapId(id) { const m = ui().match(new RegExp('resource-id="[^"]*' + id +
 let top = 0;
 async function tap(sel) {
   await js(`document.querySelector('${sel}').scrollIntoView({block:'center'})`); await sleep(500);
-  const p = JSON.parse(await js(`(function(){var r=document.querySelector('${sel}').getBoundingClientRect();return JSON.stringify([(r.left+r.width/2)*devicePixelRatio,(r.top+r.height/2)*devicePixelRatio])})()`));
+  const at = await js(`(function(){var r=document.querySelector('${sel}').getBoundingClientRect();return JSON.stringify([(r.left+r.width/2)*devicePixelRatio,(r.top+r.height/2)*devicePixelRatio])})()`); if (!at) { console.log("PROBLEM: not on the page:", sel); return; } const p = JSON.parse(at);
   adb("shell", "input", "tap", String(Math.round(p[0])), String(Math.round(p[1] + top)));
 }
 let rec; const start = f => { rec = spawn("adb", ["shell", "screenrecord", "--bit-rate", "4000000", "--size", "720x1360", "/sdcard/" + f + ".mp4"]); rec.f = f; return sleep(1500); };
@@ -33,12 +33,18 @@ const back = () => adb("shell", "am", "start", "-n", PKG + "/io.github.pikapoket
   top = Number((adb("shell", "dumpsys", "window").match(/type=statusBars[^\n]*frame=\[0,0\]\[\d+,(\d+)\]/) || [0, 0])[1]) || 100;
   console.log("status bar", top);
   await start("1-driver-goes-online"); await scene("dfilm");
-  for (let i = 0; i < 20 && !/loc_|button1/.test(ui()); i++) await sleep(500);
-  await sleep(4500); tapId("android:id/button1"); await sleep(2500); tapId("permission_allow_foreground_only_button"); await sleep(1500);
-  adb("emu", "geo", "fix", "101.6851", "3.1306"); await sleep(1500);
-  await until("!!document.querySelector('[data-act=online]')", 15000); await tap("[data-act=online]"); await sleep(3000);
-  if (/permission_allow_button/.test(ui())) { tapId("permission_allow_button"); await sleep(1500); }
-  await until("window.__film.online===true", 5000); console.log(await js("CaocaoNative.watchStatus()"));
+  await until("!!document.querySelector('[data-act=online]')", 15000); await sleep(1500); await tap("[data-act=online]");
+  // the app's own words about location, then Android's questions, whenever they come
+  const seen = {};
+  for (const end = Date.now() + 45000; Date.now() < end;) {
+    const now = ui(), q = ["android:id/button1", "permission_allow_foreground_only_button", "permission_allow_button"].find(x => now.includes(x + '"'));
+    if (q) { await sleep(seen[q] ? 500 : 4000); tapId(q); seen[q] = 1; console.log("answered", q); adb("emu", "geo", "fix", "101.6851", "3.1306"); await sleep(1500); }
+    else if (seen.permission_allow_foreground_only_button && await js("window.__film.online===true")) break;
+    else await sleep(700);
+  }
+  fs.writeFileSync("films/after-online.png", execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1 << 26 }));
+  console.log("in front:", (adb("shell", "dumpsys", "window").match(/mCurrentFocus[^\n]*/) || [""])[0], JSON.stringify(seen));
+  await until("window.__film.online===true", 5000); await sleep(2500); console.log(await js("CaocaoNative.watchStatus()"));
   home(); await sleep(1500); adb("shell", "cmd", "statusbar", "expand-notifications"); await sleep(3000); adb("shell", "cmd", "statusbar", "collapse"); await sleep(1000);
   await ctl("offer=1"); await js("window.__film.offer=true"); await sleep(8500); await stop();
   await start("2-driver-takes-a-ride"); back(); await sleep(1500); await until("!!document.querySelector('[data-act=accept]')", 12000); await sleep(1500);

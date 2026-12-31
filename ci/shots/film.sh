@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -u
+adb shell settings put global hide_error_dialogs 1
 PKG=com.caocaocarteam.app
 adb shell wm size 1080x2040; adb shell settings put system show_touches 1; adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural; sleep 3
 node ci/fake-db.js & DB=$!

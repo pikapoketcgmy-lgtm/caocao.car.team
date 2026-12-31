@@ -130,7 +130,7 @@ jobs:
           script: bash ci/shots/film.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: films, path: "films/*.mp4", retention-days: 30 }
+        with: { name: films, path: "films/*", retention-days: 30 }
 
   keep:
     name: Keep the files

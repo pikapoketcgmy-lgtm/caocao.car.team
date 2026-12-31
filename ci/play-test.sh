@@ -28,7 +28,7 @@ m=re.search(r"resource-id=\"[^\"]*"+re.escape(sys.argv[1])+r"\"[^>]*bounds=\"\[(
 print("%d %d"%((int(m.group(1))+int(m.group(3)))//2,(int(m.group(2))+int(m.group(4)))//2) if m else "")
 ' "$1")
   if [ -n "$xy" ]; then adb shell input tap $xy; echo "tapped $1"; return 0; fi
-  echo "no $1 on screen"; return 1
+  echo "no $1 on screen; in front: $(adb shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r')"; return 1
 }
 notes(){ adb shell dumpsys notification --noredact > notes.txt; }
 showing(){ notes; grep -q "pkg=$PKG.* id=$1 " notes.txt; }
@@ -38,6 +38,8 @@ devtools(){ adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb she
 open_app(){ adb shell am start -W -n $MAIN --es caocao.test.db http://10.0.2.2:8099 >/dev/null; sleep 2; }
 service(){ adb shell dumpsys activity services $PKG | grep -q "$1"; }
 
+# "Pixel Launcher isn't responding" and the like come from a slow emulator and cover the app: keep them away
+adb shell settings put global hide_error_dialogs 1
 node ci/fake-db.js & DB=$!
 adb install -r debug.apk || bad "install failed"
 adb logcat -c
@@ -140,7 +142,9 @@ service ShareService && bad "sharing went on after the ride was cancelled"
 adb shell input keyevent KEYCODE_WAKEUP; adb shell input keyevent 82; sleep 1
 
 say "8. the phone's back key and Share trip"
-open_app; js 'location.href="/privacy/"; "privacy page"'; sleep 6; echo "at: $(js 'location.pathname')"
+# the link is really tapped: a web view skips pages nobody touched when it goes back
+open_app; js "var a=document.createElement('a');a.href='/privacy/';a.textContent='.';a.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483647';document.body.appendChild(a);'link'"; sleep 1
+adb shell input tap $((W/2)) $((H/2)); sleep 6; echo "at: $(js 'location.pathname')"
 adb shell input keyevent KEYCODE_BACK; sleep 5; at=$(js 'location.pathname'); echo "after back: $at"; [ "$at" = "/" ] || bad "back did not leave the privacy page"
 js "navigator.share({title:'Caocao',text:'Follow my trip',url:'https://caocaocarteam.com/trip/'}); 'asked'"; sleep 4; shot 8-share; t=$(top); echo "$t"
 echo "$t" | grep -qi "chooser\|resolver\|intentresolver" || bad "the phone's share sheet did not open"
@@ -157,7 +161,8 @@ adb shell input keyevent KEYCODE_BACK; sleep 2
 fi
 
 say "the app's own log"; adb logcat -d -s Caocao:V | tail -70
-say "crashes"; if adb logcat -d | grep -E "FATAL EXCEPTION|ANR in $PKG"; then adb logcat -d -s AndroidRuntime:E | tail -40; bad "the app crashed"; else echo none; fi
+say "crashes"; # the app's own crashes carry its name ("Process: com..."); a crash of the test's own tool for reading the screen does not count
+if adb logcat -d | grep -E "AndroidRuntime: Process: $PKG|ANR in $PKG|Fatal signal.*caocaocarteam"; then adb logcat -d -s AndroidRuntime:E | tail -40; bad "the app crashed"; else echo none; fi
 
 if [ "$PART" != passenger ]; then
 say "10. the version made for Google Play, as a phone would get it from the bundle"
@@ -165,7 +170,7 @@ adb uninstall $PKG >/dev/null; java -jar bundletool.jar install-apks --apks=play
 adb logcat -c; adb shell am start -W -n $MAIN | grep -E "Status|LaunchState"; sleep 25; shot 9-play-version
 [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] || bad "the Google Play version is not running"
 adb shell dumpsys package $PKG | grep -E "versionName|versionCode|targetSdk" | head -3
-adb logcat -d | grep -E "FATAL EXCEPTION" && bad "the Google Play version crashed"
+adb logcat -d | grep -E "AndroidRuntime: Process: $PKG|ANR in $PKG" && bad "the Google Play version crashed"
 adb shell cat /proc/net/unix | grep -q "webview_devtools_remote" && adb shell ps -A | grep -q $PKG && adb shell cat /proc/net/unix | grep "webview_devtools_remote_$(adb shell pidof $PKG | tr -d '\r')" && bad "the Google Play version can be looked into"
 fi
 kill $DB
