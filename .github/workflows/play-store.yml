@@ -11,8 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: play-store
-  cancel-in-progress: true
+  group: play-store-${{ github.sha }}
 
 jobs:
   build:
@@ -51,7 +50,7 @@ jobs:
         with: { name: play-build, path: out, retention-days: 30 }
 
   test:
-    name: Try it on Android ${{ matrix.api }}
+    name: Try it on Android ${{ matrix.api }}, ${{ matrix.part }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -59,6 +58,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [36, 34, 30]
+        part: [passenger, driver]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -75,7 +75,79 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash ci/play-test.sh
+          script: PART=${{ matrix.part }} bash ci/play-test.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "shots-${{ matrix.api }}", path: "shot-*.png", retention-days: 30 }
+        with: { name: "shots-${{ matrix.api }}-${{ matrix.part }}", path: "shot-*.png", retention-days: 30 }
+
+  pictures:
+    name: Pictures for the store page
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: play-build }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash ci/shots/shoot.sh
+      - if: always()
+        run: node ci/shots/pages.js && python3 -c "import struct,glob;[print(f,struct.unpack('>II',open(f,'rb').read()[16:24])) for f in sorted(glob.glob('store/*.png'))]"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: store-pictures, path: "s*/*.png", retention-days: 30 }
+
+  films:
+    name: Short films for Google
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: play-build }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash ci/shots/film.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: films, path: "films/*.mp4", retention-days: 30 }
+
+  keep:
+    name: Keep the files
+    needs: [build, test, pictures, films]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The same way the driver app's builds are kept: a pre-release for the people working on the app, not a download page.
+          cd all && zip -qr ../pictures.zip shots-* store-pictures films; cd ..
+          gh release view play-store-build --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
+            gh release create play-store-build --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "Google Play app: files from the automatic build" --notes "x"
+          gh release upload play-store-build pictures.zip all/play-build/caocao-play-unsigned.aab all/play-build/lint-results-release.txt --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit play-store-build --repo "$GITHUB_REPOSITORY" --notes "Not for installing. Unsigned and test files of the app being prepared for Google Play (commit ${GITHUB_SHA:0:7})."

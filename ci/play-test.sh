@@ -3,6 +3,7 @@
 # The website is the real one, with nobody logged in. The database is ci/fake-db.js with one made-up ride, so no real
 # customer, driver or ride is touched.
 set -u
+PART=${PART:-all}       # "passenger" or "driver" does one half, so the two can run at the same time
 PKG=com.caocaocarteam.app
 MAIN=$PKG/io.github.pikapoketcgmy.caocaodriver.MainActivity
 RIDE=00000000-0000-4000-8000-000000000001
@@ -55,9 +56,10 @@ dpr=$(js 'String(devicePixelRatio)'); h=$(js 'String(innerHeight)'); full=$(adb 
 echo "page height $h x $dpr of $full"
 python3 -c "import sys;sys.exit(0 if float('$h')*float('$dpr')<$full-40 else 1)" || bad "the page runs under the status or navigation bar"
 
+W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f1); H=$full
+if [ "$PART" != driver ]; then
 say "2. the keyboard does not cover the page"
 js "var i=document.createElement('input');i.id='ciType';i.style.cssText='position:fixed;left:0;bottom:0;width:100vw;height:60px;z-index:2147483647';document.body.appendChild(i);'ok'"
-read -r W H < <(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
 sleep 1; y=$(js "var r=document.getElementById('ciType').getBoundingClientRect();String(Math.round((r.top+r.height/2)*devicePixelRatio))"); 
 adb shell input tap $((W/2)) $((y+60)); sleep 4; h2=$(js 'String(innerHeight)'); shot 2-typing
 echo "page height with the keyboard: $h -> $h2"
@@ -105,6 +107,13 @@ tap permission_allow_foreground_only_button || tap permission_allow_button || ba
 sleep 2; adb emu geo fix 101.6869 3.1390; sleep 6
 geo=$(js 'String(window.__geo)'); echo "position: $geo"; echo "$geo" | grep -q "^ok 3.139" || bad "the page got no position after Agree"
 
+fi
+
+if [ "$PART" != passenger ]; then
+if [ "$PART" = driver ]; then
+  for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
+  js 'window.__pageWake = window.caocaoNativeWake; window.caocaoNativeWake = function(){}; "website set aside for the test"'
+fi
 say "6. an online driver: position goes to the company and a new request rings with the phone locked"
 js "CaocaoNative.startWatch(JSON.stringify({mode:'wait',token:'$TOKEN',key:'k',title:'Caocao',text:'Online',texts:{'new':['New ride request','Tap to open and accept']}})); 'asked'"; sleep 5
 st=$(js 'CaocaoNative.watchStatus()'); echo "$st"; echo "$st" | grep -q '"mode":"wait".*"positions":true' || bad "watching for requests did not start with positions"
@@ -145,9 +154,12 @@ open_app; js "var i=document.createElement('input');i.type='file';i.accept='imag
 adb shell input tap $((W/2)) $((H/2)); sleep 4; t=$(top); echo "$t"; echo "$t" | grep -q "MainActivity" && bad "the photo chooser did not open"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 
+fi
+
 say "the app's own log"; adb logcat -d -s Caocao:V | tail -70
 say "crashes"; if adb logcat -d | grep -E "FATAL EXCEPTION|ANR in $PKG"; then adb logcat -d -s AndroidRuntime:E | tail -40; bad "the app crashed"; else echo none; fi
 
+if [ "$PART" != passenger ]; then
 say "10. the version made for Google Play, as a phone would get it from the bundle"
 adb uninstall $PKG >/dev/null; java -jar bundletool.jar install-apks --apks=play.apks --adb="$(command -v adb)" || bad "the Google Play version does not install"
 adb logcat -c; adb shell am start -W -n $MAIN | grep -E "Status|LaunchState"; sleep 25; shot 9-play-version
@@ -155,6 +167,7 @@ adb logcat -c; adb shell am start -W -n $MAIN | grep -E "Status|LaunchState"; sl
 adb shell dumpsys package $PKG | grep -E "versionName|versionCode|targetSdk" | head -3
 adb logcat -d | grep -E "FATAL EXCEPTION" && bad "the Google Play version crashed"
 adb shell cat /proc/net/unix | grep -q "webview_devtools_remote" && adb shell ps -A | grep -q $PKG && adb shell cat /proc/net/unix | grep "webview_devtools_remote_$(adb shell pidof $PKG | tr -d '\r')" && bad "the Google Play version can be looked into"
+fi
 kill $DB
 say "RESULT: $problems problem(s) on Android level $API"
 exit $problems
