@@ -1,4 +1,4 @@
-// The app's page in App Store Connect: "read" looks at it, "write" fills in the draft. Only "send" sends the version to review, on the owner's yes. It
+// The app's page in App Store Connect: "read" looks at it, "write" fills in the draft. Only "send" sends the version to review and only "release" releases it, each on the owner's yes. It
 // never publishes the privacy answers and never touches agreements, prices, countries, contacts or passwords.
 // This repository is public, so the log holds only step names and answer codes. What was read is written out sealed.
 import crypto from "node:crypto"; import fs from "node:fs";
@@ -77,6 +77,7 @@ try {
   if (MODE === "sale") { const { sale } = await import("./sale.mjs"); await sale({ api, get, report }); report.after = await look(); }
   if (MODE === "build") { const { build } = await import("./build.mjs"); await build({ api, get, report }); report.after = await look(); }
   if (MODE === "send") { const { send } = await import("./send.mjs"); await send({ api, get, report }); await new Promise((s) => setTimeout(s, 5000)); report.after = await look(); }
+  if (MODE === "release") { const { release } = await import("./release.mjs"); await release({ api, get, report }); await new Promise((s) => setTimeout(s, 8000)); report.after = await look(); }
   if (MODE === "write") { const { write } = await import("./write.mjs"); await write({ api, get, report, sha, HERE }); report.after = await look(); }
 } catch (e) { bad = 1; report.notes.push({ stopped: String(e?.message || e).slice(0, 300) }); console.log("stopped early"); }
 seal(report); console.log("refused steps:", report.notes.length); process.exit(bad);
