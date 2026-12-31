@@ -33,13 +33,14 @@ const back = () => adb("shell", "am", "start", "-n", PKG + "/io.github.pikapoket
   top = Number((adb("shell", "dumpsys", "window").match(/type=statusBars[^\n]*frame=\[0,0\]\[\d+,(\d+)\]/) || [0, 0])[1]) || 100;
   console.log("status bar", top);
   await start("1-driver-goes-online"); await scene("dfilm");
-  await until("!!document.querySelector('[data-act=online]')", 15000); await sleep(1500); await tap("[data-act=online]");
-  // the app's own words about location, then Android's questions, whenever they come
-  const seen = {};
-  for (const end = Date.now() + 45000; Date.now() < end;) {
+  await until("!!document.querySelector('[data-act=online]')", 15000);
+  // the app's own words about location and Android's questions come when they come; Online is tapped with none of them in front
+  const seen = {}; let tapped = 0;
+  for (const end = Date.now() + 60000, quiet = Date.now() + 9000; Date.now() < end;) {
     const now = ui(), q = ["android:id/button1", "permission_allow_foreground_only_button", "permission_allow_button"].find(x => now.includes(x + '"'));
-    if (q) { await sleep(seen[q] ? 500 : 4000); tapId(q); seen[q] = 1; console.log("answered", q); adb("emu", "geo", "fix", "101.6851", "3.1306"); await sleep(1500); }
-    else if (seen.permission_allow_foreground_only_button && await js("window.__film.online===true")) break;
+    if (q) { await sleep(seen[q] ? 500 : 4000); tapId(q); seen[q] = 1; console.log("answered", q); adb("emu", "geo", "fix", "101.6851", "3.1306"); await sleep(2000); }
+    else if (await js("window.__film.online===true")) { if (seen.permission_allow_foreground_only_button) break; await sleep(500); }
+    else if (tapped < 3 && (seen.permission_allow_foreground_only_button || Date.now() > quiet)) { tapped++; await tap("[data-act=online]"); console.log("tapped Online"); await sleep(3000); }
     else await sleep(700);
   }
   fs.writeFileSync("films/after-online.png", execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1 << 26 }));
