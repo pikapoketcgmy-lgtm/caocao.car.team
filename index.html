@@ -430,7 +430,7 @@ var T={
   "pin.ok":["用这个位置","Use this spot"],
   "gps.denied":["定位没有开启。请在浏览器设置里允许这个网站使用定位。","Location is off. Allow location for this site in your browser settings."],
   "gps.denied.iosapp":["定位没有开启。请打开手机的“设置”，找到“曹操车队”，允许使用定位。","Location is off. Open your phone's Settings, find Caocao Car Team, and allow Location."],
-  "gps.denied.app":["定位没有开启。请打开手机的“设置”，找到“曹操车队司机”，允许使用定位。","Location is off. Open your phone's Settings, find Caocao Driver, and allow Location."],
+  "gps.denied.app":["定位没有开启。请打开手机的“设置”，在应用列表里找到曹操车队，允许使用定位。","Location is off. Open your phone's Settings, find this app in the list of apps, and allow Location."],
   "gps.none":["这个设备或浏览器不支持定位。","This device or browser doesn't support location."],
   "gps.error":["暂时取得不到你的位置。","Can't get your location right now."],
   "gps.retry":["再试一次","Try again"],
@@ -4017,7 +4017,7 @@ document.addEventListener("visibilitychange",function(){
    so a published change could take long to arrive. Every few minutes, and whenever the page comes back into view, it
    looks at a small file beside it that holds the published page's fingerprint. When that differs from its own, it
    loads the new page at a quiet moment: never during a ride, an offer, a payment or while something is being typed. */
-var BUILD="085751fbc31d",upAt=0;
+var BUILD="cacf950cac5a",upAt=0;
 function quietNow(){
   var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName||"");
   return !S.ride&&!S.busy&&!S.paying&&!typing&&!S.open.length&&!S.topWait&&(S.view==="plan"&&!S.to||S.view==="dhome"||S.view==="auth"||S.view==="plist"||S.view==="dlist");

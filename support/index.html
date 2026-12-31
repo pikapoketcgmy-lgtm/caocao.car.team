@@ -12,8 +12,8 @@ if(location.protocol==="http:"&&/(^|\.)caocaocarteam\.com$/i.test(location.hostn
 <link rel="icon" type="image/png" href="../icon-192.png">
 <link rel="apple-touch-icon" href="../icon-192.png">
 <script>
-/* Inside the iPhone app: say what holds there. */
-try{if(window.CaocaoNative&&window.CaocaoNative.platform()==="ios")document.documentElement.setAttribute("data-app","ios");}catch(e){}
+/* Inside the iPhone app and the Android app from Google Play: say what holds there. */
+try{var N=window.CaocaoNative;if(N&&(N.platform()==="ios"||N.store()==="play"))document.documentElement.setAttribute("data-app","store");}catch(e){}
 </script>
 <style>
 :root{--bg:#0E0E10;--surface:#17171A;--ink:#F3EEE2;--muted:#A09A8D;--line:#302D29;--accent:#D4AF5A;--accent-ink:#17120A;
@@ -34,7 +34,7 @@ p,li{color:var(--ink)} ul{padding-left:22px} li{margin:4px 0}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:12px 0}
 a{color:var(--accent)}
 footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;display:flex;gap:16px;flex-wrap:wrap}
-html[data-app="ios"] .notios,html:not([data-app="ios"]) .ios{display:none}
+html[data-app="store"] .notios,html:not([data-app="store"]) .ios{display:none}
 html[data-lang="en"] [lang="zh"],html[data-lang="zh"] [lang="en"]{display:none}
 /* the company mark, in front of the name */
 .brand::before{content:"";display:inline-block;width:1.15em;height:1.15em;margin-right:.4em;vertical-align:-.22em;background:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjcyIDcyIDM2OCAzNjgiPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzE3MTIwQSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNMzY4IDE0My41QTE2MCAxNjAgMCAxIDAgMzY4IDM2OC41IiBzdHJva2Utd2lkdGg9IjQ2Ii8+PHBhdGggZD0iTTMxOCAxOTlBODIgODIgMCAxIDAgMzE4IDMxMyIgc3Ryb2tlLXdpZHRoPSI0MCIvPjwvZz48Y2lyY2xlIGN4PSIyNjIiIGN5PSIyNTYiIHI9IjI3IiBmaWxsPSIjMTcxMjBBIi8+PC9zdmc+") center/contain no-repeat}
