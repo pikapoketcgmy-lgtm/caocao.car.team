@@ -1,2 +1,2 @@
-release
-version 1.0 build 1.1, Malaysia only, owner said release it now, Dec 31 12:57 PM
+read
+after release, Dec 31
