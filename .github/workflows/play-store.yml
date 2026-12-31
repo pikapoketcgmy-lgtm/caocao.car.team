@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64" PATH="$JAVA_HOME_17_X64/bin:$PATH"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
           mkdir "$RUNNER_TEMP/wrapper"
           (cd "$RUNNER_TEMP/wrapper" && touch settings.gradle && gradle wrapper --gradle-version 8.13 --no-daemon -q)
           cp -r "$RUNNER_TEMP/wrapper/gradlew" "$RUNNER_TEMP/wrapper/gradle" .
