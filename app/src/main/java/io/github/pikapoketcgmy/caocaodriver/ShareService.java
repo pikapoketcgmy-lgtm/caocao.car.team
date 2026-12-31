@@ -64,6 +64,8 @@ public class ShareService extends Service {
     private long sentAt, checkedAt, askedLoginAt, loggedAt;
     private double sentLat, sentLng;
     private boolean sentOnce;
+    private RideTalk talk;                          // messages and calls from the passenger while the app is out of sight
+    private long talkedAt;
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -158,6 +160,8 @@ public class ShareService extends Service {
                 askedLoginAt = 0;
                 loggedAt = 0;
                 checkedAt = SystemClock.elapsedRealtime();
+                talkedAt = 0;
+                talk = new RideTalk(ShareService.this, ride, true);
             }
         });
         if (!awake.isHeld()) awake.acquire(LONGEST);
@@ -236,6 +240,7 @@ public class ShareService extends Service {
         public void run() {
             long now = SystemClock.elapsedRealtime();
             if (now - startedAt > LONGEST || (failingSince != 0 && now - failingSince > GIVE_UP)) {
+                if (failingSince != 0) Alerts.show(ShareService.this, false, getString(R.string.share_stopped_title), getString(R.string.share_stopped_text));
                 finish("gave up");
                 return;
             }
@@ -246,6 +251,10 @@ public class ShareService extends Service {
                     finish("the ride is over");
                     return;
                 }
+            }
+            if (talk != null && now - talkedAt > 4500) {
+                talkedAt = now;
+                talk.look(key, token);
             }
             worker.postDelayed(this, 2500);
         }
@@ -304,8 +313,13 @@ public class ShareService extends Service {
     private void askForLogin(long now) {
         if (askedLoginAt != 0 && now - askedLoginAt < 10000) return;
         askedLoginAt = now;
-        MainActivity.wakePage();
+        if (!MainActivity.wakePage() && !toldLogin) {
+            toldLogin = true;
+            Alerts.show(this, false, getString(R.string.login_title), getString(R.string.login_text));
+        }
     }
+
+    private boolean toldLogin;
 
     private int call(String method, String path, String body, StringBuilder answer) {
         return Db.call(key, token, method, path, body, answer);
@@ -328,6 +342,7 @@ public class ShareService extends Service {
         worker.removeCallbacksAndMessages(null);
         thread.quitSafely();
         if (awake.isHeld()) awake.release();
+        Alerts.clear(this, Alerts.CALL);
         stopForeground(STOP_FOREGROUND_REMOVE);
         Log.i(TAG, "sharing ended");
         super.onDestroy();

@@ -2,7 +2,9 @@ package io.github.pikapoketcgmy.caocaodriver;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -13,7 +15,9 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.content.ContentValues;
 import android.provider.MediaStore;
@@ -35,9 +39,10 @@ import org.json.JSONObject;
 /**
  * The whole screen is one web view showing the Caocao Car Team website: the same link everyone uses.
  *
- * The page can ask this app for the one thing a web page cannot do by itself: keep sharing the
- * driver's position during a ride while the phone is locked or another app is in front.
- * That work is done by {@link ShareService}.
+ * It is for passengers and drivers alike. The page can ask this app for what a web page cannot do by itself while
+ * the phone is locked or another app is in front: share the driver's position during a ride ({@link ShareService}),
+ * ring for new requests while a driver is online ({@link WatchService}), and tell a passenger how the ride is going
+ * ({@link RideNewsService}).
  */
 public class MainActivity extends Activity {
     static final String TAG = "Caocao";
@@ -60,6 +65,8 @@ public class MainActivity extends Activity {
     private boolean asking;
     private long askedLocationAt;
     private boolean askedNotify;
+    private AlertDialog tellLocation;   // what the app uses location for, shown before Android's own question
+    private Object backCallback;        // Android 13 and newer: the back gesture (an OnBackInvokedCallback)
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -68,14 +75,17 @@ public class MainActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.bg));
-        root.setFitsSystemWindows(true);
+        keepClearOfBars(root);
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.bg));
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
 
         // test builds only: lets the automatic test look inside the page
-        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+            Db.testWith(getIntent().getStringExtra("caocao.test.db"));      // and lets it answer the app's questions with made-up rides
+        }
 
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -90,7 +100,24 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new Pages());
         web.setWebChromeClient(new Prompts());
 
+        if (Build.VERSION.SDK_INT >= 33) listenForBack();
         if (saved == null || web.restoreState(saved) == null) web.loadUrl(SITE);
+    }
+
+    /** Newer Android draws apps under the status and navigation bars. Keep the page clear of them, of a camera hole and of the keyboard. */
+    private static void keepClearOfBars(View root) {
+        if (Build.VERSION.SDK_INT < 30) {
+            root.setFitsSystemWindows(true);
+            return;
+        }
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return WindowInsets.CONSUMED;
+            }
+        });
     }
 
     @Override
@@ -99,6 +126,7 @@ public class MainActivity extends Activity {
         visible = true;
         Alerts.clear(this, Alerts.NEW_RIDE);        // the driver is looking: stop ringing
         Alerts.clear(this, Alerts.RIDE_NEWS);
+        Alerts.clear(this, Alerts.CALL);
     }
 
     @Override
@@ -116,6 +144,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (current == this) current = null;
+        if (tellLocation != null) {
+            tellLocation.dismiss();
+            tellLocation = null;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCallback);
+        }
         if (web != null) {
             ViewGroup parent = (ViewGroup) web.getParent();
             if (parent != null) parent.removeView(web);
@@ -125,25 +160,56 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    /** The website has its own back buttons; the phone's back key just puts the app aside without closing it. */
+    /** Android 12 and older. */
     @Override
+    @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        moveTaskToBack(true);
+        goBack();
+    }
+
+    @android.annotation.TargetApi(33)
+    private void listenForBack() {
+        android.window.OnBackInvokedCallback back = new android.window.OnBackInvokedCallback() {
+            @Override
+            public void onBackInvoked() {
+                goBack();
+            }
+        };
+        backCallback = back;
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, back);
+    }
+
+    /**
+     * The phone's back key or gesture. On the privacy, support and other plain pages it goes to the page before. In the
+     * app itself it presses the page's own Back button where there is one. Otherwise the app is put aside, not closed.
+     */
+    private void goBack() {
+        if (web == null) {
+            moveTaskToBack(true);
+            return;
+        }
+        Uri at = web.getUrl() == null ? null : Uri.parse(web.getUrl());
+        if (isSite(at) && at.getPath() != null && at.getPath().length() > 1 && web.canGoBack()) {
+            web.goBack();
+            return;
+        }
+        web.evaluateJavascript("(function(){try{var b=document.querySelector('#sheet [data-act=back]');if(!b||!b.getClientRects().length)return false;b.click();return true;}catch(e){return false;}})()",
+                new ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String pressed) {
+                        if (!"true".equals(pressed)) moveTaskToBack(true);
+                    }
+                });
     }
 
     // ---------- Which pages may be shown ----------
 
     private static boolean isSite(Uri u) {
-        return u != null && SiteRules.isSite(u.getScheme(), u.getHost(), u.getPath());
+        return u != null && SiteRules.isSite(u.getScheme(), u.getHost());
     }
 
     private static boolean isSiteOrigin(String origin) {
-        try {
-            Uri u = Uri.parse(origin);
-            return SiteRules.isSiteOrigin(u.getScheme(), u.getHost());
-        } catch (RuntimeException e) {
-            return false;
-        }
+        return origin != null && isSite(Uri.parse(origin));
     }
 
     private void openOutside(Uri u) {
@@ -180,6 +246,7 @@ public class MainActivity extends Activity {
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             if (!request.isForMainFrame()) return false;
             Uri u = request.getUrl();
+            if (SiteRules.isAppFile(u.getPath())) return true;      // this app comes from Google Play and never fetches another
             if (isSite(u)) return false;
             if (SiteRules.needsHttps(u.getScheme(), u.getHost())) {
                 // the website's own name, asked for without https: ask for the same page over https instead
@@ -188,6 +255,14 @@ public class MainActivity extends Activity {
             }
             openOutside(u);         // any other link (Google's map terms, for example) opens in the phone's browser
             return true;
+        }
+
+        /** The page hands "Share trip" to the phone's own share sheet where the browser has one. Android's web view has none, so give it this app's. */
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            if (url == null || !isSite(Uri.parse(url))) return;
+            view.evaluateJavascript("(function(){if(navigator.share||!window.CaocaoNative||!CaocaoNative.share)return;"
+                    + "navigator.share=function(d){d=d||{};CaocaoNative.share(String(d.title||''),String(d.text||''),String(d.url||''));return Promise.resolve();};})()", null);
         }
 
         @Override
@@ -245,8 +320,47 @@ public class MainActivity extends Activity {
             return;
         }
         asking = true;
-        askedLocationAt = now;
-        requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_LOCATION);
+        tellFirst();
+    }
+
+    /** Say what location is used for, also with the app closed, and go on to Android's own question only once the person agrees. */
+    private void tellFirst() {
+        final boolean[] agreed = {false};
+        tellLocation = new AlertDialog.Builder(this)
+                .setTitle(R.string.loc_title)
+                .setMessage(R.string.loc_text)
+                .setPositiveButton(R.string.loc_yes, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        agreed[0] = true;
+                    }
+                })
+                .setNegativeButton(R.string.loc_no, null)
+                .setNeutralButton(R.string.loc_more, null)
+                .create();
+        tellLocation.setCanceledOnTouchOutside(false);
+        tellLocation.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface dialog) {
+                if (tellLocation == null) return;       // the screen itself is closing
+                tellLocation = null;
+                askedLocationAt = SystemClock.elapsedRealtime();
+                if (agreed[0]) {
+                    requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_LOCATION);
+                    return;
+                }
+                asking = false;                         // "Not now", or the back key: no permission is asked for
+                answerLocation(false);
+            }
+        });
+        tellLocation.show();
+        // reading the privacy policy is not an answer: it opens in the phone's browser and the question stays
+        tellLocation.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openOutside(Uri.parse(SiteRules.PRIVACY));
+            }
+        });
     }
 
     @Override
@@ -258,6 +372,7 @@ public class MainActivity extends Activity {
         } else if (code == ASK_NOTIFY) {
             ShareService.showAgain();       // the notification was put up before the driver allowed notifications
             WatchService.showAgain();
+            RideNewsService.showAgain();
         } else if (code == ASK_MIC) {
             answerMic(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
         }
@@ -417,7 +532,37 @@ public class MainActivity extends Activity {
     private final class Bridge {
         @JavascriptInterface
         public int version() {
-            return 6;
+            return 7;
+        }
+
+        @JavascriptInterface
+        public String platform() {
+            return "android";
+        }
+
+        /** Which app this is: "play" for the one from Google Play. The app file on the website has no such answer. */
+        @JavascriptInterface
+        public String store() {
+            return "play";
+        }
+
+        /** Hand a text and a link to the phone's own share sheet ("Share trip"). */
+        @JavascriptInterface
+        public void share(final String title, final String text, final String url) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    String all = ((text == null ? "" : text) + " " + (url == null ? "" : url)).trim();
+                    if (all.isEmpty() || all.length() > 4000) return;
+                    Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, all);
+                    if (title != null && !title.isEmpty()) send.putExtra(Intent.EXTRA_TITLE, title);
+                    try {
+                        startActivity(Intent.createChooser(send, null));
+                    } catch (RuntimeException e) {
+                        Log.w(TAG, "could not open the share sheet: " + e);
+                    }
+                }
+            });
         }
 
         /**
@@ -463,13 +608,14 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     WatchService.stop(MainActivity.this);
+                    RideNewsService.stop(MainActivity.this);
                 }
             });
         }
 
         @JavascriptInterface
         public String watchStatus() {
-            return WatchService.status();
+            return RideNewsService.isRunning() ? RideNewsService.status() : WatchService.status();
         }
 
         /** Test builds only: ring as for a new request, so the automatic test can check that it shows. */
@@ -558,8 +704,15 @@ public class MainActivity extends Activity {
             String token = o.optString("token"), key = o.optString("key"), mode = o.optString("mode"), ride = o.optString("ride");
             boolean wait = "wait".equals(mode), one = "ride".equals(mode) && ride.matches("[0-9a-fA-F-]{36}");
             if (token.isEmpty() || key.isEmpty() || !(wait || one)) return;
+            if (one && "in_trip".equals(o.optString("status"))) {        // the passenger is in the car: nothing left to tell
+                RideNewsService.stop(this);
+                return;
+            }
             JSONObject texts = o.optJSONObject("texts");
-            Intent watch = new Intent(this, WatchService.class)
+            // only one of the two ever runs: the page asks for whichever fits the person who is logged in
+            if (wait) RideNewsService.stop(this);
+            else WatchService.stop(this);
+            Intent watch = new Intent(this, wait ? WatchService.class : RideNewsService.class)
                     .putExtra("token", token)
                     .putExtra("key", key)
                     .putExtra("mode", mode)
@@ -567,8 +720,10 @@ public class MainActivity extends Activity {
                     .putExtra("text", o.optString("text", getString(R.string.watch_text)))
                     .putExtra("texts", texts == null ? "{}" : texts.toString());
             if (one) watch.putExtra("ride", ride).putExtra("status", o.optString("status"));
-            if (WatchService.refresh(watch)) return;        // watching this already: it only needed the fresh login
-            if (!visible || !hasLocation()) return;         // Android only lets it begin with the app on screen and location allowed; the page asks again
+            if (wait ? WatchService.refresh(watch) : RideNewsService.refresh(watch)) return;    // watching this already: it only needed the fresh login
+            if (!visible) return;                           // Android only lets it begin with the app on screen; the page asks again
+            if (wait && !hasLocation()) return;             // a driver's watch sends the position, so location has to be allowed
+            if (one) RideNewsService.start();
             startShare(watch);
         } catch (Exception e) {
             Log.w(TAG, "could not read what to watch from the page: " + e);
@@ -590,15 +745,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** The sharing service's login has run out: have the page hand over a fresh one. */
-    static void wakePage() {
+    /** The sharing service's login has run out: have the page hand over a fresh one. False when no page is open to ask. */
+    static boolean wakePage() {
         final MainActivity a = current;
-        if (a == null) return;
+        if (a == null || a.web == null) return false;
         a.runOnUiThread(new Runnable() {
             @Override
             public void run() {
                 if (a.web != null) a.web.evaluateJavascript("window.caocaoNativeWake&&window.caocaoNativeWake()", null);
             }
         });
+        return true;
     }
 }

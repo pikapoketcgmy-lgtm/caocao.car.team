@@ -19,6 +19,7 @@ final class Alerts {
     private static final String NEWS = "updates";
     static final int NEW_RIDE = 10;
     static final int RIDE_NEWS = 11;
+    static final int CALL = 12;
     private static final long RING_FOR = 30 * 1000L;
 
     private Alerts() {
@@ -49,6 +50,15 @@ final class Alerts {
     }
 
     static void show(Context c, boolean ring, String title, String text) {
+        show(c, ring, ring ? NEW_RIDE : RIDE_NEWS, title, text);
+    }
+
+    /** Rings like a phone call until it is looked at, cleared, or half a minute has passed. */
+    static void ring(Context c, int id, String title, String text) {
+        show(c, true, id, title, text);
+    }
+
+    private static void show(Context c, boolean ring, int id, String title, String text) {
         try {
             channels(c);
             Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -67,9 +77,9 @@ final class Alerts {
             Notification n = b.build();
             if (ring) n.flags |= Notification.FLAG_INSISTENT;      // keep ringing, not just once
             // a ring that is already showing is taken down first, so a new offer starts the ringing afresh
-            if (ring) c.getSystemService(NotificationManager.class).cancel(NEW_RIDE);
-            c.getSystemService(NotificationManager.class).notify(ring ? NEW_RIDE : RIDE_NEWS, n);
-            Log.i(MainActivity.TAG, "alert shown: " + (ring ? "new request" : "ride news"));
+            if (ring) c.getSystemService(NotificationManager.class).cancel(id);
+            c.getSystemService(NotificationManager.class).notify(id, n);
+            Log.i(MainActivity.TAG, "alert shown: " + (id == CALL ? "call" : ring ? "new request" : "ride news"));
         } catch (RuntimeException e) {
             Log.w(MainActivity.TAG, "could not show the alert: " + e);
         }

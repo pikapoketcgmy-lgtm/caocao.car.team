@@ -1,3 +1,22 @@
+# Caocao Car Team: the Google Play app
+
+This branch (`play-store`) holds the Android app made for Google Play: one app for passengers and drivers, ID
+`com.caocaocarteam.app`. It started from the driver app on the branch `driver-app`, whose file on the website
+(ID `io.github.pikapoketcgmy.caocaodriver`) goes on as before and is not touched from here.
+
+What it has beyond the website's driver app: it follows a passenger's ride with the phone locked (`RideNewsService`,
+no location needed), tells either side of chat messages and in-app calls (`RideTalk`), explains what location is used
+for before Android asks, opens the phone's share sheet, uses the phone's back key inside the app, and never fetches an
+app file. It targets Android 16, which Google Play asks for.
+
+Every push builds it and tries it on emulators (`.github/workflows/play-store.yml`, `ci/play-test.sh`), with a made-up
+database (`ci/fake-db.js`). Nothing is sent to Google from here. The bundle is built unsigned; the upload key is never
+stored in the files of this repository. Each upload to Google needs a higher `versionCode` in `app/build.gradle`.
+
+The rest of this file is about the website's driver app and the iPhone app, on the branch `driver-app`.
+
+---
+
 # Caocao Car Team: the Android driver app and the iPhone app
 
 This branch holds two small apps: the Android one is for drivers, the iPhone one is for passengers and drivers. Each one opens the same web link as everyone else

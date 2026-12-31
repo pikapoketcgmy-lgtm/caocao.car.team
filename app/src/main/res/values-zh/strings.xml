@@ -1,15 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">曹操车队司机</string>
+    <string name="app_name">曹操车队</string>
     <string name="share_channel">位置分享</string>
     <string name="note_title">曹操车队</string>
     <string name="note_text">正在与乘客分享你的位置</string>
     <string name="watch_channel">保持在线</string>
     <string name="watch_text">应用关闭时继续为你留意</string>
+    <string name="news_watch_channel">跟进你的行程</string>
     <string name="ring_channel">新订单</string>
     <string name="news_channel">行程消息</string>
     <string name="photo_title">选择照片</string>
     <string name="offline_title">连不上曹操车队</string>
     <string name="offline_text">请检查网络连接，然后再试一次。</string>
     <string name="offline_retry">再试一次</string>
+    <string name="stopped_title">收不到新订单了</string>
+    <string name="stopped_text">应用断线了，请打开应用重新上线。</string>
+    <string name="share_stopped_title">位置没有分享</string>
+    <string name="share_stopped_text">乘客看不到你的位置，请打开应用。</string>
+    <string name="login_title">请重新登录</string>
+    <string name="login_text">打开应用，才能继续收到新订单。</string>
+    <string name="loc_title">你的位置</string>
+    <string name="loc_text">曹操车队会收集位置资料，用来设定上车地点，并在地图上显示你的位置。\n\n如果你是司机，曹操车队还会在你“上线”时收集位置资料，把附近的订单发给你，并在行程中让乘客看到你的位置；即使应用已关闭或没有在使用，也会继续。当你“下线”或行程结束，就会停止。\n\n你的位置不会用于广告。</string>
+    <string name="loc_yes">同意</string>
+    <string name="loc_no">暂时不要</string>
+    <string name="loc_more">隐私政策</string>
+    <string name="chat_from_driver">司机发来消息</string>
+    <string name="chat_from_passenger">乘客发来消息</string>
+    <string name="chat_open">点开查看</string>
+    <string name="call_from_driver">司机来电</string>
+    <string name="call_from_passenger">乘客来电</string>
+    <string name="call_open">点开接听</string>
+    <string name="login_text_ride">打开应用，才能继续跟进你的行程。</string>
 </resources>

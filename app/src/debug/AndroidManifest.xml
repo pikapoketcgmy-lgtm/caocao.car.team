@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test version only: it may talk to the machine the emulator runs on, which plays the database with made-up rides. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application android:networkSecurityConfig="@xml/test_network" android:usesCleartextTraffic="false" tools:replace="android:usesCleartextTraffic" />
+</manifest>

@@ -11,10 +11,18 @@
     <!-- keep sharing during a ride while the phone is locked or another app is in front -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- tell a passenger that the driver accepted, arrived or cancelled while the phone is locked -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- new ride requests ring and buzz -->
     <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- a phone without GPS or a microphone can still book a ride -->
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
         android:allowBackup="false"
@@ -41,11 +49,21 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
-        <!-- watches for new requests (a waiting driver) or news of a ride (a passenger) while the app is out of sight -->
+        <!-- a driver who is online: sends the company the driver's position and rings for new requests -->
         <service
             android:name=".WatchService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!-- a passenger with a ride going: says when the driver accepts, arrives or cancels. Uses no location. -->
+        <service
+            android:name=".RideNewsService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Started when a passenger books a ride. Follows that one ride and tells the passenger at once when the driver accepts, arrives or cancels, also with the phone locked. Shows a notification while it runs and ends with the ride. Uses no location." />
+        </service>
     </application>
 
 </manifest>

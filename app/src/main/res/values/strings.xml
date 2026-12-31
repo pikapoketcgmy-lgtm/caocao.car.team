@@ -1,15 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Caocao Driver</string>
+    <string name="app_name">Caocao Car Team</string>
     <string name="share_channel">Sharing your position</string>
     <string name="note_title">Caocao Car Team</string>
     <string name="note_text">Sharing your position with the passenger</string>
     <string name="watch_channel">Staying online</string>
     <string name="watch_text">Watching for news while the app is closed</string>
+    <string name="news_watch_channel">Following your ride</string>
     <string name="ring_channel">New ride requests</string>
     <string name="news_channel">Ride updates</string>
     <string name="photo_title">Choose a photo</string>
     <string name="offline_title">Can\'t reach Caocao Car Team</string>
     <string name="offline_text">Check your internet connection, then try again.</string>
     <string name="offline_retry">Try again</string>
+    <string name="stopped_title">Not getting ride requests</string>
+    <string name="stopped_text">The app lost its connection. Open it to go online again.</string>
+    <string name="share_stopped_title">Position not shared</string>
+    <string name="share_stopped_text">The passenger can\'t see you. Open the app.</string>
+    <string name="login_title">Please log in again</string>
+    <string name="login_text">Open the app to keep getting ride requests.</string>
+    <!-- shown before Android's own question about location; Google Play sets what it has to say -->
+    <string name="loc_title">Your location</string>
+    <string name="loc_text">Caocao Car Team collects location data to set your pickup point and show you on the map.\n\nIf you are a driver, Caocao Car Team also collects location data to send you nearby ride requests while you are Online, and to show passengers where you are during their ride, even when the app is closed or not in use. This stops when you go Offline or the ride ends.\n\nYour location is not used for advertising.</string>
+    <string name="loc_yes">Agree</string>
+    <string name="loc_no">Not now</string>
+    <string name="loc_more">Privacy policy</string>
+    <string name="chat_from_driver">Message from your driver</string>
+    <string name="chat_from_passenger">Message from your passenger</string>
+    <string name="chat_open">Tap to read it</string>
+    <string name="call_from_driver">Your driver is calling</string>
+    <string name="call_from_passenger">Your passenger is calling</string>
+    <string name="call_open">Tap to answer</string>
+    <string name="login_text_ride">Open the app to keep following your ride.</string>
 </resources>

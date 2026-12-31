@@ -4,20 +4,30 @@ plugins {
 
 android {
     namespace 'io.github.pikapoketcgmy.caocaodriver'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
-        applicationId 'io.github.pikapoketcgmy.caocaodriver'
+        // The app's fixed name at Google Play, the same as the iPhone app's. It can never change once a version is uploaded there.
+        // The app file on the website keeps its own name (io.github.pikapoketcgmy.caocaodriver, branch driver-app), so the two
+        // can be on one phone side by side while drivers move over.
+        applicationId 'com.caocaocarteam.app'
         minSdk 26          // Android 8.0 and newer
-        targetSdk 34
-        versionCode 10
-        versionName '1.9'
+        targetSdk 36       // Google Play takes nothing older from new apps since 31 August 2026
+        versionCode 1
+        versionName '1.0'
     }
 
     buildTypes {
-        // Built unsigned. The company's own signing key is applied afterwards and is never stored in this repository.
+        // Built unsigned. The upload key is applied afterwards and is never stored in this repository.
+        // Google Play wants the code shrunk and tidied (R8). The test version is made the same way, so what is tested is what is sent.
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+        debug {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
         }
     }
 

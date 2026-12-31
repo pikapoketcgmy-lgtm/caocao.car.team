@@ -1,0 +1,81 @@
+name: Google Play app
+
+# Runs only on this branch. Nothing here is sent to Google, put on the website or handed to drivers: the files stay
+# with the run. The app file drivers install from the website is made on the branch driver-app and is not touched.
+on:
+  push:
+    branches: [play-store]
+    paths: ['app/**', 'ci/**', '*.gradle', 'gradle.properties', '.github/workflows/play-store.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-store
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check which web addresses the app accepts
+        run: JAVA_HOME="$JAVA_HOME_17_X64" PATH="$JAVA_HOME_17_X64/bin:$PATH" bash ci/site-rules-check.sh
+      - name: Build
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64" PATH="$JAVA_HOME_17_X64/bin:$PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          mkdir "$RUNNER_TEMP/wrapper"
+          (cd "$RUNNER_TEMP/wrapper" && touch settings.gradle && gradle wrapper --gradle-version 8.13 --no-daemon -q)
+          cp -r "$RUNNER_TEMP/wrapper/gradlew" "$RUNNER_TEMP/wrapper/gradle" .
+          ./gradlew --no-daemon --stacktrace :app:bundleRelease :app:assembleDebug :app:lintRelease
+      - name: Check the bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir out && cp app/build/outputs/bundle/release/app-release.aab out/caocao-play-unsigned.aab
+          cp app/build/outputs/apk/debug/app-debug.apk out/debug.apk
+          cp app/build/reports/lint-results-release.txt out/ 2>/dev/null || cp app/build/reports/lint-results-release.html out/ || true
+          gh release download --repo google/bundletool --pattern 'bundletool-all-*.jar' --output out/bundletool.jar
+          java -jar out/bundletool.jar validate --bundle out/caocao-play-unsigned.aab | tail -5
+          # a throwaway key, only to try the bundle on an emulator the way Google hands it to phones
+          keytool -genkeypair -keystore t.jks -storepass throwaway -alias t -keyalg RSA -keysize 2048 -validity 2 -dname CN=test
+          java -jar out/bundletool.jar build-apks --bundle out/caocao-play-unsigned.aab --output out/play.apks --ks t.jks --ks-pass pass:throwaway --ks-key-alias t
+          java -jar out/bundletool.jar dump manifest --bundle out/caocao-play-unsigned.aab
+          java -jar out/bundletool.jar get-size total --apks out/play.apks
+          unzip -l out/caocao-play-unsigned.aab; sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with: { name: play-build, path: out, retention-days: 30 }
+
+  test:
+    name: Try it on Android ${{ matrix.api }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [36, 34, 30]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: play-build }
+      - name: Let the emulator use this machine's hardware speed-up
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash ci/play-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.api }}", path: "shot-*.png", retention-days: 30 }

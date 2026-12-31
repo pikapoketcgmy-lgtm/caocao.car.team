@@ -31,10 +31,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Keeps watch while the app is out of sight (phone locked, another app in front) and makes a noise when something
- * happens:
- *   "wait": a driver is online with no ride. Rings when a new ride request appears.
- *   "ride": a passenger has a ride going. Says when the driver accepts, arrives or cancels.
+ * For a driver who is online with no ride: keeps watch while the app is out of sight (phone locked, another app in
+ * front) and rings when a new ride request appears. (A passenger's ride is followed by {@link RideNewsService}.)
  * It asks the company's database every few seconds, with the login the page hands over. While the app is on screen
  * the page makes the sounds itself and this stays quiet.
  *
@@ -52,7 +50,7 @@ public class WatchService extends Service {
 
     private static volatile WatchService running;
 
-    private volatile String token, key, mode, ride;
+    private volatile String token, key;
     private volatile JSONObject texts;
     private String title, text;
     private HandlerThread thread;
@@ -63,7 +61,6 @@ public class WatchService extends Service {
     private volatile int alerts;
     // Only touched on the worker thread.
     private Set<String> seen = new HashSet<>(), rang = new HashSet<>();
-    private String lastStatus;
     private long failingSince, askedLoginAt;
     private boolean oldDatabase;
     // Positions while a driver waits. "latest" is written on the worker thread by the listener and read there too.
@@ -144,25 +141,19 @@ public class WatchService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        final String newMode = intent == null ? null : intent.getStringExtra("mode");
-        final String newRide = intent == null ? null : intent.getStringExtra("ride");
-        final String status = intent == null ? null : intent.getStringExtra("status");
         String newToken = intent == null ? null : intent.getStringExtra("token");
         String newKey = intent == null ? null : intent.getStringExtra("key");
         title = textOr(intent, "title", getString(R.string.note_title));
         text = textOr(intent, "text", getString(R.string.watch_text));
         // Android insists on the notification straight away, whatever happens next
         boolean shown = goForeground();
-        boolean wait = "wait".equals(newMode), one = "ride".equals(newMode) && newRide != null;
-        if (!shown || newToken == null || newKey == null || !(wait || one)) {
+        if (!shown || newToken == null || newKey == null) {
             stopSelf();
             return START_NOT_STICKY;
         }
         token = newToken;
         key = newKey;
         texts = parse(intent.getStringExtra("texts"));
-        mode = newMode;
-        ride = wait ? null : newRide;
         startedAt = SystemClock.elapsedRealtime();
         okAt = 0;
         worker.removeCallbacksAndMessages(null);
@@ -171,16 +162,15 @@ public class WatchService extends Service {
             public void run() {
                 seen = new HashSet<>();
                 rang = new HashSet<>();
-                lastStatus = status;
                 failingSince = 0;
                 askedLoginAt = 0;
-                hear(wait);            // a waiting driver's position is kept fresh; a passenger following a ride needs none
+                hear(true);
             }
         });
         worker.postDelayed(beat, 1000);
         if (!awake.isHeld()) awake.acquire(LONGEST);
         running = this;
-        Log.i(TAG, "watching started: " + (wait ? "new requests" : "ride " + (newRide.length() > 8 ? newRide.substring(0, 8) : newRide)));
+        Log.i(TAG, "watching started: new requests");
         return START_NOT_STICKY;
     }
 
@@ -232,11 +222,12 @@ public class WatchService extends Service {
         public void run() {
             long now = SystemClock.elapsedRealtime();
             if (now - startedAt > LONGEST || (failingSince != 0 && now - failingSince > GIVE_UP)) {
+                // the driver must know that requests no longer reach this phone, or they wait for nothing
+                Alerts.show(WatchService.this, false, getString(R.string.stopped_title), getString(R.string.stopped_text));
                 finish("gave up");
                 return;
             }
-            boolean go = ride == null ? lookForRequests() : followRide();
-            if (!go) return;
+            lookForRequests();
             worker.postDelayed(this, EVERY);
         }
     };
@@ -247,6 +238,8 @@ public class WatchService extends Service {
         if (a == null || a.optString(0).isEmpty()) return null;
         return new String[]{a.optString(0), a.optString(1)};
     }
+
+    private boolean toldLogin;
 
     /** Has the database answered? Keeps count of how long it has not, and asks the page for a fresh login when that ran out. */
     private boolean answered(int code) {
@@ -259,7 +252,11 @@ public class WatchService extends Service {
         if (failingSince == 0) failingSince = now;
         if ((code == 401 || code == 403) && (askedLoginAt == 0 || now - askedLoginAt > 10000)) {
             askedLoginAt = now;
-            MainActivity.wakePage();
+            // with the app closed there is no page to hand over a fresh login: ask the driver to open it, once
+            if (!MainActivity.wakePage() && !toldLogin) {
+                toldLogin = true;
+                Alerts.show(this, false, getString(R.string.login_title), getString(R.string.login_text));
+            }
         }
         return false;
     }
@@ -293,7 +290,7 @@ public class WatchService extends Service {
      * A driver is waiting. Requests are offered to one driver at a time: report in ("I am here"), and ring when the
      * answer holds an offer that was not there a moment ago. An older database has no such call: read the open list.
      */
-    private boolean lookForRequests() {
+    private void lookForRequests() {
         StringBuilder answer = new StringBuilder();
         int code = 0;
         boolean polled = !oldDatabase;
@@ -308,7 +305,7 @@ public class WatchService extends Service {
             answer = new StringBuilder();
             code = Db.call(key, token, "GET", "/rest/v1/rides?select=id&status=eq.requested&order=created_at.asc&limit=20", null, answer);
         }
-        if (!answered(code)) return true;
+        if (!answered(code)) return;
         Set<String> now = new HashSet<>();
         boolean fresh = false;
         try {
@@ -323,7 +320,7 @@ public class WatchService extends Service {
                 if (!seen.contains(offer)) fresh = true;
             }
         } catch (JSONException e) {
-            return true;
+            return;
         }
         seen = now;
         if (fresh && !MainActivity.visible) {
@@ -342,32 +339,6 @@ public class WatchService extends Service {
                 Alerts.clear(this, Alerts.NEW_RIDE);
             }
         }
-        return true;
-    }
-
-    /** A passenger's ride: say when it moves on. False once it is over. */
-    private boolean followRide() {
-        StringBuilder answer = new StringBuilder();
-        int code = Db.call(key, token, "GET", "/rest/v1/rides?select=status&id=eq." + ride, null, answer);
-        if (!answered(code)) return true;
-        String status;
-        try {
-            JSONArray rows = new JSONArray(answer.toString());
-            status = rows.length() == 0 ? "" : rows.getJSONObject(0).optString("status");
-        } catch (JSONException e) {
-            return true;
-        }
-        if (!status.equals(lastStatus)) {
-            lastStatus = status;
-            String[] w = words(status);
-            if (w != null && !MainActivity.visible) {
-                alerts++;
-                Alerts.show(this, false, w[0], w[1]);
-            }
-        }
-        boolean on = status.equals("requested") || status.equals("accepted") || status.equals("arrived") || status.equals("in_trip");
-        if (!on) finish("the ride is over");
-        return on;
     }
 
     private void finish(final String why) {
@@ -406,9 +377,6 @@ public class WatchService extends Service {
     static boolean refresh(Intent watch) {
         WatchService s = running;
         if (s == null) return false;
-        String m = watch.getStringExtra("mode"), r = watch.getStringExtra("ride");
-        if (m == null || !m.equals(s.mode)) return false;
-        if ("ride".equals(m) && (r == null || !r.equals(s.ride))) return false;
         s.token = watch.getStringExtra("token");
         s.key = watch.getStringExtra("key");
         s.texts = parse(watch.getStringExtra("texts"));
@@ -438,7 +406,7 @@ public class WatchService extends Service {
             JSONObject o = new JSONObject();
             o.put("running", s != null);
             if (s != null) {
-                o.put("mode", s.mode);
+                o.put("mode", "wait");
                 o.put("okAge", s.okAt == 0 ? -1 : now - s.okAt);
                 o.put("alerts", s.alerts);
                 o.put("positions", s.hearing);

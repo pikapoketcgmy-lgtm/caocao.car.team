@@ -1,4 +1,4 @@
-// The Android driver app for Caocao Car Team. It uses nothing but Android itself: no extra libraries.
+// The Android app for Caocao Car Team, for passengers and drivers (the Google Play version). It uses nothing but Android itself: no extra libraries.
 plugins {
-    id 'com.android.application' version '8.7.3' apply false
+    id 'com.android.application' version '8.13.0' apply false
 }
