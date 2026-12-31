@@ -87,6 +87,7 @@
     if (film && init && init.method === "PATCH" && url.indexOf("/drivers") > 0) DRIVER.is_online = F.online = JSON.parse(init.body).is_online;
     if (film && init && init.method === "POST" && /\/rest\/v1\/rides/.test(url)) {
       F.ride = ride({ status: "requested", driver_id: null, driver_name: null, driver_car: null, driver_plate: null, accepted_at: null, created_at: new Date().toISOString() });
+      try { var b = JSON.parse(init.body); b = b[0] || b; if (b.fare) F.ride.fare = b.fare; if (b.payment_method) F.ride.payment_method = b.payment_method; } catch (e) {}
       return F.ride;
     }
     var u = new URL(url), p = u.pathname, q = u.searchParams, one = /pgrst\.object/.test(String(headers.get("accept") || "")), rows = null, f;

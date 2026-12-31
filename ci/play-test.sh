@@ -171,7 +171,12 @@ adb logcat -c; adb shell am start -W -n $MAIN | grep -E "Status|LaunchState"; sl
 [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] || bad "the Google Play version is not running"
 adb shell dumpsys package $PKG | grep -E "versionName|versionCode|targetSdk" | head -3
 adb logcat -d | grep -E "AndroidRuntime: Process: $PKG|ANR in $PKG" && bad "the Google Play version crashed"
-adb shell cat /proc/net/unix | grep -q "webview_devtools_remote" && adb shell ps -A | grep -q $PKG && adb shell cat /proc/net/unix | grep "webview_devtools_remote_$(adb shell pidof $PKG | tr -d '\r')" && bad "the Google Play version can be looked into"
+# Only a debuggable app may be looked into. The test phones run a developer edition of Android, where the web view opens
+# that door by itself for every app, so the open door counts only on an ordinary Android.
+flags=$(adb shell dumpsys package $PKG | grep -m1 -E "pkgFlags|flags=\["); echo "$flags"; [ -n "$flags" ] || bad "could not read the app's flags"
+echo "$flags" | grep -q DEBUGGABLE && bad "the Google Play version is a debug build"
+dev=$(adb shell getprop ro.debuggable | tr -d '\r'); door=$(adb shell cat /proc/net/unix | grep -c "webview_devtools_remote_$(adb shell pidof $PKG | tr -d '\r')"); echo "developer edition of Android: $dev, door: $door"
+[ "$door" != 0 ] && [ "$dev" != 1 ] && bad "the Google Play version can be looked into"
 fi
 kill $DB
 say "RESULT: $problems problem(s) on Android level $API"

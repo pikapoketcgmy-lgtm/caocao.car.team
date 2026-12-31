@@ -54,8 +54,9 @@ const back = () => adb("shell", "am", "start", "-n", PKG + "/io.github.pikapoket
   await js("window.__film.ride=null;window.__film.online=false;CaocaoNative.stopRide();CaocaoNative.stopWatch();'ok'"); await ctl("status=requested");
   adb("emu", "geo", "fix", "101.6865", "3.1343"); await scene("pfilm"); await until("!!document.querySelector('[data-act=field][data-f=from]')", 30000);
   for (const q of ["[data-act=field][data-f=from]", "[data-act=choose][data-id=sentral]", "[data-act=field][data-f=to]", "[data-act=choose][data-id=klcc]"]) { await js(`document.querySelector('${q}').click()`); await sleep(1200); }
-  await until("!!document.querySelector('[data-act=book]')", 15000); await sleep(3000);
-  await start("3-passenger-books-a-ride"); await sleep(1500); await tap("[data-act=book]"); await sleep(4000); console.log(await js("CaocaoNative.watchStatus()"));
+  await until("!!document.querySelector('[data-act=book]')", 15000); await js("document.querySelector('[data-act=pay][data-p=cash]').click()"); await sleep(3000);
+  await start("3-passenger-books-a-ride"); await sleep(1500); await tap("[data-act=book]"); await sleep(3000);
+  if (ui().includes('permission_allow_button"')) { await sleep(2000); tapId("permission_allow_button"); console.log("answered notifications"); await sleep(2500); } console.log(await js("CaocaoNative.watchStatus()"));
   home(); await sleep(1500); adb("shell", "cmd", "statusbar", "expand-notifications"); await sleep(3000); adb("shell", "cmd", "statusbar", "collapse"); await sleep(800);
   await ctl("status=accepted"); await sleep(8000); adb("shell", "cmd", "statusbar", "expand-notifications"); await sleep(3000); await stop();
   process.exit(0);
